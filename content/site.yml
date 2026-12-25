@@ -8,8 +8,8 @@ description: Portfolio of Bastian Engel – Product Design, UX, Branding
 # Läuft auf dem Band am Anfang der Startseite
 marquee: "👋 HEY I'M BASTIAN. HAVE A LOOK AT MY PROJECTS THAT BRING PEOPLE TOGETHER. :)"
 
-# Empfänger des Kontaktformulars (noch ein Platzhalter)
-email: hello@example.com
+# Empfänger des Kontaktformulars
+email: engelbastian@web.de
 
 # Adresse der Website, z. B. für Vorschaubilder beim Teilen (noch ein Platzhalter)
 url: https://username.github.io
