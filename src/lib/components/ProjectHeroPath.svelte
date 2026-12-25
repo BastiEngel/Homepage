@@ -1,6 +1,18 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import {
+		DESIGN_WIDTH,
+		END_GAP,
+		fitSegs,
+		makeReveal,
+		parseCubics,
+		revealTipY,
+		scaleSegs,
+		splitSeg,
+		toPathD,
+		type Seg
+	} from '$lib/utils/fitPath';
 
 	interface Props {
 		src: string;
@@ -25,76 +37,30 @@
 
 	let vwScale     = $derived(Math.min(1, pageWidth / 1440));
 	let yShift      = $derived(-78 * vwScale * vwScale);
-	let svgTop      = $derived(topOffset + yShift);
+	let svgTop      = $derived(topOffset * vwScale + yShift);
 	let svgLeft     = $derived(pageWidth * (1 - pathScale * pathScaleX) / 2);
 	let strokeWidth = $derived(Math.max(18, 36 * vwScale));
 
-	let pathD = $derived.by(() => {
-		if (!rawPathD || !pageWidth || !pageHeight) return '';
+	// Below the design width the page is taller than the drawing — the line is
+	// extended so it ends END_GAP px above the page end, as it does on desktop.
+	let narrow = $derived(pageWidth < DESIGN_WIDTH);
+
+	function fit(segs: Seg[], splits?: number): Seg[] {
 		const sx = (pageWidth / svgW) * pathScale * pathScaleX;
 		const sy = (pageWidth / svgW) * pathScale * 1.002;
-		return scalePath(rawPathD, sx, sy);
-	});
-
-	function scalePath(d: string, sx: number, sy: number): string {
-		let idx = 0;
-		return d.replace(/-?\d*\.?\d+/g, (m) => {
-			const s = idx % 2 === 0 ? sx : sy;
-			idx++;
-			return (parseFloat(m) * s).toFixed(2);
-		});
+		const scaled = scaleSegs(segs, sx, sy);
+		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6, splits).segs : scaled;
 	}
 
-	// ── Bezier subdivision (only used in non-Safari) ─────────────────────────
-	type P   = [number, number];
-	type Seg = [P, P, P, P];
+	let rawSegs = $derived(parseCubics(rawPathD));
+	let pathSegs = $derived(rawSegs.length && pageWidth && pageHeight ? fit(rawSegs) : []);
+	let pathD = $derived(toPathD(pathSegs));
+	let revealAt = $derived(narrow && pathSegs.length ? makeReveal(pathSegs, pageWidth * 0.8) : null);
 
-	function parseCubics(d: string): Seg[] {
-		const tokens = d.match(/[MmCcLlSsQqTtAaZz]|[-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?/g) || [];
-		const segs: Seg[] = [];
-		let cx = 0, cy = 0, i = 0;
-		while (i < tokens.length) {
-			const cmd = tokens[i++];
-			if (cmd === 'M') {
-				cx = parseFloat(tokens[i++]); cy = parseFloat(tokens[i++]);
-				while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
-					cx = parseFloat(tokens[i++]); cy = parseFloat(tokens[i++]);
-				}
-			} else if (cmd === 'C') {
-				while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
-					const sx = cx, sy = cy;
-					const c1x = parseFloat(tokens[i++]), c1y = parseFloat(tokens[i++]);
-					const c2x = parseFloat(tokens[i++]), c2y = parseFloat(tokens[i++]);
-					const ex  = parseFloat(tokens[i++]), ey  = parseFloat(tokens[i++]);
-					segs.push([[sx,sy],[c1x,c1y],[c2x,c2y],[ex,ey]]);
-					cx = ex; cy = ey;
-				}
-			} else if (cmd === 'c') {
-				while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) {
-					const sx = cx, sy = cy;
-					const dc1x = parseFloat(tokens[i++]), dc1y = parseFloat(tokens[i++]);
-					const dc2x = parseFloat(tokens[i++]), dc2y = parseFloat(tokens[i++]);
-					const dex  = parseFloat(tokens[i++]), dey  = parseFloat(tokens[i++]);
-					segs.push([[sx,sy],[cx+dc1x,cy+dc1y],[cx+dc2x,cy+dc2y],[cx+dex,cy+dey]]);
-					cx += dex; cy += dey;
-				}
-			} else {
-				while (i < tokens.length && !/[A-Za-z]/.test(tokens[i])) i++;
-			}
-		}
-		return segs;
-	}
-
-	function splitSeg(seg: Seg): [Seg, Seg] {
-		const [p0, p1, p2, p3] = seg;
-		const q0: P = [(p0[0]+p1[0])*.5, (p0[1]+p1[1])*.5];
-		const q1: P = [(p1[0]+p2[0])*.5, (p1[1]+p2[1])*.5];
-		const q2: P = [(p2[0]+p3[0])*.5, (p2[1]+p3[1])*.5];
-		const r0: P = [(q0[0]+q1[0])*.5, (q0[1]+q1[1])*.5];
-		const r1: P = [(q1[0]+q2[0])*.5, (q1[1]+q2[1])*.5];
-		const s:  P = [(r0[0]+r1[0])*.5, (r0[1]+r1[1])*.5];
-		return [[p0,q0,r0,s],[s,r1,q2,p3]];
-	}
+	// ── Bezier subdivision (only used for the wave, in non-Safari) ───────────
+	let useSubdiv = $state(false);
+	let rawSubdiv = $derived(useSubdiv ? rawSegs.flatMap((seg) => subdivideAdaptive(seg, 15)) : []);
+	let subdivSegs = $derived(rawSubdiv.length && pageHeight ? fit(rawSubdiv, 0) : []);
 
 	function subdivideAdaptive(seg: Seg, maxLen: number, depth = 0): Seg[] {
 		const [p0, , , p3] = seg;
@@ -104,23 +70,39 @@
 		return [...subdivideAdaptive(a, maxLen, depth+1), ...subdivideAdaptive(b, maxLen, depth+1)];
 	}
 
-	function buildWavedD(segs: Seg[], sx: number, sy: number, amp: number, freq: number, phase: number): string {
+	function buildWavedD(segs: Seg[], amp: number, freq: number, phase: number): string {
 		if (!segs.length) return '';
 		const parts: string[] = [];
 		for (let i = 0; i < segs.length; i++) {
 			const [p0, , , p3] = segs[i];
 			const w = Math.sin(i * freq - phase) * amp;
-			if (i === 0) parts.push(`M${(p0[0]*sx+w).toFixed(2)},${(p0[1]*sy).toFixed(2)}`);
-			parts.push(`L${(p3[0]*sx+w).toFixed(2)},${(p3[1]*sy).toFixed(2)}`);
+			if (i === 0) parts.push(`M${(p0[0]+w).toFixed(2)},${p0[1].toFixed(2)}`);
+			parts.push(`L${(p3[0]+w).toFixed(2)},${p3[1].toFixed(2)}`);
 		}
 		return parts.join('');
 	}
 
+	const WAVE_FREQ = 1.8;
+	let waveAmp = $derived(strokeWidth * 0.09);
+
+	// The wave makes the line longer than the drawing — without this its end is cut off
+	function wavedLength(): number {
+		let len = 0;
+		subdivSegs.forEach(([, , , p], i) => {
+			if (i === 0) return;
+			const q = subdivSegs[i - 1][3];
+			const dw = (Math.sin(i * WAVE_FREQ) - Math.sin((i - 1) * WAVE_FREQ)) * waveAmp;
+			len += Math.hypot(p[0] - q[0] + dw, p[1] - q[1]);
+		});
+		return len;
+	}
+
 	$effect(() => {
 		if (!pathEl || !pathD) return;
+		const waved = narrow ? wavedLength() : 0;
 		tick().then(() => {
 			if (!pathEl) return;
-			const len = pathEl.getTotalLength();
+			const len = waved || pathEl.getTotalLength();
 			if (len > 0) totalLength = len;
 		});
 	});
@@ -161,7 +143,6 @@
 		let currentOffset = -1;
 		let prevTotalLength = 0;
 		let wavePhase = 0;
-		let subdivSegs: Seg[] = [];
 		let lastWrittenOffset = '';
 
 		function loop(now: number) {
@@ -190,7 +171,9 @@
 			const viewBottom     = cachedScrollY + cachedInnerH;
 			const scrollFraction = cachedPageH > 0 ? Math.min(1, viewBottom / cachedPageH) : 0;
 			const sf             = Math.min(1, scrollFraction * speed);
-			const revealed       = sf * (0.65 + sf * 0.35);
+			const revealed       = revealAt
+				? revealAt(revealTipY(cachedScrollY, cachedInnerH, cachedPageH) - svgTop)
+				: sf * (0.65 + sf * 0.35);
 			const targetOffset   = tl * (1 - revealed);
 			currentOffset += (targetOffset - currentOffset) * lerpT;
 			if (Math.abs(currentOffset - targetOffset) < 0.5) currentOffset = targetOffset;
@@ -199,9 +182,7 @@
 				// Wave animation: update d first, then dashoffset
 				wavePhase = (wavePhase + 5 * dt * 0.001) % (Math.PI * 2);
 				if (pathEl && subdivSegs.length) {
-					const sx  = (pageWidth / svgW) * pathScale * pathScaleX;
-					const sy  = (pageWidth / svgW) * pathScale * 1.002;
-					pathEl.setAttribute('d', buildWavedD(subdivSegs, sx, sy, strokeWidth * 0.09, 1.8, wavePhase));
+					pathEl.setAttribute('d', buildWavedD(subdivSegs, waveAmp, WAVE_FREQ, wavePhase));
 				}
 			}
 			// Skip the DOM write once settled and unchanged — avoids forcing a style/layout
@@ -216,6 +197,7 @@
 		}
 
 		let timers: ReturnType<typeof setTimeout>[] = [];
+		const ro = new ResizeObserver(recalc);
 
 		fetch(`${base}${src}`)
 			.then(r => r.text())
@@ -229,14 +211,13 @@
 				const path = doc.querySelector('path');
 				if (path) {
 					rawPathD = path.getAttribute('d') ?? '';
-					if (!isSafari) {
-						const raw = parseCubics(rawPathD);
-						subdivSegs = raw.flatMap(seg => subdivideAdaptive(seg, 15));
-					}
+					useSubdiv = useWave && !isSafari;
 				}
 				recalc();
 				timers = [setTimeout(recalc, 300), setTimeout(recalc, 1000)];
 				window.addEventListener('resize', recalc, { passive: true });
+				// Lazy images and videos change the page height after load
+				ro.observe(document.body);
 			})
 			.catch(() => {});
 
@@ -249,6 +230,7 @@
 			running = false;
 			cancelAnimationFrame(rafId);
 			timers.forEach(clearTimeout);
+			ro.disconnect();
 			window.removeEventListener('resize', recalc);
 			window.removeEventListener('scroll', onScroll);
 		};

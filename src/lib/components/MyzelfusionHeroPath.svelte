@@ -1,6 +1,17 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import {
+		DESIGN_WIDTH,
+		END_GAP,
+		driftBranches,
+		fitSegs,
+		makeReveal,
+		parseCubics,
+		revealTipY,
+		scaleSegs,
+		toPathD
+	} from '$lib/utils/fitPath';
 
 	interface Props {
 		src: string;
@@ -25,7 +36,7 @@
 
 	let vwScale = $derived(Math.min(1, pageWidth / 1440));
 	let yShift = $derived(-78 * vwScale * vwScale);
-	let svgTop = $derived(topOffset + yShift);
+	let svgTop = $derived(topOffset * vwScale + yShift);
 	let strokeWidth = $derived(Math.max(18, 36 * vwScale));
 	let sx = $derived((pageWidth / svgW) * pathScale);
 	let sy = $derived(sx * 1.002 * pathScaleY);
@@ -39,8 +50,24 @@
 		});
 	}
 
-	let mainPathD = $derived(rawMainD && pageWidth && pageHeight ? scalePath(rawMainD, sx, sy) : '');
-	let branchPathDs = $derived(rawBranchDs.map((d) => scalePath(d, sx, sy)));
+	// Below the design width the page is taller than the drawing — the line is
+	// extended so it ends END_GAP px above the page end, as it does on desktop.
+	let narrow = $derived.by(() => {
+		if (!rawMainD || !pageHeight || pageWidth >= DESIGN_WIDTH) return null;
+		const main = scaleSegs(parseCubics(rawMainD), sx, sy);
+		const { segs, drift } = fitSegs(main, pageHeight - END_GAP - svgTop, pageWidth * 0.6);
+		const branches = rawBranchDs.map((d) => scaleSegs(parseCubics(d), sx, sy));
+		return {
+			main: toPathD(segs),
+			branches: driftBranches(main, branches, drift).map(toPathD),
+			revealAt: makeReveal(segs, pageWidth * 0.8)
+		};
+	});
+
+	let mainPathD = $derived(
+		narrow?.main ?? (rawMainD && pageWidth && pageHeight ? scalePath(rawMainD, sx, sy) : '')
+	);
+	let branchPathDs = $derived(narrow?.branches ?? rawBranchDs.map((d) => scalePath(d, sx, sy)));
 
 	let cachedScrollY = 0;
 	let cachedInnerH = 0;
@@ -56,7 +83,7 @@
 		cachedScrollY = window.scrollY;
 		const vwS = Math.min(1, pageWidth / 1440);
 		cachedSy = (pageWidth / svgW) * pathScale * 1.002;
-		cachedSvgTop = topOffset + (-78 * vwS * vwS);
+		cachedSvgTop = topOffset * vwS - 78 * vwS * vwS;
 	}
 
 	$effect(() => {
@@ -258,7 +285,9 @@
 			const tipSvgY = cachedSy > 0 ? (tipPageY - cachedSvgTop) / cachedSy : 0;
 			const tipSvgYMax = cachedSy > 0 ? (cachedPageH - cachedInnerH * 0.4 - cachedSvgTop) / cachedSy : svgH;
 			const t = Math.max(0, Math.min(1, tipSvgY / Math.max(1, tipSvgYMax)));
-			const revealed = Math.pow(t, 1.25);
+			const revealed = narrow
+				? narrow.revealAt(revealTipY(cachedScrollY, cachedInnerH, cachedPageH) - cachedSvgTop)
+				: Math.pow(t, 1.25);
 			const targetOffset = tl * (1 - revealed);
 			currentMainOffset += (targetOffset - currentMainOffset) * lerpT;
 			if (Math.abs(currentMainOffset - targetOffset) < 0.5) currentMainOffset = targetOffset;
@@ -319,6 +348,7 @@
 		}
 
 		const timers: ReturnType<typeof setTimeout>[] = [];
+		const ro = new ResizeObserver(recalc);
 
 		fetch(`${base}${src}`)
 			.then((r) => r.text())
@@ -339,6 +369,8 @@
 				recalc();
 				timers.push(setTimeout(recalc, 300), setTimeout(recalc, 1000));
 				window.addEventListener('resize', recalc, { passive: true });
+				// Lazy images and videos change the page height after load
+				ro.observe(document.body);
 			})
 			.catch(() => {});
 
@@ -351,6 +383,7 @@
 			running = false;
 			cancelAnimationFrame(rafId);
 			timers.forEach(clearTimeout);
+			ro.disconnect();
 			window.removeEventListener('resize', recalc);
 			window.removeEventListener('scroll', onScroll);
 		};

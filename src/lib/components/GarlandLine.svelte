@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { generateGarlandPath, sampleFanPoints } from '$lib/utils/garlandPath';
+	import { DESIGN_WIDTH, makeReveal, parseCubics, revealTipY } from '$lib/utils/fitPath';
 	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
 
@@ -45,6 +46,12 @@
 	let vwScale = $derived(Math.min(1, pageWidth / 1440));
 	let yShift = $derived(-80 * vwScale * vwScale);
 	let yScale = $derived(0.85 + 0.15 * vwScale);
+	// Below the design width the reveal follows the window instead of the page share
+	let revealAt = $derived(
+		pathD && pageWidth < DESIGN_WIDTH
+			? makeReveal(parseCubics(pathD), pageWidth * 0.8)
+			: null
+	);
 	let strokeWidth = $derived(Math.max(18, 36 * Math.min(1, pageWidth / 1440)));
 	let fontSize = $derived(Math.max(12, (24 / 0.85) * vwScale));
 
@@ -167,7 +174,14 @@
 		const heroEl = document.querySelector('section.relative[class*="h-"]');
 		heroHeight = heroEl ? heroEl.getBoundingClientRect().height : window.innerHeight;
 		const effectiveYScale = 0.85 + 0.15 * Math.min(1, w / 1440);
-		const newPathD = generateGarlandPath(w, h / effectiveYScale, heroHeight);
+		// The drawing ends beside the About tile, the curves after it lead to the page end
+		const aboutEl = document.querySelector('#about .project-tile');
+		const about = aboutEl?.getBoundingClientRect();
+		const shift = -80 * Math.min(1, w / 1440) ** 2;
+		const drawnEndY = about
+			? (about.top + cachedScrollY + about.height * 0.62 - shift) / effectiveYScale
+			: null;
+		const newPathD = generateGarlandPath(w, h / effectiveYScale, drawnEndY);
 		pathD = newPathD;
 		_cache.pathD = newPathD;
 		_cache.width = w;
@@ -324,8 +338,10 @@
 
 			const viewBottom = cachedScrollY + cachedInnerH;
 			const scrollFraction = cachedPageH > 0 ? Math.min(1, viewBottom / cachedPageH) : 0;
-			const ahead = 1.0 + 0.3 * (1 - vwScale);
-			const revealed = Math.max(heroPathFraction, Math.min(1, scrollFraction * ahead));
+			const progress = revealAt
+				? revealAt((revealTipY(cachedScrollY, cachedInnerH, cachedPageH) - yShift) / yScale)
+				: scrollFraction;
+			const revealed = Math.max(heroPathFraction, Math.min(1, progress));
 			const targetOffset = tl * (1 - revealed);
 			currentOffset += (targetOffset - currentOffset) * lerpT;
 			if (Math.abs(currentOffset - targetOffset) < 0.5) currentOffset = targetOffset;

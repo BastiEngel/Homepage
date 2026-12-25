@@ -1,4 +1,5 @@
 import type { GarlandPoint } from '$lib/types';
+import { DESIGN_WIDTH, fitSegs, parseCubics, toPathD } from './fitPath';
 
 // Start point of the SVG path in original coordinates
 const SVG_START_X = 272.04;
@@ -55,6 +56,9 @@ const SVG_BEZIERS =
 
 const SVG_VIEWBOX_W = 2176.29;
 
+// Height (in window widths) around the key ring that always stays as drawn
+const KEEP_HEIGHT = 0.6;
+
 // Endpoint of the outgoing contour in original SVG coordinates
 const SVG_END_X = 1757.57;
 const SVG_END_Y = 7232.02;
@@ -80,12 +84,13 @@ function scalePath(d: string, sx: number, sy: number = sx): string {
 /**
  * Generate the garland path by scaling the designer-provided SVG shape
  * to fit the viewport width, then extending it with S-curves to reach
- * the bottom of the page.
+ * the bottom of the page. Below the design width the drawn part is extended
+ * down to `drawnEndY` first, so it covers the same content as on desktop.
  */
 export function generateGarlandPath(
 	width: number,
 	height: number,
-	heroHeight: number
+	drawnEndY: number | null = null
 ): string {
 	const scale = width / SVG_VIEWBOX_W;
 	const vwScale = Math.min(1, width / 1440);
@@ -100,13 +105,24 @@ export function generateGarlandPath(
 
 	// More Y stretch on narrow viewports to keep path reaching bottom
 	const yStretch = 1.08 + (1 - vwScale) * 0.12;
-	let path =
-		`M ${offX.toFixed(2)} ${offY.toFixed(2)} L ${startX.toFixed(2)} ${startY.toFixed(2)} ` +
-		scalePath(SVG_BEZIERS, scale, scale * yStretch);
+	const lead = `M ${offX.toFixed(2)} ${offY.toFixed(2)} L ${startX.toFixed(2)} ${startY.toFixed(2)} `;
+	let path = lead + scalePath(SVG_BEZIERS, scale, scale * yStretch);
+	let endY = SVG_END_Y * scale * yStretch;
+	let tangent = [SVG_END_TANGENT_X, SVG_END_TANGENT_Y];
+
+	if (drawnEndY !== null && width < DESIGN_WIDTH) {
+		const drawn = parseCubics(
+			`M${startX},${startY} ` + scalePath(SVG_BEZIERS, scale, scale * yStretch)
+		);
+		const { segs } = fitSegs(drawn, drawnEndY, width * KEEP_HEIGHT);
+		path = lead + toPathD(segs).replace(/^M[^C]*/, '');
+		endY = drawnEndY;
+		const [, , c, d] = segs[segs.length - 1];
+		tangent = [d[0] - c[0], d[1] - c[1]];
+	}
 
 	// Extend below the SVG path endpoint with S-curves
 	const endX = SVG_END_X * scale;
-	const endY = SVG_END_Y * scale * yStretch;
 	const remaining = height - endY;
 
 	if (remaining > 200) {
@@ -121,9 +137,9 @@ export function generateGarlandPath(
 		let goLeft = true;
 
 		// Normalized exit tangent of the SVG path
-		const tangentMag = Math.sqrt(SVG_END_TANGENT_X ** 2 + SVG_END_TANGENT_Y ** 2);
-		const tnx = SVG_END_TANGENT_X / tangentMag;
-		const tny = SVG_END_TANGENT_Y / tangentMag;
+		const tangentMag = Math.hypot(tangent[0], tangent[1]);
+		const tnx = tangent[0] / tangentMag;
+		const tny = tangent[1] / tangentMag;
 
 		for (let i = 0; i < curves; i++) {
 			const targetX = goLeft ? left : right;
