@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import ProjectHeroPath from '$lib/components/ProjectHeroPath.svelte';
@@ -15,6 +16,11 @@
 	const project = data.project;
 
 	let lightboxSrc = $state('');
+	let fromArchive = $state(false);
+
+	onMount(() => {
+		fromArchive = document.referrer.replace(/\/$/, '') === `${location.origin}${base}/archive`;
+	});
 
 	const blocks = project.blocks.filter((b) => b.layout !== 'floating' && b.layout !== 'end-gallery');
 	const floating = project.blocks.filter((b) => b.layout === 'floating');
@@ -225,10 +231,10 @@
 
 	<div class="flex justify-center py-24">
 		<a
-			href="{base}/"
+			href="{base}/{fromArchive ? 'archive' : ''}"
 			class="back-pill"
 		>
-			<span>back to projects</span>
+			<span>back to {fromArchive ? 'archive' : 'projects'}</span>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
 			</svg>
