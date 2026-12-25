@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { getConfig } from '$lib/utils/theme';
+	import { archive, projects, site } from '$lib/content';
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
-import projectsData from '../../data/projects.json';
 
-	const config = getConfig();
 	let scrolled = $state(false);
 	let menuOpen = $state(false);
 	let projectsOpen = $state(false);
@@ -59,25 +57,12 @@ import projectsData from '../../data/projects.json';
 	// window's slight photographed tilt.
 	const TEXT_ROTATE: Record<number, number> = { 1: 2 };
 
-	// Custom hand-drawn emoji SVGs, keyed by project id (see GarlandTag.svelte).
-	const EMOJI_FILE: Record<string, string> = {
-		'kick-and-vote': 'Kich_and_Vote_Emoji.svg',
-		binvisible: 'Binvisible_Emoji.svg',
-		myzelfusion: 'Myceliumfusion_Emoji.svg',
-		peebee: 'PeeBee_Emoji.svg',
-		pivot: 'Pivot_Emoji.svg',
-		archive: 'Archive_Emoji.svg',
-		about: 'Engel_Bastian_Logo.svg'
-	};
-
-	type NavProject = { id: string; name: string; tagImage?: string; tagEmoji?: string; cover: string };
-	const navProjects = (projectsData as NavProject[]).filter((p) => p.id !== 'about');
+	const navProjects = [...projects, archive];
 
 	const tagData = navProjects.map((project, i) => {
 		const n = navProjects.length;
 		const spread = 100;
 		const fanRot = spread / 2 - (spread / (n - 1)) * i;
-		const emojiFile = EMOJI_FILE[project.id];
 		const variant = (i % 7) + 1;
 		const pad = String(variant).padStart(2, '0');
 		const s = SPLITS[variant] ?? [60, 56, 24.5, 0, 0, 0, 0];
@@ -104,7 +89,7 @@ import projectsData from '../../data/projects.json';
 		const dropDelay = `${(i * 0.02).toFixed(3)}s`;
 		const zFront = 8 + i;
 		const href = project.id === 'archive' ? `${base}/archive` : `${base}/projects/${project.id}`;
-		return { project, fanRot, pad, clipBack, clipFront, labelTransform, windowStyle, shadowRectStyle, shadowViewBox, shadowTopPath, shadowLeftPath, shadowWeakPath, textRotateStyle, emojiFile, dropDelay, zFront, href };
+		return { project, fanRot, pad, clipBack, clipFront, labelTransform, windowStyle, shadowRectStyle, shadowViewBox, shadowTopPath, shadowLeftPath, shadowWeakPath, textRotateStyle, dropDelay, zFront, href };
 	});
 
 	// ── RAF physics (same as GarlandTag) ─────────────────────────────────────
@@ -112,7 +97,7 @@ import projectsData from '../../data/projects.json';
 	const frontSwayEls: (HTMLElement | undefined)[] = [];
 	const keyImgEls: (HTMLImageElement | undefined)[] = [];
 	const sheenEls: (HTMLElement | undefined)[] = [];
-	const pendulumEls: (HTMLButtonElement | undefined)[] = [];
+	const pendulumEls: (HTMLAnchorElement | undefined)[] = [];
 
 	const physics = tagData.map((_, i) => ({
 		angle: 0, velocity: 0, target: 0, swayBlend: 1, t0: 0,
@@ -336,7 +321,7 @@ import projectsData from '../../data/projects.json';
 				<path class="logo-c" d="M15.87,9.57c-4.64,0-8.45,4.02-8.45,8.91s3.82,8.91,8.45,8.91" />
 			</g>
 		</svg>
-		{config.meta.name}
+		{site.name}
 		{#if isArchive}
 			<span class="nav-brand-sub">archive</span>
 		{/if}
@@ -397,10 +382,10 @@ import projectsData from '../../data/projects.json';
 											<img src="{base}/images/keytags/Keytag_{td.pad}.webp" alt="" class="tag-img ring-front" style="clip-path: {td.clipFront};" draggable="false"/>
 											<div class="tag-cover tag-cover-text" style={td.windowStyle}>
 												<div class="tag-text-inner" style={td.textRotateStyle}>
-													{#if td.emojiFile}
-												<img class="tag-emoji" src="{base}/emojis/{td.emojiFile}" alt="" />
+													{#if td.project.emoji}
+												<img class="tag-emoji" src="{base}{td.project.emoji}" alt="" />
 											{:else}
-												<span class="tag-emoji">{td.project.tagEmoji}</span>
+												<span class="tag-emoji">{td.project.emojiText}</span>
 											{/if}
 													<span class="tag-name">{td.project.name}</span>
 												</div>

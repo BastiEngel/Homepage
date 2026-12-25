@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { generateGarlandPath, sampleFanPoints } from '$lib/utils/garlandPath';
+	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
 
 	interface Props {
@@ -47,7 +48,7 @@
 	let strokeWidth = $derived(Math.max(18, 36 * Math.min(1, pageWidth / 1440)));
 	let fontSize = $derived(Math.max(12, (24 / 0.85) * vwScale));
 
-	const marqueeText = '  \u{1F44B} HEY I\'M BASTIAN. HAVE A LOOK AT MY PROJECTS THAT BRING PEOPLE TOGETHER. :) ';
+	const marqueeText = `  ${site.marquee} `;
 	const repeatCount = 40;
 	const fullText = marqueeText.repeat(repeatCount);
 	const chars = [...fullText]; // Unicode-aware split — emoji = 1 element

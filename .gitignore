@@ -3,6 +3,6 @@ node_modules
 build
 .DS_Store
 
-# Large files — too big for GitHub
-static/images/projects/**/*.mp4
-static/images/projects/**/*.mov
+# Created automatically from content/ (scripts/build-content.mjs)
+static/media
+src/lib/generated

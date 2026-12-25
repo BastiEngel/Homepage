@@ -7,11 +7,10 @@
 
 	import ContactForm from '$lib/components/ContactForm.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import type { Project, GarlandPoint } from '$lib/types';
-	import projectsData from '../data/projects.json';
+	import { about, archive, projects } from '$lib/content';
+	import type { GarlandPoint } from '$lib/types';
 
-	const projects = projectsData as Project[];
-	const featuredProjects = projects.filter((p) => p.featured);
+	const sections = [...projects, archive, about];
 
 	let garlandPoints = $state<GarlandPoint[]>([]);
 	let innerWidth = $state(1440);
@@ -29,18 +28,18 @@
 	<!-- Garland SVG line spanning the full page -->
 	<GarlandLine
 		onpoints={handleGarlandPoints}
-		featuredCount={featuredProjects.length}
+		featuredCount={sections.length}
 	/>
 
 	<!-- Garland tags hanging from the line (desktop only) -->
-	{#each featuredProjects as project, i}
+	{#each sections as project, i}
 		{#if garlandPoints[i]}
 			<GarlandTag
 				{project}
 				point={garlandPoints[i]}
 				index={i}
 				viewportWidth={innerWidth}
-				reverseGradient={i >= featuredProjects.length - 3}
+				reverseGradient={i >= sections.length - 3}
 			/>
 		{/if}
 	{/each}
@@ -49,7 +48,7 @@
 
 
 	<div class="mt-20">
-		{#each projects as project, i}
+		{#each sections as project, i}
 			<ProjectSection {project} index={i} />
 		{/each}
 	</div>

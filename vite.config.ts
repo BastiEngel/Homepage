@@ -1,16 +1,8 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
+import { contentPlugin } from './scripts/build-content.mjs';
 
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
-	server: {
-		fs: {
-			allow: ['..']
-		},
-		watch: {
-			// Restart on config changes
-			ignored: ['!**/site.config.json']
-		}
-	}
+	plugins: [contentPlugin(), tailwindcss(), sveltekit()]
 });

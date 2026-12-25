@@ -1,114 +1,72 @@
-export interface SocialLink {
-	platform: string;
-	url: string;
-}
+// The shape of content.json, written by scripts/build-content.mjs
 
-export interface Meta {
+export interface Site {
 	name: string;
 	title: string;
 	description: string;
-	url: string;
-	ogImage: string;
+	marquee: string;
 	email: string;
-	about?: string;
-	socialLinks: SocialLink[];
+	url: string;
+	links: { name: string; url: string }[];
+	colors: Record<string, string>;
+	fonts: { heading: string; body: string };
 }
 
-export interface Colors {
-	primary: string;
-	primaryHover: string;
-	secondary: string;
-	accent: string;
-	accentHover: string;
-	background: string;
-	surface: string;
-	surfaceHover: string;
-	border: string;
-	text: string;
-	textMuted: string;
-	textInverse: string;
-	line: string;
-	tagBg: string;
-	tagBorder: string;
-	tagText: string;
-}
-
-export interface Fonts {
-	heading: string;
-	body: string;
-}
-
-export interface SiteConfig {
-	meta: Meta;
-	colors: Colors;
-	fonts: Fonts;
-	heroLinePath?: string;
-}
-
-export type TileSize = 'small' | 'medium' | 'large';
-
-export interface ProjectImage {
-	src: string;
-	alt: string;
-	tileSize?: TileSize;
-}
-
-export interface ProjectContentBlock {
-	image: string;
-	alt?: string;
+export interface BlockText {
 	heading?: string;
-	textBefore?: string;
 	text?: string;
-	postHeading?: string;
-	layout?: 'default' | 'image-left' | 'gallery' | 'portrait-pair';
-	galleryImages?: string[];
-	gallerySize?: 'default' | 'large';
-	fullWidthBg?: boolean;
+}
+
+export interface ProjectBlock {
+	layout:
+		| 'default'
+		| 'image-left'
+		| 'portrait-pair'
+		| 'landscape-pair'
+		| 'gallery'
+		| 'end-gallery'
+		| 'floating';
+	image?: string;
 	imageFallback?: string;
-	imageFit?: 'cover' | 'contain';
-	imagePosition?: string;
-	imageAspect?: string;
-	imageScale?: number;
-	stackBelow?: boolean;
-	lightbox?: boolean;
-	sectionStyle?: string;
+	alt?: string;
+	images?: string[];
+	before: BlockText;
+	after: BlockText;
+	large?: boolean;
+	aspect?: string;
+	focus?: string;
+	contain?: boolean;
+	zoom?: boolean;
+	space?: 'more' | 'less';
+}
+
+export interface HeroPath {
+	src: string;
+	style?: 'mycelium';
+	top?: number;
+	scale?: number;
+	scaleX?: number;
+	scaleY?: number;
+	speed?: number;
+	wave?: boolean;
 }
 
 export interface Project {
 	id: string;
 	name: string;
-	description: string;
-	role: string;
-	year: string;
-	client?: string;
-	tags: string[];
-	cover: string;
-	subtitle?: string;
+	description?: string;
 	shortSubtitle?: string;
-	coverType?: 'image' | 'video';
-	images?: ProjectImage[];
-	externalUrl?: string;
-	featured?: boolean;
-	linePath?: string;
-	lineColor?: string;
-	detailImages?: ProjectImage[];
-	contentBlocks?: ProjectContentBlock[];
-	gallery?: string[];
-	learnings?: string;
-	learningsImage?: string;
+	subtitle?: string;
 	credits?: string;
-	tagImage?: string;
-	tagEmoji?: string;
-	tileImage?: string;
-	heroPathSrc?: string;
-	heroPathTopOffset?: number;
-	heroPathScale?: number;
-	heroPathScaleX?: number;
-	heroPathScaleY?: number;
-	heroPathRevealSpeed?: number;
-	heroPathWave?: boolean;
-	heroPathText?: string;
-	hideDescription?: boolean;
+	link?: string;
+	cover: string;
+	coverType: 'image' | 'video';
+	tile: string;
+	emoji?: string;
+	emojiText?: string;
+	heroPath?: HeroPath;
+	grass?: boolean;
+	blocks: ProjectBlock[];
 }
 
 export interface GarlandPoint {

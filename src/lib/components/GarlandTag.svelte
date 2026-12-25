@@ -13,19 +13,6 @@
 
 	let { project, point, index, viewportWidth = 1440, reverseGradient = false }: Props = $props();
 
-	// Custom hand-drawn emoji SVGs, keyed by project id. Falls back to the
-	// plain Unicode emoji (project.tagEmoji) for any id without one.
-	const EMOJI_FILE: Record<string, string> = {
-		'kick-and-vote': 'Kich_and_Vote_Emoji.svg',
-		binvisible: 'Binvisible_Emoji.svg',
-		myzelfusion: 'Myceliumfusion_Emoji.svg',
-		peebee: 'PeeBee_Emoji.svg',
-		pivot: 'Pivot_Emoji.svg',
-		archive: 'Archive_Emoji.svg',
-		about: 'Engel_Bastian_Logo.svg'
-	};
-	const emojiFile = EMOJI_FILE[project.id];
-
 	const swayDuration = 2.5 + Math.random() * 1.5;
 	const swayDelay = Math.random() * 2;
 	const variant = (index % 7) + 1;
@@ -252,10 +239,10 @@
 					<!-- Text label visible through the transparent label window -->
 					<div class="tag-cover tag-cover-text" class:tag-cover-text-reversed={reverseGradient} style={windowStyle}>
 						<div class="tag-text-inner" style={textRotateStyle}>
-							{#if emojiFile}
-							<img class="tag-emoji" class:tag-emoji-logo={project.id === 'about'} src="{base}/emojis/{emojiFile}" alt="" />
+							{#if project.emoji}
+							<img class="tag-emoji" class:tag-emoji-logo={project.id === 'about'} src="{base}{project.emoji}" alt="" />
 						{:else}
-							<span class="tag-emoji">{project.tagEmoji}</span>
+							<span class="tag-emoji">{project.emojiText}</span>
 						{/if}
 							<span class="tag-name">{project.name}</span>
 						</div>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Project } from '$lib/types';
+	import { responsive } from '$lib/content';
 	import { registerScaleTile } from '$lib/utils/tileScaleEffect';
 	import { base } from '$app/paths';
 
@@ -11,26 +12,11 @@
 	let { project, index = 0 }: Props = $props();
 
 	const reversed = index % 2 === 0;
-	const coverSrc = `${base}${project.tileImage ?? project.cover}`;
-	const isGif = project.cover.endsWith('.gif');
+	const cover = responsive(project.tile, '(min-width: 1024px) 680px, 100vw');
 	const isArchiveTile = project.id === 'archive';
 	const projectHref = isArchiveTile ? `${base}/archive` : `${base}/projects/${project.id}`;
 
-	let imgEl: HTMLImageElement | undefined = $state();
 	let rowEl: HTMLElement | undefined = $state();
-	let visible = $state(false);
-
-	// Only needed to lazily swap in GIF sources once they're actually on screen
-	$effect(() => {
-		if (!imgEl || !isGif) return;
-		const observer = new IntersectionObserver((entries) => {
-			for (const entry of entries) {
-				if (entry.target === imgEl) visible = entry.isIntersecting;
-			}
-		}, { threshold: 0.05 });
-		observer.observe(imgEl);
-		return () => observer.disconnect();
-	});
 
 	// Continuous scroll-linked scale (see tileScaleEffect.ts) — all project
 	// tiles share ONE batched read/write loop instead of each running its
@@ -51,8 +37,7 @@
 		<div bind:this={rowEl} class="about-row mx-auto flex max-w-3xl justify-center lg:max-w-5xl">
 			<div class="project-tile relative overflow-hidden rounded-2xl">
 				<img
-					bind:this={imgEl}
-					src={coverSrc}
+					{...cover}
 					alt="{project.name} cover"
 					loading="lazy"
 					decoding="async"
@@ -77,8 +62,7 @@
 			>
 				<a href={projectHref} data-sveltekit-reload={isArchiveTile ? undefined : true}>
 					<img
-						bind:this={imgEl}
-						src={isGif ? (visible ? coverSrc : undefined) : coverSrc}
+						{...cover}
 						alt="{project.name} cover"
 						loading="lazy"
 						decoding="async"

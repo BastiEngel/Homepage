@@ -1,0 +1,47 @@
+# Allgemeine Angaben zur Website.
+# Zeilen mit # sind Notizen und erscheinen nicht auf der Seite.
+
+name: Bastian Engel
+title: Product Designer
+description: Portfolio of Bastian Engel – Product Design, UX, Branding
+
+# Läuft auf dem Band am Anfang der Startseite
+marquee: "👋 HEY I'M BASTIAN. HAVE A LOOK AT MY PROJECTS THAT BRING PEOPLE TOGETHER. :)"
+
+# Empfänger des Kontaktformulars (noch ein Platzhalter)
+email: hello@example.com
+
+# Adresse der Website, z. B. für Vorschaubilder beim Teilen (noch ein Platzhalter)
+url: https://username.github.io
+
+links:
+  - name: LinkedIn
+    url: https://www.linkedin.com/in/bastian-engel/
+  - name: Behance
+    url: https://www.behance.net/bastianengel1
+  - name: Instagram
+    url: https://www.instagram.com/bastianengel.studio
+  - name: Folkwang
+    url: https://id.folkwang-uni.de/de/portfolios/bastian-engel/
+
+colors:
+  primary: "#1a2ffb"
+  primary-hover: "#1525c9"
+  secondary: "#1a1a2e"
+  accent: "#ff6b35"
+  accent-hover: "#e55a2b"
+  background: "#ffffff"
+  surface: "#f4f4f6"
+  surface-hover: "#eaeaee"
+  border: "#dddde3"
+  text: "#1a1a2e"
+  text-muted: "#6e6e82"
+  text-inverse: "#ffffff"
+  line: "#726bff"
+  tag-bg: "#f0f0f4"
+  tag-border: "#d8d8e0"
+  tag-text: "#1a1a2e"
+
+fonts:
+  heading: Sligoil Micro
+  body: area-inktrap

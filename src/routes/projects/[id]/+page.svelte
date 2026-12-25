@@ -8,77 +8,110 @@
 	import { scrollReveal, revealCard } from '$lib/utils/scrollAnimation';
 	import { lazyAutoplay } from '$lib/utils/lazyVideo';
 	import { base } from '$app/paths';
+	import { largest, responsive } from '$lib/content';
+	import type { BlockText, ProjectBlock } from '$lib/types';
 
 	let { data } = $props();
 	const project = data.project;
 
 	let lightboxSrc = $state('');
 
-	const coverSrc = `${base}${project.cover}`;
-	const isVideo = project.coverType === 'video';
-	const isGif = !isVideo && project.cover.endsWith('.gif');
+	const blocks = project.blocks.filter((b) => b.layout !== 'floating' && b.layout !== 'end-gallery');
+	const floating = project.blocks.filter((b) => b.layout === 'floating');
+	const endGalleries = project.blocks.filter((b) => b.layout === 'end-gallery');
+	const heroPath = project.heroPath;
 
-	const contentBlocks = project.contentBlocks ?? [];
-	const gallery = project.gallery ?? [];
-	const hasFullWidthBg = contentBlocks.some(b => b.fullWidthBg);
-	const firstContentBlockIndex = contentBlocks.findIndex(b => !b.fullWidthBg);
+	const CONTENT_SIZES = '(min-width: 1216px) 1344px, 120vw';
+	const HALF_SIZES = '(min-width: 768px) 648px, 120vw';
+
+	const isVideoFile = (src: string) => /\.(mp4|webm|mov)$/.test(src);
+	const spaceStyle = (space?: string) =>
+		space === 'more' ? 'padding-top: 2rem' : space === 'less' ? 'margin-top: -1rem' : '';
 
 </script>
+
+{#snippet blockText({ heading, text }: BlockText)}
+	{#if heading}
+		<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{heading}</p>
+	{/if}
+	{#if text}
+		<p class="text-text whitespace-pre-line text-base lg:text-lg">{text}</p>
+	{/if}
+{/snippet}
+
+{#snippet floatingMedia({ image = '', imageFallback, alt = '' }: ProjectBlock)}
+	{#if isVideoFile(image)}
+		<video use:lazyAutoplay preload="none" loop muted playsinline class="fullwidth-bg-img">
+			<source src="{base}{image}" type={image.endsWith('.mov') ? 'video/mp4; codecs=hvc1' : undefined} />
+			{#if imageFallback}
+				<source src="{base}{imageFallback}" type="video/webm; codecs=vp9" />
+			{/if}
+		</video>
+	{:else}
+		<img {...responsive(image, '85vw')} {alt} loading="lazy" class="fullwidth-bg-img" />
+	{/if}
+{/snippet}
+
+{#snippet tile(block: ProjectBlock, i: number, sizes: string)}
+	{@const image = block.image ?? ''}
+	<div class="content-tile" use:revealCard style={block.aspect ? `aspect-ratio: ${block.aspect}` : ''}>
+		{#if isVideoFile(image)}
+			<video src="{base}{image}" use:lazyAutoplay preload="none" loop muted playsinline class="content-img"></video>
+		{:else}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+			<img
+				{...responsive(image, sizes)}
+				alt={block.alt ?? `${project.name} detail ${i + 1}`}
+				loading="lazy"
+				decoding="async"
+				class={['content-img', block.aspect && (block.aspect === 'auto' ? 'natural' : 'no-parallax'), block.zoom && 'lightbox-trigger']}
+				style="{block.contain ? 'object-fit: contain; object-position: center 77%;' : ''}{block.focus ? `object-position: ${block.focus};` : ''}"
+				onclick={block.zoom ? () => (lightboxSrc = largest(image)) : undefined}
+			/>
+		{/if}
+	</div>
+{/snippet}
 
 <Nav />
 
 <main class="relative pt-16">
-	{#if project.id === 'myzelfusion' && project.heroPathSrc}
-		<MyzelfusionHeroPath src={project.heroPathSrc} topOffset={project.heroPathTopOffset} pathScale={project.heroPathScale} pathScaleY={project.heroPathScaleY ?? 1} />
-	{:else if project.heroPathSrc}
-		<ProjectHeroPath src={project.heroPathSrc} topOffset={project.heroPathTopOffset} pathScale={project.heroPathScale} pathScaleX={project.heroPathScaleX ?? 1} revealSpeed={project.heroPathRevealSpeed ?? 1} wave={project.heroPathWave ?? false} />
+	{#if heroPath?.style === 'mycelium'}
+		<MyzelfusionHeroPath src={heroPath.src} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleY={heroPath.scaleY} />
+	{:else if heroPath}
+		<ProjectHeroPath src={heroPath.src} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleX={heroPath.scaleX} revealSpeed={heroPath.speed} wave={heroPath.wave} />
 	{/if}
 	<!-- Hero + GIF: outside z-[2] so mix-blend-mode blends with body background -->
 	<div class="hero-gif-wrapper">
 		<section class="hero-media hero-z">
-			{#if isVideo}
+			{#if project.coverType === 'video'}
 				<video
-					src={coverSrc}
+					src="{base}{project.cover}"
 					use:lazyAutoplay
 					preload="none"
 					loop
 					muted
 					playsinline
-					poster={project.tileImage ? `${base}${project.tileImage}` : undefined}
+					poster="{base}{project.tile}"
 					class="hero-cover"
 				></video>
 			{:else}
 				<img
-					src={coverSrc}
+					{...responsive(project.cover, '100vw')}
 					alt="{project.name} cover"
 					class="hero-cover"
 				/>
 			{/if}
 		</section>
 
-		{#each contentBlocks.filter(b => b.fullWidthBg) as block}
+		{#each floating as block}
 			<div class="fullwidth-bg-section">
-				{#if block.image.endsWith('.mp4') || block.image.endsWith('.webm') || block.image.endsWith('.mov')}
-					<video use:lazyAutoplay preload="none" loop muted playsinline class="fullwidth-bg-img">
-						<source src="{base}{block.image}" type={block.image.endsWith('.mov') ? 'video/mp4; codecs=hvc1' : 'video/mp4'} />
-						{#if block.imageFallback}
-							<source src="{base}{block.imageFallback}" type="video/webm; codecs=vp9" />
-						{/if}
-					</video>
-				{:else}
-					<img
-						src="{base}{block.image}"
-						alt={block.alt || ''}
-						loading="lazy"
-						class="fullwidth-bg-img"
-					/>
-				{/if}
+				{@render floatingMedia(block)}
 			</div>
 		{/each}
 	</div>
 
 	<!-- Content: z-[2] renders above GIF -->
-	<div class="relative z-[2]" class:has-fullwidth-bg={hasFullWidthBg}>
+	<div class="relative z-[2]" class:has-fullwidth-bg={floating.length > 0}>
 	<!-- Project info -->
 	<section class="relative px-6 pt-12 pb-6 md:px-12 lg:pt-20 lg:pb-10">
 		<div class="mx-auto max-w-4xl" use:scrollReveal>
@@ -94,17 +127,11 @@
 
 			{#if project.subtitle}
 				<p class="text-text-muted mt-2 whitespace-pre-line text-sm project-light">{project.subtitle}</p>
-			{:else}
-				<div class="text-text-muted mt-6 flex flex-wrap items-center gap-4 text-sm">
-					{#if project.role}<span>{project.role}</span>{/if}
-					{#if project.year}<span class="opacity-40">|</span><span>{project.year}</span>{/if}
-					{#if project.client}<span class="opacity-40">|</span><span>{project.client}</span>{/if}
-				</div>
 			{/if}
 
-			{#if project.externalUrl}
+			{#if project.link}
 				<a
-					href={project.externalUrl}
+					href={project.link}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="text-line hover:opacity-70 mt-6 inline-flex items-center gap-2 text-sm font-semibold transition-opacity"
@@ -118,163 +145,74 @@
 		</div>
 	</section>
 
-	<!-- Mobile: fullWidthBg inline between header and first content block -->
-	{#each contentBlocks.filter(b => b.fullWidthBg) as block}
+	<!-- Mobile: floating media inline between header and first content block -->
+	{#each floating as block}
 		<div class="mobile-fullwidth-bg">
-			{#if block.image.endsWith('.mp4') || block.image.endsWith('.webm') || block.image.endsWith('.mov')}
-				<video autoplay loop muted playsinline class="fullwidth-bg-img">
-					<source src="{base}{block.image}" type={block.image.endsWith('.mov') ? 'video/mp4; codecs=hvc1' : 'video/mp4'} />
-					{#if block.imageFallback}
-						<source src="{base}{block.imageFallback}" type="video/webm; codecs=vp9" />
-					{/if}
-				</video>
-			{:else}
-				<img src="{base}{block.image}" alt={block.alt || ''} loading="lazy" class="fullwidth-bg-img" />
-			{/if}
+			{@render floatingMedia(block)}
 		</div>
 	{/each}
 
 	<!-- Content blocks — image + text -->
-	{#each contentBlocks as block, i}
-		{#if !block.fullWidthBg}
-			{#if block.layout === 'image-left'}
-				<section class="content-block-section relative px-6 md:px-12" class:first-content-block={hasFullWidthBg && i === firstContentBlockIndex}>
-					<div class="mx-auto max-w-4xl">
-						<div class="image-left-grid mb-16">
-							<div class="content-tile" use:revealCard style={block.imageAspect ? `aspect-ratio: ${block.imageAspect}` : ""}>
-								<img
-									src="{base}{block.image}"
-									alt={block.alt || `${project.name} detail ${i + 1}`}
-									loading="lazy"
-									class={block.imageAspect ? "content-img no-parallax" : "content-img"}
-									style={block.imageFit === 'contain' ? 'object-fit: contain; object-position: center 77%;' : ''}
-								/>
-							</div>
-							<div class="image-left-text" use:scrollReveal={{ delay: 180 }}>
-								{#if block.postHeading}
-									<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{block.postHeading}</p>
-								{/if}
-								{#if block.text}
-									<p class="text-text whitespace-pre-line text-base lg:text-lg">{block.text}</p>
-								{/if}
-							</div>
-						</div>
-					</div>
-				</section>
-			{:else if block.layout === 'portrait-pair'}
-				<section class="content-block-section relative px-6 md:px-12" class:first-content-block={hasFullWidthBg && i === firstContentBlockIndex}>
-					<div class="mx-auto max-w-4xl">
-						<div class="portrait-pair-grid mb-8">
-							{#each (block.galleryImages ?? []).slice(0, 2) as img, j}
-								<div class="content-tile portrait-tile" use:revealCard>
-									<img src="{base}{img}" alt="{project.name} portrait {j + 1}" loading="lazy" decoding="async" class="content-img" />
-								</div>
-							{/each}
-						</div>
-					</div>
-				</section>
-		{:else if block.layout === 'landscape-pair'}
-				<section class="content-block-section relative px-6 md:px-12" class:first-content-block={hasFullWidthBg && i === firstContentBlockIndex}>
-					<div class="mx-auto max-w-4xl">
-						<div class="portrait-pair-grid mb-8">
-							{#each (block.galleryImages ?? []).slice(0, 2) as img, j}
-								<div class="content-tile landscape-tile" use:revealCard>
-									<img src="{base}{img}" alt="{project.name} landscape {j + 1}" loading="lazy" decoding="async" class="content-img" />
-								</div>
-							{/each}
-						</div>
-					</div>
-				</section>
-			{:else if block.layout === 'gallery'}
-				<section class="content-block-section relative px-6 md:px-12" class:first-content-block={hasFullWidthBg && i === firstContentBlockIndex} style={block.sectionStyle ?? ''}>
-					{#if block.heading || block.textBefore}
-						<div class="mx-auto max-w-4xl" class:mb-24={(block.galleryImages ?? []).length > 0} class:mb-8={(block.galleryImages ?? []).length === 0} use:scrollReveal={{ delay: 180 }}>
-							{#if block.heading}
-								<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{block.heading}</p>
-							{/if}
-							{#if block.textBefore}
-								<p class="text-text whitespace-pre-line text-base lg:text-lg">{block.textBefore}</p>
-							{/if}
-						</div>
-					{/if}
-					{#if (block.galleryImages ?? []).length > 0}
-						<div class="-mx-6 md:-mx-12" style="margin-bottom: -40px">
-							<GalleryCarousel images={block.galleryImages ?? []} projectName={project.name} size={block.gallerySize ?? 'default'} />
-						</div>
-					{/if}
-				</section>
-		{:else}
-				<section class="content-block-section relative px-6 md:px-12" class:first-content-block={hasFullWidthBg && i === firstContentBlockIndex} style={block.stackBelow ? 'margin-top: -1rem' : ''}>
-					<div class="mx-auto max-w-4xl">
-						{#if block.heading || block.textBefore}
-							<div class="mx-auto mb-8 max-w-4xl" use:scrollReveal={{ delay: 180 }}>
-								{#if block.heading}
-									<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{block.heading}</p>
-								{/if}
-								{#if block.textBefore}
-									<p class="text-text whitespace-pre-line text-base lg:text-lg">{block.textBefore}</p>
-								{/if}
-							</div>
-						{/if}
-						<div class="content-tile" use:revealCard style={block.imageAspect ? `aspect-ratio: ${block.imageAspect}` : ""}>
-							{#if block.image.endsWith('.mp4') || block.image.endsWith('.webm')}
-								<video src="{base}{block.image}" use:lazyAutoplay preload="none" loop muted playsinline class="content-img"></video>
-							{:else}
-								<img
-									src="{base}{block.image}"
-									alt={block.alt || `${project.name} detail ${i + 1}`}
-									loading="lazy"
-									decoding="async"
-									class={block.imageAspect === "auto" ? "content-img natural" + (block.lightbox ? " lightbox-trigger" : "") : block.imageAspect ? "content-img no-parallax" : "content-img"}
-									style="{block.imageFit === 'contain' ? 'object-fit: contain; object-position: center 77%;' : ''}{block.imagePosition ? `object-position: ${block.imagePosition};` : ''}"
-									onclick={block.lightbox ? () => lightboxSrc = base + block.image : undefined}
-
-								/>
-							{/if}
-						</div>
-						{#if block.postHeading || block.text}
-							<div class="mx-auto mt-8 mb-8 max-w-4xl" use:scrollReveal={{ delay: 180 }}>
-								{#if block.postHeading}
-									<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{block.postHeading}</p>
-								{/if}
-								{#if block.text}
-									<p class="text-text whitespace-pre-line text-base lg:text-lg">{block.text}</p>
-								{/if}
-							</div>
-						{:else}
-							<div class="mb-8"></div>
-						{/if}
-					</div>
-				</section>
-			{/if}
-		{/if}
-	{/each}
-
-	<!-- Learnings -->
-	{#if project.learnings}
-		<section class="relative px-6 md:px-12">
-			<div class="mx-auto max-w-6xl" use:scrollReveal>
-				{#if project.learningsImage}
-					<div class="content-tile">
-						<img
-							src="{base}{project.learningsImage}"
-							alt="{project.name} learnings"
-							loading="lazy"
-							class="content-img"
-						/>
+	{#each blocks as block, i}
+		<section class="content-block-section relative px-6 md:px-12" class:first-content-block={floating.length > 0 && i === 0} style={spaceStyle(block.space)}>
+			{#if block.layout === 'gallery'}
+				{@const images = block.images ?? []}
+				{#if block.after.heading || block.after.text}
+					<div class="mx-auto max-w-4xl" class:mb-24={images.length > 0} class:mb-8={images.length === 0} use:scrollReveal={{ delay: 180 }}>
+						{@render blockText(block.after)}
 					</div>
 				{/if}
-				<p class="text-text mx-auto mt-8 mb-8 max-w-4xl text-base lg:text-lg">{project.learnings}</p>
-			</div>
+				{#if images.length > 0}
+					<div class="-mx-6 md:-mx-12" style="margin-bottom: -40px">
+						<GalleryCarousel {images} projectName={project.name} size={block.large ? 'large' : 'default'} />
+					</div>
+				{/if}
+			{:else if block.layout === 'image-left'}
+				<div class="mx-auto max-w-4xl">
+					<div class="image-left-grid mb-16">
+						{@render tile(block, i, HALF_SIZES)}
+						<div class="image-left-text" use:scrollReveal={{ delay: 180 }}>
+							{@render blockText(block.after)}
+						</div>
+					</div>
+				</div>
+			{:else if block.layout === 'portrait-pair' || block.layout === 'landscape-pair'}
+				{@const kind = block.layout === 'portrait-pair' ? 'portrait' : 'landscape'}
+				<div class="mx-auto max-w-4xl">
+					<div class="portrait-pair-grid mb-8">
+						{#each block.images ?? [] as img, j}
+							<div class="content-tile {kind}-tile" use:revealCard>
+								<img {...responsive(img, HALF_SIZES)} alt="{project.name} {kind} {j + 1}" loading="lazy" decoding="async" class="content-img" />
+							</div>
+						{/each}
+					</div>
+				</div>
+			{:else}
+				<div class="mx-auto max-w-4xl">
+					{#if block.before.heading || block.before.text}
+						<div class="mx-auto mb-8 max-w-4xl" use:scrollReveal={{ delay: 180 }}>
+							{@render blockText(block.before)}
+						</div>
+					{/if}
+					{@render tile(block, i, CONTENT_SIZES)}
+					{#if block.after.heading || block.after.text}
+						<div class="mx-auto mt-8 mb-8 max-w-4xl" use:scrollReveal={{ delay: 180 }}>
+							{@render blockText(block.after)}
+						</div>
+					{:else}
+						<div class="mb-8"></div>
+					{/if}
+				</div>
+			{/if}
 		</section>
-	{/if}
+	{/each}
 
 	<!-- Scrolling gallery -->
-	{#if gallery.length > 0}
+	{#each endGalleries as block}
 		<section class="relative pt-12 pb-0 lg:pt-20">
-			<GalleryCarousel images={gallery} projectName={project.name} />
+			<GalleryCarousel images={block.images ?? []} projectName={project.name} />
 		</section>
-	{/if}
+	{/each}
 
 	<!-- Credits -->
 	{#if project.credits}
@@ -298,7 +236,7 @@
 	</div>
 	</div><!-- /z-[2] over GIF -->
 
-	{#if project.id === 'peebee'}
+	{#if project.grass}
 		<GrassGrowth />
 	{/if}
 </main>

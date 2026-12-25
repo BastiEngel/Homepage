@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const URL = process.argv[2] || 'http://localhost:5173/archive';
-const OUT = process.argv[3] || 'static/images/projects/Archive/archive-live-tile.webp';
+const OUT = process.argv[3] || 'content/archive/images/tile.webp';
 
 mkdirSync(dirname(OUT), { recursive: true });
 

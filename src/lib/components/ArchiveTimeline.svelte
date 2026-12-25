@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { base } from '$app/paths';
+	import { responsive } from '$lib/content';
 	import type { Project } from '$lib/types';
 	import { generateArchivePath } from '$lib/utils/archivePath';
 
@@ -37,7 +38,6 @@
 	const strokeWidth = $derived(Math.max(18, 36 * Math.min(1, viewportWidth / 1440)));
 
 	function extractYear(project: Project): string {
-		if (project.year) return project.year;
 		const match = project.subtitle?.match(/20\d{2}(\/\d{2})?/);
 		return match ? match[0] : '';
 	}
@@ -64,7 +64,6 @@
 	// first "|"-segment of the first subtitle line, not everything before
 	// the year (that left artifacts like "...| Product Design" or "...| WS" in).
 	function roleText(project: Project): string {
-		if (project.tags?.[0]) return project.tags[0];
 		const firstLine = project.subtitle?.split('\n')[0] ?? '';
 		return firstLine.split('|')[0]?.trim() ?? '';
 	}
@@ -177,13 +176,13 @@
 									<span class="archive-field-label">category</span>
 								</div>
 								<div class="archive-field archive-field-description">
-									{@render handwritten(card.project.description)}
+									{@render handwritten(card.project.description ?? '')}
 									<span class="archive-field-label">description</span>
 								</div>
 							</div>
 							<div class="archive-tag-photo-frame">
 								<div class="archive-tag-photo">
-									<img src="{base}{card.project.tileImage ?? card.project.cover}" alt="" />
+									<img {...responsive(card.project.tile, '340px')} alt="" />
 								</div>
 							</div>
 							</div>

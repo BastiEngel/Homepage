@@ -1,8 +1,6 @@
 <script lang="ts">
-	import { getConfig } from '$lib/utils/theme';
+	import { site } from '$lib/content';
 	import { scrollReveal } from '$lib/utils/scrollAnimation';
-
-	const config = getConfig();
 
 	let name = $state('');
 	let email = $state('');
@@ -15,7 +13,7 @@
 
 		const subject = encodeURIComponent(`Message from ${name}`);
 		const body = encodeURIComponent(`From: ${name} (${email})\n\n${message}`);
-		window.location.href = `mailto:${config.meta.email}?subject=${subject}&body=${body}`;
+		window.location.href = `mailto:${site.email}?subject=${subject}&body=${body}`;
 
 		status = 'sent';
 		setTimeout(() => {

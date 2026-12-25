@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { responsive } from '$lib/content';
 
 	interface Props {
 		images: string[];
@@ -8,6 +8,12 @@
 	}
 
 	let { images, projectName = '', size = 'default' }: Props = $props();
+
+	const sizes = $derived(
+		size === 'large'
+			? '(min-width: 1280px) 1200px, 100vw'
+			: '(min-width: 1024px) 640px, (min-width: 768px) 500px, 380px'
+	);
 
 	let trackEl: HTMLElement | undefined = $state();
 	let portraitSrcs: Set<string> = $state(new Set());
@@ -287,7 +293,7 @@
 				<div class="gallery-tile" class:portrait={portraitSrcs.has(src)} class:large={size === 'large'}>
 					<div class="gallery-tile-inner">
 						<img
-							src="{base}{src}"
+							{...responsive(src, sizes)}
 							alt="{projectName} gallery"
 							loading="lazy"
 							decoding="async"

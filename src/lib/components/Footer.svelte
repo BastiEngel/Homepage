@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { getConfig } from '$lib/utils/theme';
+	import { site } from '$lib/content';
 	import { scrollReveal } from '$lib/utils/scrollAnimation';
 	import { base } from '$app/paths';
 	import { consentUi } from '$lib/utils/fontConsent.svelte';
 
-	const config = getConfig();
 	const currentYear = new Date().getFullYear();
 
 	const platformIcons: Record<string, string> = {
@@ -19,22 +18,22 @@
 
 <footer id="contact" class="glass-footer relative z-10 px-6 py-16 md:px-12">
 	<div class="mx-auto max-w-6xl text-center" use:scrollReveal>
-		{#if config.meta.socialLinks.length > 0}
+		{#if site.links.length > 0}
 			<div class="mt-6 flex justify-center gap-4">
-				{#each config.meta.socialLinks as link}
+				{#each site.links as link}
 					<a
 						href={link.url}
 						target="_blank"
 						rel="noopener noreferrer"
 						class="text-text-muted hover:text-line flex h-10 w-10 items-center justify-center rounded-full transition-colors duration-200"
-						aria-label={link.platform}
+						aria-label={link.name}
 					>
-						{#if platformIcons[link.platform]}
+						{#if platformIcons[link.name]}
 							<svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-								<path d={platformIcons[link.platform]} />
+								<path d={platformIcons[link.name]} />
 							</svg>
 						{:else}
-							<span class="text-xs">{link.platform}</span>
+							<span class="text-xs">{link.name}</span>
 						{/if}
 					</a>
 				{/each}
@@ -42,7 +41,7 @@
 		{/if}
 
 		<p class="text-text-muted mt-8 text-sm">
-			&copy; {currentYear} {config.meta.name}
+			&copy; {currentYear} {site.name}
 		</p>
 
 		<div class="mt-3 flex flex-col items-center gap-1">
