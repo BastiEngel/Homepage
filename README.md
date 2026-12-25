@@ -1,6 +1,6 @@
 # Portfolio Homepage
 
-A single-page portfolio website built with SvelteKit 5, featuring a decorative garland line with interactive keychain tags, project sections with bento grids, and scroll animations.
+A single-page portfolio website built with SvelteKit 5, featuring a decorative garland line with interactive keychain tags, project sections, and scroll animations.
 
 ## Tech Stack
 
@@ -11,59 +11,28 @@ A single-page portfolio website built with SvelteKit 5, featuring a decorative g
 
 ## Architecture
 
-### Configuration
+### Content
 
-All site-wide settings live in `site.config.json` at the repo root:
+All texts, images and settings live in `content/` (see `content/LIESMICH.md`). `scripts/build-content.mjs` runs as a Vite plugin, checks the files, creates small versions of the images in `static/media/` and writes `src/lib/generated/content.json`. Both outputs are ignored by git. Components read the data through `src/lib/content.ts`.
 
-```json
-{
-  "meta": { "name": "...", "title": "...", "email": "...", ... },
-  "colors": { "primary": "#...", "accent": "#...", "background": "#...", ... },
-  "fonts": { "heading": "Inter", "body": "Inter" }
-}
-```
-
-Colors are injected as `--cfg-*` CSS variables in `:root` (via `src/lib/utils/theme.ts`), then mapped to `--color-*` in `@theme inline` (in `src/app.css`) to avoid circular references with Tailwind.
+Colors from `content/site.yml` are injected as `--cfg-*` CSS variables in `:root` (via `src/lib/utils/theme.ts`), then mapped to `--color-*` in `@theme inline` (in `src/app.css`) to avoid circular references with Tailwind.
 
 ### File Structure
 
 ```
+content/            # Texts, images, videos, colors, links
+scripts/            # Content build, archive tile screenshot
 src/
-├── app.css                        # Tailwind imports, theme mapping, global styles
-├── data/
-│   └── projects.json              # Project content (see "Adding Projects" below)
+├── app.css         # Tailwind imports, theme mapping, global styles
 ├── lib/
+│   ├── content.ts  # Typed access to the content, responsive images
 │   ├── components/
-│   │   ├── Nav.svelte             # Fixed nav bar with scroll blur
-│   │   ├── Hero.svelte            # Full-viewport hero section
-│   │   ├── GarlandLine.svelte     # Full-page SVG garland path with scroll animation
-│   │   ├── GarlandTag.svelte      # Interactive keychain tags hanging from the line
-│   │   ├── ProjectSection.svelte  # Individual project display with cover image
-│   │   ├── BentoGrid.svelte       # Responsive image grid layout
-│   │   ├── BentoTile.svelte       # Individual grid tile with scroll reveal
-│   │   ├── TagPill.svelte         # Tag/category pill
-│   │   ├── ContactForm.svelte     # Contact form section
-│   │   └── Footer.svelte          # Footer with social links
 │   ├── types/
-│   │   └── index.ts               # TypeScript interfaces
 │   └── utils/
-│       ├── theme.ts               # Reads site.config.json, generates CSS vars
-│       ├── garlandPath.ts         # SVG path generation and point sampling
-│       └── scrollAnimation.ts     # IntersectionObserver scroll reveal action
-├── routes/
-│   ├── +layout.js                 # prerender = true
-│   ├── +layout.svelte             # Global layout, CSS vars injection, meta tags
-│   └── +page.svelte               # Main page assembly
+└── routes/         # Home, archive, projects/[id], imprint, privacy
 static/
-├── images/
-│   ├── keychain-01.png            # Keychain tag variant 1 (blue key fob)
-│   ├── keychain-02.png            # Keychain tag variant 2 (blue key fob)
-│   ├── key-01.png                 # Brass key that dangles from ring
-│   └── projects/
-│       └── {project-id}/
-│           ├── cover.webp         # Project cover image
-│           └── detail-*.webp      # Detail images for bento grid
-site.config.json                   # Colors, fonts, meta info
+├── fonts/
+└── images/         # Logo and photos of the keys
 ```
 
 ### Garland System
@@ -108,78 +77,7 @@ The procedurally generated garland path can be replaced with a hand-drawn SVG pa
 
 ## Adding Projects
 
-### 1. Add project images
-
-Create a directory under `static/images/projects/{project-id}/`:
-
-```
-static/images/projects/my-project/
-├── cover.webp          # Required: cover image (recommended 800x600+)
-├── detail-01.webp      # Optional: bento grid images
-├── detail-02.webp
-└── ...
-```
-
-### 2. Add project entry
-
-Add an object to `src/data/projects.json`:
-
-```json
-{
-  "id": "my-project",
-  "name": "My Project",
-  "description": "Description of the project.",
-  "role": "Lead Designer",
-  "year": "2024",
-  "client": "Client Name",
-  "tags": ["UX Design", "Branding"],
-  "cover": "/images/projects/my-project/cover.webp",
-  "images": [
-    {
-      "src": "/images/projects/my-project/detail-01.webp",
-      "alt": "Description of image",
-      "tileSize": "large"
-    },
-    {
-      "src": "/images/projects/my-project/detail-02.webp",
-      "alt": "Description of image",
-      "tileSize": "medium"
-    }
-  ],
-  "externalUrl": "https://example.com",
-  "featured": true
-}
-```
-
-### Field reference
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `id` | string | Yes | URL-safe identifier, used as scroll anchor |
-| `name` | string | Yes | Display name |
-| `description` | string | Yes | Project description |
-| `role` | string | Yes | Your role (empty string for non-project entries) |
-| `year` | string | Yes | Year completed |
-| `client` | string | No | Client name |
-| `tags` | string[] | Yes | Category tags |
-| `cover` | string | Yes | Path to cover image |
-| `images` | ProjectImage[] | No | Bento grid detail images |
-| `externalUrl` | string | No | Link to live project |
-| `featured` | boolean | No | Show as garland tag in hero section |
-
-### Tile sizes for bento grid images
-
-- `"small"` — 1 column span
-- `"medium"` — 2 column span
-- `"large"` — full width
-
-### 3. Featured projects
-
-Set `"featured": true` to display a project as a keychain tag on the garland line in the hero section. The hero comfortably fits **5-7 tags** on desktop (5 zigzag rows at >= 1024px), **4-5 on tablet**, and **3-4 on mobile**. Mobile shows pill-style buttons instead of keychain tags.
-
-### 4. Nav links
-
-The Nav component (`src/lib/components/Nav.svelte`) has hardcoded scroll targets. Update `scrollTo()` calls if you change the first project's `id` or the section structure.
+Copy `content/projects/_vorlage`, rename it (e.g. `06-my-project`) and fill in `text.md`. All options are described in `content/LIESMICH.md`.
 
 ## Development
 
@@ -192,8 +90,8 @@ npm run preview      # Preview built site
 
 ### Customization
 
-- **Colors/fonts**: Edit `site.config.json` — changes hot-reload in dev
-- **Content**: Edit `src/data/projects.json`
+- **Colors/fonts**: Edit `content/site.yml` (hot-reloads in dev)
+- **Content**: Edit `content/projects/*/text.md`
 - **Layout**: Components in `src/lib/components/`
 
 ## Deployment
