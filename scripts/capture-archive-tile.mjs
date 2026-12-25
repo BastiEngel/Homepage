@@ -1,4 +1,4 @@
-// Captures a screenshot of the Archive timeline's initial view (before any
+// Captures a screenshot of the archive's initial view (before any
 // scrolling) and saves it as the homepage tile image for the "Archive"
 // project, so that tile always reflects the current state of the archive
 // instead of a manually maintained static image.
@@ -13,25 +13,22 @@ mkdirSync(dirname(OUT), { recursive: true });
 
 const browser = await puppeteer.launch({
 	headless: true,
-	args: ['--no-sandbox', '--disable-setuid-sandbox']
+	// The last flag allows 3D on servers without a graphics card
+	args: ['--no-sandbox', '--disable-setuid-sandbox', '--enable-unsafe-swiftshader']
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 2048, height: 1365, deviceScaleFactor: 1 });
 await page.goto(URL, { waitUntil: 'networkidle0', timeout: 30000 });
 
-// Wait for all images (keytag ring, polaroid photos) to finish loading
-// before capturing, so the tile doesn't show blank/half-loaded cards.
-await page.evaluate(() =>
-	Promise.all(
-		Array.from(document.images).map((img) =>
-			img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = r; })
-		)
-	)
-);
+// Wait until the 3D scene has its textures and has faded in
+await page.waitForSelector('[data-ready]', { timeout: 60000 });
+await new Promise((r) => setTimeout(r, 3000));
 
-// Hide the fixed nav bar so the tile shows just the archive timeline itself.
+// Hide the fixed nav bar and the font consent banner, so the tile shows just
+// the archive itself.
 await page.evaluate(() => {
 	document.querySelector('.nav-bar')?.style.setProperty('display', 'none');
+	document.querySelector('.consent-overlay')?.style.setProperty('display', 'none');
 });
 
 await page.screenshot({ path: OUT, type: 'webp' });
