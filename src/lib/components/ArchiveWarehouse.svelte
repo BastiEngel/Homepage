@@ -102,7 +102,6 @@
 						stamp: project.emoji && base + project.emoji
 					})),
 					{
-						accent: getComputedStyle(document.documentElement).getPropertyValue('--cfg-line').trim(),
 						onReady: () => {
 							ready = true;
 							warehouse?.wake();

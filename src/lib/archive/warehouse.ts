@@ -8,20 +8,25 @@ export interface WarehouseProject {
 	stamp?: string;
 }
 
-const SPACING = 3.1;
-const WIDTH = 2.35;
-const HEIGHT = 1.5;
-const DEPTH = 1.6;
+// Project cartons, repeated in this order. The label needs a width of 1.85.
+const SIZES = [
+	{ width: 2.35, height: 1.5, depth: 1.6, turn: -0.07, z: 0 },
+	{ width: 1.85, height: 1.95, depth: 1.45, turn: 0.16, z: -0.35 },
+	{ width: 2.75, height: 1.35, depth: 1.75, turn: -0.12, z: 0.1 },
+	{ width: 2.0, height: 1.8, depth: 1.8, turn: 0.09, z: -0.2 },
+	{ width: 2.5, height: 1.7, depth: 1.4, turn: -0.17, z: 0 }
+];
+const GAP = 0.85;
 const THICKNESS = 0.03;
 const FOV = 35;
 
-const LABEL = { width: 1.55, height: (1.55 * LABEL_HEIGHT) / LABEL_WIDTH, x: -0.27, top: 1.37 };
+const LABEL = { width: 1.55, height: (1.55 * LABEL_HEIGHT) / LABEL_WIDTH };
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const ease = (t: number) => t * t * (3 - 2 * t);
 const phase = (time: number, from: number, to: number) => ease(clamp((time - from) / (to - from)));
 
-// Same numbers on every visit, so the shelves always look alike
+// Same numbers on every visit, so the stacks always look alike
 function seeded(seed: number) {
 	return () => {
 		seed = (seed * 16807) % 2147483647;
@@ -42,6 +47,7 @@ function step(spring: Spring, target: number, stiffness: number, damping: number
 
 interface Carton {
 	group: THREE.Group;
+	size: (typeof SIZES)[number];
 	label: THREE.Group;
 	flaps: { pivot: THREE.Group; axis: 'x' | 'z'; sign: number; long: boolean }[];
 	redraw: () => void;
@@ -54,7 +60,7 @@ interface Carton {
 export function createWarehouse(
 	canvas: HTMLCanvasElement,
 	items: WarehouseProject[],
-	{ accent, onReady }: { accent: string; onReady: () => void }
+	{ onReady }: { onReady: () => void }
 ) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -74,7 +80,7 @@ export function createWarehouse(
 	sun.shadow.radius = 5;
 	sun.shadow.bias = -0.0004;
 	sun.shadow.normalBias = 0.02;
-	Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 5, bottom: -4, near: 0.5, far: 20 });
+	Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -6, near: 0.5, far: 36 });
 	scene.add(sky, sun, sun.target);
 
 	const manager = new THREE.LoadingManager(onReady);
@@ -84,8 +90,6 @@ export function createWarehouse(
 
 	const cardboard = new THREE.MeshStandardMaterial({ map: cardboardTexture('#c99f6d'), roughness: 0.95 });
 	const inside = new THREE.MeshStandardMaterial({ map: cardboardTexture('#b88d5c'), roughness: 1 });
-	const steel = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.55 });
-	const board = new THREE.MeshStandardMaterial({ color: '#e4dfd8', roughness: 0.9 });
 	const tape = new THREE.MeshStandardMaterial({
 		color: '#dcb87d',
 		roughness: 0.35,
@@ -126,19 +130,31 @@ export function createWarehouse(
 		return result;
 	}
 
-	// ── Shelves ───────────────────────────────────────────────────────────
+	// ── Floor and stacks ──────────────────────────────────────────────────
 
-	const BAYS_BEFORE = 3;
-	const bays = items.length + 2 * BAYS_BEFORE;
+	// Where each project carton stands, with the same gap between all of them
+	const sizes = items.map((_, i) => SIZES[i % SIZES.length]);
+	const positions = sizes.map(() => 0);
+	for (let i = 1; i < sizes.length; i++) {
+		positions[i] = positions[i - 1] + (sizes[i - 1].width + sizes[i].width) / 2 + GAP;
+	}
 
-	function addInstances(
-		material: THREE.Material,
-		boxes: { size: [number, number, number]; at: [number, number, number]; turn?: number; shade?: number }[]
-	) {
-		const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, boxes.length);
+	// Only the shadows are visible, so the floor runs into the white background
+	const floor = new THREE.Mesh(
+		new THREE.PlaneGeometry(200, 200),
+		new THREE.ShadowMaterial({ opacity: 0.2 })
+	);
+	floor.rotation.x = -Math.PI / 2;
+	floor.receiveShadow = true;
+	scene.add(floor);
+
+	type Block = { size: [number, number, number]; at: [number, number, number]; turn: number; shade?: number };
+
+	function addInstances(material: THREE.Material, blocks: Block[]) {
+		const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, blocks.length);
 		const matrix = new THREE.Matrix4();
 		const up = new THREE.Vector3(0, 1, 0);
-		boxes.forEach(({ size, at, turn = 0, shade }, i) => {
+		blocks.forEach(({ size, at, turn, shade }, i) => {
 			matrix.compose(
 				new THREE.Vector3(...at),
 				new THREE.Quaternion().setFromAxisAngle(up, turn),
@@ -147,63 +163,63 @@ export function createWarehouse(
 			instances.setMatrixAt(i, matrix);
 			if (shade) instances.setColorAt(i, new THREE.Color(shade, shade, shade));
 		});
-		instances.castShadow = instances.receiveShadow = true;
+		instances.castShadow = !material.transparent;
+		instances.receiveShadow = true;
 		instances.frustumCulled = false;
 		scene.add(instances);
 	}
 
-	function addRack(z: number, levels: number[], filled: number[], top: number, seed: number) {
-		const random = seeded(seed);
-		const bottom = -5;
-		const posts: Parameters<typeof addInstances>[1] = [];
-		const boards: typeof posts = [];
-		const cartons: typeof posts = [];
-		for (let bay = 0; bay <= bays; bay++) {
-			const x = (bay - BAYS_BEFORE - 0.5) * SPACING;
-			for (const side of [-0.92, 0.92]) {
-				posts.push({ size: [0.11, top - bottom, 0.09], at: [x, (top + bottom) / 2, z + side] });
-			}
-			if (bay === bays) break;
-			const middle = x + SPACING / 2;
-			for (const y of levels) {
-				for (const side of [-0.92, 0.92]) {
-					posts.push({ size: [SPACING, 0.17, 0.06], at: [middle, y - 0.11, z + side] });
+	function addStacks() {
+		const random = seeded(31);
+		const between = (from: number, to: number) => from + random() * (to - from);
+		const blocks: Block[] = [];
+		const tapes: Block[] = [];
+		const end = (positions.at(-1) ?? 0) + 18;
+
+		for (const [z, highest] of [[-2.7, 2], [-4.9, 3], [-7.3, 4], [-10, 4], [-13, 5]]) {
+			let x = -18 + random();
+			while (x < end) {
+				let width = between(0.7, 2.1);
+				let depth = between(0.7, 1.5);
+				let turn = between(-0.45, 0.45);
+				const space = width * Math.cos(turn) + depth * Math.abs(Math.sin(turn));
+				let centerX = x + space / 2;
+				let centerZ = z + between(-0.35, 0.35);
+				let y = 0;
+				const count = 1 + Math.floor(random() * highest);
+				for (let i = 0; i < count; i++) {
+					const height = between(0.45, 1.25);
+					const at: Block['at'] = [centerX, y + height / 2, centerZ];
+					blocks.push({ size: [width, height, depth], at, turn, shade: between(0.8, 1) });
+					tapes.push({ size: [width + 0.008, 0.008, 0.1], at: [centerX, y + height, centerZ], turn });
+					y += height;
+					// The next one is put down carelessly, but still stands safely
+					centerX += between(-0.12, 0.12) * width;
+					centerZ += between(-0.1, 0.1) * depth;
+					width = Math.max(0.55, width * between(0.65, 1.08));
+					depth = Math.max(0.55, depth * between(0.7, 1.05));
+					turn += between(-0.4, 0.4);
 				}
-				boards.push({ size: [SPACING, 0.04, 1.8], at: [middle, y - 0.02, z] });
-			}
-			for (const y of filled) {
-				let left = x + 0.15;
-				while (left < x + SPACING - 0.8) {
-					const width = Math.min(0.65 + random() * 0.9, x + SPACING - 0.15 - left);
-					const height = 0.55 + random() * 0.75;
-					const depth = 0.9 + random() * 0.5;
-					const shade = 0.82 + random() * 0.18;
-					const at: [number, number, number] = [left + width / 2, y + height / 2, z + (random() - 0.5) * 0.2];
-					cartons.push({ size: [width - 0.07, height, depth], at, turn: (random() - 0.5) * 0.12, shade });
-					left += width;
-				}
+				x += space + (random() < 0.2 ? between(0.8, 1.8) : between(0.08, 0.4));
 			}
 		}
-		addInstances(steel, posts);
-		addInstances(board, boards);
-		addInstances(cardboard, cartons);
+		addInstances(cardboard, blocks);
+		addInstances(tape, tapes);
 	}
 
-	addRack(0, [0, -2.1, -4.2], [-2.1, -4.2], 0.35, 11);
-	addRack(-4.6, [3.8, 1.7, -0.4, -2.5, -4.6], [3.8, 1.7, -0.4, -2.5], 5.6, 23);
+	addStacks();
 
 	// ── Cartons ───────────────────────────────────────────────────────────
 
 	function createCarton({ project, photo, stamp }: WarehouseProject, index: number): Carton {
 		const group = new THREE.Group();
-		group.position.set(index * SPACING, 0, 0);
+		const size = sizes[index];
+		group.position.set(positions[index], 0, size.z);
 		scene.add(group);
 
 		// Outside of each wall in the lighter colour, inside in the darker one.
 		// Material order of a box: +x, -x, +y, -y, +z, -z
-		const w = WIDTH;
-		const h = HEIGHT;
-		const d = DEPTH;
+		const { width: w, height: h, depth: d } = size;
 		const t = THICKNESS;
 		const facing = (side: number) =>
 			Array.from({ length: 6 }, (_, i) => (i === side ? cardboard : inside));
@@ -267,7 +283,9 @@ export function createWarehouse(
 		};
 		redraw();
 		const label = new THREE.Group();
-		label.position.set(LABEL.x, LABEL.top, d / 2 + 0.008);
+		const labelX = LABEL.width / 2 - w / 2 + 0.13;
+		const labelTop = h - 0.13;
+		label.position.set(labelX, labelTop, d / 2 + 0.008);
 		label.rotation.z = (index % 2 ? 1 : -1) * 0.012;
 		const sheet = new THREE.Mesh(
 			new THREE.PlaneGeometry(LABEL.width, LABEL.height, 1, 12),
@@ -277,7 +295,7 @@ export function createWarehouse(
 		sheet.castShadow = sheet.receiveShadow = true;
 		label.add(sheet);
 		group.add(label);
-		const strip = mesh([0.5, 0.11, 0.004], tape, [LABEL.x, LABEL.top, d / 2 + 0.014]);
+		const strip = mesh([0.5, 0.11, 0.004], tape, [labelX, labelTop, d / 2 + 0.014]);
 		strip.rotation.z = -0.03;
 		strip.castShadow = false;
 		group.add(strip);
@@ -285,7 +303,7 @@ export function createWarehouse(
 		if (stamp) {
 			const ink = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.8, roughness: 1 });
 			const icon = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), ink);
-			icon.position.set(0.84, 0.36, d / 2 + 0.004);
+			icon.position.set(w / 2 - 0.33, 0.33, d / 2 + 0.004);
 			icon.receiveShadow = true;
 			icon.visible = false;
 			group.add(icon);
@@ -306,7 +324,7 @@ export function createWarehouse(
 		group.add(hit);
 
 		const spring = () => ({ value: 0, speed: 0 });
-		return { group, label, flaps, redraw, tilt: spring(), pitch: spring(), swing: spring(), lift: spring() };
+		return { group, size, label, flaps, redraw, tilt: spring(), pitch: spring(), swing: spring(), lift: spring() };
 	}
 
 	async function stampTexture(src: string) {
@@ -347,25 +365,26 @@ export function createWarehouse(
 	const nextLook = new THREE.Vector3();
 
 	function placeCamera() {
-		eye.set(currentX, 1.75, distance);
-		look.set(currentX, 0.72, 0);
+		eye.set(currentX, 2.1, distance);
+		look.set(currentX, 0.95, 0);
 		if (opening) {
 			// Rise above the open carton, then dive to the bottom
-			const x = opening.index * SPACING;
+			const x = positions[opening.index];
+			const { height, z } = sizes[opening.index];
 			const rise = phase(opening.time, 0.15, 1.15);
 			const dive = phase(opening.time, 0.95, 1.9);
-			nextEye.set(x, 4.3, 1.5);
-			nextLook.set(x, 0.9, 0);
+			nextEye.set(x, height + 2.8, z + 1.5);
+			nextLook.set(x, height - 0.6, z);
 			eye.lerp(nextEye, rise);
 			look.lerp(nextLook, rise);
-			nextEye.set(x, 0.75, 0.02);
-			nextLook.set(x, 0, 0);
+			nextEye.set(x, 0.75, z + 0.02);
+			nextLook.set(x, 0, z);
 			eye.lerp(nextEye, dive);
 			look.lerp(nextLook, dive);
 		}
 		camera.position.copy(eye);
 		camera.lookAt(look);
-		sun.position.set(currentX - 3, 7, 6);
+		sun.position.set(currentX - 5, 12, 9);
 		sun.target.position.set(currentX, 0, 0);
 	}
 
@@ -377,11 +396,13 @@ export function createWarehouse(
 		moving = step(carton.swing, active ? 0.16 : 0, 70, 5, dt) || moving;
 		moving = step(carton.lift, active ? 0.3 : 0, 90, 9, dt) || moving;
 
-		// The carton tips over its bottom edges and never sinks into the shelf
-		const { group, label } = carton;
-		group.rotation.set(carton.pitch.value, 0, carton.tilt.value);
+		// The carton tips over its bottom edges and never sinks into the floor
+		const { group, size, label } = carton;
+		group.rotation.set(carton.pitch.value, size.turn, carton.tilt.value);
 		group.position.y =
-			(Math.abs(Math.sin(carton.tilt.value)) * WIDTH + Math.abs(Math.sin(carton.pitch.value)) * DEPTH) / 2;
+			(Math.abs(Math.sin(carton.tilt.value)) * size.width +
+				Math.abs(Math.sin(carton.pitch.value)) * size.depth) /
+			2;
 		label.rotation.x = -Math.max(0, carton.swing.value);
 
 		for (const { pivot, axis, sign, long } of carton.flaps) {
@@ -457,7 +478,10 @@ export function createWarehouse(
 		nudge,
 		hover,
 		scrollTo(progress: number) {
-			targetX = progress * (items.length - 1) * SPACING;
+			const place = progress * (positions.length - 1);
+			const index = Math.floor(place);
+			const from = positions[index] ?? 0;
+			targetX = from + ((positions[index + 1] ?? from) - from) * (place - index);
 			wake();
 		},
 		resize(width: number, height: number) {
@@ -466,9 +490,10 @@ export function createWarehouse(
 			camera.updateProjectionMatrix();
 			// Far enough away to see a whole carton on narrow screens
 			const half = Math.tan((FOV / 2) * (Math.PI / 180));
-			distance = Math.max(6, (WIDTH + 0.35) / (2 * half * camera.aspect) + DEPTH / 2);
+			const widest = Math.max(...sizes.map(({ width }) => width));
+			distance = Math.max(6.6, (widest + 0.35) / (2 * half * camera.aspect) + 0.9);
 			fog.near = distance + 0.5;
-			fog.far = distance + 9.5;
+			fog.far = distance + 15;
 			renderer.setSize(width, height, false);
 			wake();
 		},
