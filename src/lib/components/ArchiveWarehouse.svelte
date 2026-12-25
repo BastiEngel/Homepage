@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { largest } from '$lib/content';
 	import type { createWarehouse } from '$lib/archive/warehouse';
@@ -37,7 +36,8 @@
 			opening = true;
 			await warehouse.open(index);
 		}
-		goto(href(index));
+		// A full page load like all other project links, the project pages rely on it
+		location.assign(href(index));
 	}
 
 	function onLinkClick(event: MouseEvent, index: number) {
@@ -78,6 +78,13 @@
 		window.scrollTo({ top, behavior: 'instant' });
 		warehouse?.hover(index);
 		warehouse?.nudge(index, 1, 0);
+	}
+
+	// The browser's back button can bring this page back as it was left
+	function onPageShow(event: PageTransitionEvent) {
+		if (!event.persisted) return;
+		opening = false;
+		warehouse?.close();
 	}
 
 	onMount(() => {
@@ -124,7 +131,7 @@
 	});
 </script>
 
-<svelte:window onscroll={updateScroll} />
+<svelte:window onscroll={updateScroll} onpageshow={onPageShow} />
 
 <div bind:this={spacerEl} style="height: calc(100svh + {(projects.length - 1) * SCROLL_PER_CARTON}px)">
 	<div bind:this={stageEl} class="stage" data-ready={ready || failed || undefined}>

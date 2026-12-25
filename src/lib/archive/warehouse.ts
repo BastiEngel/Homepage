@@ -508,6 +508,10 @@ export function createWarehouse(
 				wake();
 			});
 		},
+		close() {
+			opening = undefined;
+			wake();
+		},
 		wake,
 		dispose() {
 			cancelAnimationFrame(frame);
