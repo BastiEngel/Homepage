@@ -148,7 +148,8 @@
 	function recalculate() {
 		if (typeof document === 'undefined') return;
 		const w = window.innerWidth;
-		const h = document.documentElement.scrollHeight;
+		// Not scrollHeight — it includes the old canvas, so the page could never get shorter
+		const h = document.body.offsetHeight;
 		cachedInnerH = window.innerHeight;
 		cachedPageH = h;
 		cachedScrollY = window.scrollY;
@@ -184,6 +185,9 @@
 		const newPathD = generateGarlandPath(w, h / effectiveYScale, drawnEndY);
 		pathD = newPathD;
 		_cache.pathD = newPathD;
+		// The LUT and length belong to the old path — force a re-measure
+		_cache.lut = [];
+		_cache.lutTotal = 0;
 		_cache.width = w;
 		_cache.height = h;
 	}
