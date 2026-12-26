@@ -96,6 +96,13 @@
 		line-height: 48.54px; /* 1.5 × 32.36px */
 	}
 
+	@media (max-width: 767px) {
+		.section-title {
+			font-size: 27px;
+			line-height: 40.5px;
+		}
+	}
+
 	.form-input {
 		width: 100%;
 		padding: 10px 14px;

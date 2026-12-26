@@ -461,6 +461,13 @@
 		line-height: calc(2 * 32.36px); /* 2 baseline units */
 	}
 
+	@media (max-width: 767px) {
+		.project-heading {
+			font-size: 40px;
+			line-height: 1.2;
+		}
+	}
+
 	.project-light {
 		font-family: 'area-inktrap-light', sans-serif;
 		font-style: italic;

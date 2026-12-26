@@ -99,7 +99,7 @@
 	}
 
 	.about-row .project-tile {
-		width: calc((100% - 2.5rem) * 1.28 / 2.28);
+		width: 100%;
 	}
 
 	@media (min-width: 1024px) {
@@ -143,6 +143,13 @@
 		font-weight: 900;
 		font-size: 32.36px;
 		line-height: 48.54px; /* 1.5 × 32.36px */
+	}
+
+	@media (max-width: 767px) {
+		.project-title {
+			font-size: 27px;
+			line-height: 40.5px;
+		}
 	}
 
 	.bevel-edge {
