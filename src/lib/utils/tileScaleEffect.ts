@@ -40,6 +40,7 @@ function clamp01(v: number): number {
 interface ScaleGroup {
 	driver: HTMLElement;
 	targets: HTMLElement[];
+	written?: string;
 }
 const groups = new Set<ScaleGroup>();
 
@@ -59,6 +60,8 @@ function update() {
 		const eased = easeInOutSine(inside);
 		const scale = MIN_SCALE + eased * (1 - MIN_SCALE);
 		const transform = `scale(${scale.toFixed(4)})`;
+		if (transform === g.written) return;
+		g.written = transform;
 		for (const el of g.targets) el.style.transform = transform;
 	});
 }

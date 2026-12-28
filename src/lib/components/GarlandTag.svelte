@@ -117,6 +117,8 @@
 	const damping = 0.88;
 
 	function onTick(now: number) {
+		// Keys that are scrolled out of the window don't need to swing
+		if (window.scrollY > topY + 500 * tagScale) return;
 		if (!startTime) startTime = now + swayDelay * 1000;
 
 		const blendTarget = hovered ? 0 : 1;
@@ -147,7 +149,7 @@
 		if (frontSwayEl) frontSwayEl.style.transform = swayT;
 		if (frontPushEl) frontPushEl.style.transform = pushT;
 		if (keyImgEl) keyImgEl.style.transform = `rotate(${(keySwayA - pushA * 0.7).toFixed(3)}deg)`;
-		if (sheenEl) sheenEl.style.backgroundPosition = `${(50 + (swayA + pushA) * 3).toFixed(1)}% 0`;
+		if (sheenEl) sheenEl.style.transform = `translateX(${(-(50 + (swayA + pushA) * 3) * 2 / 3).toFixed(2)}%)`;
 	}
 
 	$effect(() => {
@@ -263,7 +265,9 @@
 							<path d={shadowWeakPath} fill="none" stroke="rgba(0,0,0,0.18)" stroke-width="5" vector-effect="non-scaling-stroke" />
 						</g>
 					</svg>
-					<div class="tag-sheen" bind:this={sheenEl} style={windowStyle}></div>
+					<div class="tag-sheen" style={windowStyle}>
+						<div class="tag-sheen-light" bind:this={sheenEl}></div>
+					</div>
 				</button>
 			</div>
 		</div>
@@ -422,6 +426,14 @@
 		z-index: 3;
 		pointer-events: none;
 		overflow: hidden;
+	}
+
+	/* Three windows wide and moved by transform, so the light never repaints */
+	.tag-sheen-light {
+		width: 300%;
+		height: 100%;
+		transform: translateX(-33.33%);
+		will-change: transform;
 		background:
 			linear-gradient(
 				110deg,
@@ -433,7 +445,6 @@
 				rgba(0, 0, 0, 0) 65%,
 				rgba(0, 0, 0, 0) 100%
 			);
-		background-size: 300% 100%;
 	}
 
 	.tag-shell {
