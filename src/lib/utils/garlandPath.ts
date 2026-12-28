@@ -1,5 +1,5 @@
 import type { GarlandPoint } from '$lib/types';
-import { DESIGN_WIDTH, fitSegs, parseCubics, splitSeg, toPathD, type Seg } from './fitPath';
+import { DESIGN_WIDTH, fitSegs, parseCubics, splitSeg, toPathD, type P, type Seg } from './fitPath';
 
 // Start point of the SVG path in original coordinates
 const SVG_START_X = 272.04;
@@ -71,6 +71,9 @@ export function phoneScale(width: number): number | null {
 	return width < PHONE_WIDTH ? Math.min(1.25, width / 390) : null;
 }
 
+// Beziers of the drawing's first bend on the right, from heading down to heading left
+const BEND = [5, 8];
+
 // Endpoint of the outgoing contour in original SVG coordinates
 const SVG_END_X = 1757.57;
 const SVG_END_Y = 7232.02;
@@ -114,8 +117,46 @@ function stretchHero(segs: Seg[], zone: number, k: number, top: number, centerX:
 }
 
 /**
+ * Repeats the drawing from its first bend on the right, where it heads the
+ * same way as the line at `start`, until `endY` is reached. `stretch` is how
+ * much taller than drawn the line above is, the repeated part follows suit.
+ */
+function continueDrawing(drawn: Seg[], start: P, dir: number[], endY: number, stretch: number): Seg[] {
+	const SPLITS = 3;
+	const mag = Math.hypot(dir[0], dir[1]);
+	const [ux, uy] = [dir[0] / mag, dir[1] / mag];
+	let segs = drawn;
+	for (let i = 0; i < SPLITS; i++) segs = segs.flatMap(splitSeg);
+
+	let from = 0;
+	let best = -Infinity;
+	for (let i = BEND[0] << SPLITS; i < BEND[1] << SPLITS; i++) {
+		const [a, b] = segs[i];
+		const match = ((b[0] - a[0]) * ux + (b[1] - a[1]) * uy) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+		if (match > best) [best, from] = [match, i];
+	}
+
+	const origin = segs[from][0];
+	const drawnHeight = (endY - start[1]) / stretch;
+	const end = segs.findIndex((seg, i) => i >= from && seg[3][1] - origin[1] >= drawnHeight);
+	// The sideways offset fades out, so the curves return to where they were drawn
+	const dx = start[0] - origin[0];
+	const tail = segs.slice(from, end < 0 ? undefined : end + 1).map((seg) =>
+		seg.map(([x, y]) => {
+			const t = Math.min(1, Math.max(0, (y - origin[1]) / drawnHeight));
+			return [x + dx * (1 - t * t * (3 - 2 * t)), y - origin[1] + start[1]];
+		}) as Seg
+	);
+	// Leave exactly in the direction the line arrives in
+	const [a, b] = tail[0];
+	const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	tail[0][1] = [a[0] + ux * len, a[1] + uy * len];
+	return fitSegs(tail, endY, 0, 0).segs;
+}
+
+/**
  * Generate the garland path by scaling the designer-provided SVG shape
- * to fit the viewport width, then extending it with S-curves to reach
+ * to fit the viewport width, then repeating its curves to reach
  * the bottom of the page. Below the design width the drawn part is extended
  * down to `drawnEndY` first, so it covers the same content as on desktop. On
  * phones the part around the key ring is stretched to fill `heroHeight`.
@@ -142,7 +183,7 @@ export function generateGarlandPath(
 	let lead = `M ${offX.toFixed(2)} ${offY.toFixed(2)} L ${startX.toFixed(2)} ${startY.toFixed(2)} `;
 	let path = lead + scalePath(SVG_BEZIERS, scale, scale * yStretch);
 	let endY = SVG_END_Y * scale * yStretch;
-	let tangent = [SVG_END_TANGENT_X, SVG_END_TANGENT_Y];
+	let tangent = [SVG_END_TANGENT_X, SVG_END_TANGENT_Y * yStretch];
 
 	if (drawnEndY !== null && width < DESIGN_WIDTH) {
 		let drawn = parseCubics(
@@ -166,42 +207,12 @@ export function generateGarlandPath(
 		tangent = [d[0] - c[0], d[1] - c[1]];
 	}
 
-	// Extend below the SVG path endpoint with S-curves
-	const endX = SVG_END_X * scale;
-	const remaining = height - endY;
-
-	if (remaining > 200) {
-		const margin = width * 0.08;
-		const left = margin + (width - 2 * margin) * 0.2;
-		const right = margin + (width - 2 * margin) * 0.8;
-		const curves = Math.max(2, Math.round(remaining / 800));
-		const segH = remaining / curves;
-
-		let currentX = endX;
-		// Endpoint is on the right side, so first curve goes left
-		let goLeft = true;
-
-		// Normalized exit tangent of the SVG path
-		const tangentMag = Math.hypot(tangent[0], tangent[1]);
-		const tnx = tangent[0] / tangentMag;
-		const tny = tangent[1] / tangentMag;
-
-		for (let i = 0; i < curves; i++) {
-			const targetX = goLeft ? left : right;
-			const dx = targetX - currentX;
-			const dy = segH;
-			if (i === 0) {
-				// Smooth join: cp1 follows SVG exit tangent direction, scaled to segment size
-				const cp1x = tnx * (dy / 3);
-				const cp1y = tny * (dy / 3);
-				path += ` c ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${dx.toFixed(2)},${((dy * 2) / 3).toFixed(2)} ${dx.toFixed(2)},${dy.toFixed(2)}`;
-			} else {
-				// S-curve: ease out vertically, ease into target x
-				path += ` c 0,${(dy / 3).toFixed(2)} ${dx.toFixed(2)},${((dy * 2) / 3).toFixed(2)} ${dx.toFixed(2)},${dy.toFixed(2)}`;
-			}
-			currentX = targetX;
-			goLeft = !goLeft;
-		}
+	// The drawing ends above the page end: carry on with its own curves
+	if (height > endY) {
+		const natural = parseCubics(`M${startX},${startY} ` + scalePath(SVG_BEZIERS, scale, scale * yStretch));
+		const stretch = Math.max(1, endY / (SVG_END_Y * scale * yStretch));
+		const tail = continueDrawing(natural, [SVG_END_X * scale, endY], tangent, height, stretch);
+		path += toPathD(tail).replace(/^M[^C]*/, '');
 	}
 
 	return path;
