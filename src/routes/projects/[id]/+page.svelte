@@ -80,7 +80,7 @@
 
 <Nav />
 
-<main class="relative pt-16">
+<main class="relative overflow-x-clip pt-16">
 	{#if heroPath?.style === 'mycelium'}
 		<MyzelfusionHeroPath src={heroPath.src} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleY={heroPath.scaleY} />
 	{:else if heroPath}
