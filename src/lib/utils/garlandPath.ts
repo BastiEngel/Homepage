@@ -59,10 +59,17 @@ const SVG_VIEWBOX_W = 2176.29;
 // Height (in window widths) around the key ring that always stays as drawn
 const KEEP_HEIGHT = 0.6;
 
-// Phones: the drawing fills the tall hero, below the nav bar
+// Phones: the drawing is enlarged around the key ring and fills the tall hero
 const PHONE_WIDTH = 768;
-const PHONE_TOP = 36;
-const MAX_HERO_STRETCH = 2;
+const PHONE_TOP = 56;
+const PHONE_ZOOM = 1.33;
+const MAX_HERO_STRETCH = 2.3;
+const KEY_RING_X = 0.49; // Share of the width where the key ring hangs
+
+/** Size of keys, line and text on phones relative to a 390px screen, null on wider windows. */
+export function phoneScale(width: number): number | null {
+	return width < PHONE_WIDTH ? Math.min(1.25, width / 390) : null;
+}
 
 // Endpoint of the outgoing contour in original SVG coordinates
 const SVG_END_X = 1757.57;
@@ -88,10 +95,14 @@ function scalePath(d: string, sx: number, sy: number = sx): string {
 
 /**
  * Stretches the first `zone` px of height by `k` and moves everything down by
- * `top`. The stretch fades out over another `zone`, so the loops further down
- * stay round.
+ * `top`, and widens it around `centerX`. Both fade out further down, so the
+ * loops there stay as drawn.
  */
-function stretchHero(segs: Seg[], zone: number, k: number, top: number): Seg[] {
+function stretchHero(segs: Seg[], zone: number, k: number, top: number, centerX: number): Seg[] {
+	const x = (px: number, v: number) => {
+		const t = Math.min(1, Math.max(0, (v - zone * 1.2) / (zone * 1.5)));
+		return px + (px - centerX) * (PHONE_ZOOM - 1) * (1 - t * t * (3 - 2 * t));
+	};
 	const y = (v: number) => {
 		const t = Math.min(1, Math.max(0, (v - zone) / zone));
 		return top + v + (k - 1) * (Math.min(v, zone) + zone * (t - (t * t) / 2));
@@ -99,7 +110,7 @@ function stretchHero(segs: Seg[], zone: number, k: number, top: number): Seg[] {
 	return segs
 		.flatMap(splitSeg)
 		.flatMap(splitSeg)
-		.map((seg) => seg.map(([px, py]) => [px, y(py)]) as Seg);
+		.map((seg) => seg.map(([px, py]) => [x(px, py), y(py)]) as Seg);
 }
 
 /**
@@ -140,7 +151,7 @@ export function generateGarlandPath(
 		let keep = width * KEEP_HEIGHT;
 		if (width < PHONE_WIDTH) {
 			const k = Math.min(MAX_HERO_STRETCH, Math.max(1, (heroHeight - PHONE_TOP) / keep));
-			drawn = stretchHero(drawn, keep, k, PHONE_TOP);
+			drawn = stretchHero(drawn, keep, k, PHONE_TOP, width * KEY_RING_X);
 			const [a, b] = drawn[0];
 			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
 			const back = [a[0] - ((b[0] - a[0]) / len) * leadIn, a[1] - ((b[1] - a[1]) / len) * leadIn];
@@ -230,12 +241,13 @@ export function sampleFanPoints(
 
 	// Spread anchor points along the path around the valley, scaled with viewport
 	const vwScale = Math.min(1, viewportWidth / 1440);
-	const anchorSpread = totalLength * 0.004 * Math.max(0.5, vwScale);
+	const isPhone = viewportWidth < PHONE_WIDTH;
+	const anchorSpread = totalLength * 0.004 * (isPhone ? 0.58 : Math.max(0.5, vwScale));
 	const totalAnchorSpan = anchorSpread * (count - 1);
 	const startDist = valleyDist - totalAnchorSpan / 2;
 
-	// Fan angles: spread evenly around center, fixed regardless of viewport
-	const fanStep = count > 1 ? 80 / (count - 1) : 0;
+	// Fan angles: spread evenly around center, narrower on phones so the big keys fit
+	const fanStep = count > 1 ? (isPhone ? 58 : 80) / (count - 1) : 0;
 	const totalFanSpread = fanStep * (count - 1);
 	const startAngle = totalFanSpread / 2;
 

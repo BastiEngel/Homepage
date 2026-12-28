@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
-	import { generateGarlandPath, sampleFanPoints } from '$lib/utils/garlandPath';
+	import { generateGarlandPath, sampleFanPoints, phoneScale } from '$lib/utils/garlandPath';
 	import { DESIGN_WIDTH, makeReveal, parseCubics, revealTipY } from '$lib/utils/fitPath';
 	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
@@ -52,8 +52,9 @@
 			? makeReveal(parseCubics(pathD), pageWidth * 0.8)
 			: null
 	);
-	let strokeWidth = $derived(Math.max(18, 36 * Math.min(1, pageWidth / 1440)));
-	let fontSize = $derived(Math.max(12, (24 / 0.85) * vwScale));
+	let phone = $derived(phoneScale(pageWidth));
+	let strokeWidth = $derived(phone ? 23 * phone : Math.max(18, 36 * Math.min(1, pageWidth / 1440)));
+	let fontSize = $derived(phone ? 15 * phone : Math.max(12, (24 / 0.85) * vwScale));
 
 	const marqueeText = `  ${site.marquee} `;
 	const repeatCount = 40;

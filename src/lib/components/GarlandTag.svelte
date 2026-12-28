@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Project, GarlandPoint } from '$lib/types';
 	import { base } from '$app/paths';
+	import { phoneScale } from '$lib/utils/garlandPath';
 	import { addTicker, removeTicker } from '$lib/utils/sharedTicker';
 
 	interface Props {
@@ -79,7 +80,10 @@
 	// window's slight photographed tilt.
 	const TEXT_ROTATE: Record<number, number> = { 1: 2 };
 	const textRotateStyle = TEXT_ROTATE[variant] ? `transform: rotate(${TEXT_ROTATE[variant]}deg);` : '';
-	let tagScale = $derived(Math.max(0.4, Math.min(0.9, (viewportWidth || 1440) / 1440 * 0.9)));
+	let tagScale = $derived.by(() => {
+		const phone = phoneScale(viewportWidth || 1440);
+		return phone ? 0.57 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth || 1440) / 1440 * 0.9));
+	});
 	let topY = $derived(point.y - 41 * tagScale + yOff * tagScale - 12 * tagScale);
 
 	const zBack = 2;
