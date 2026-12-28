@@ -258,13 +258,7 @@
 			const tl = mainTotalLength;
 			if (tl <= 0) { rafId = requestAnimationFrame(loop); return; }
 
-			// Build LUT + branch data once on first valid frame
-			if (!branchDataBuilt && mainLUT.length === 0) {
-				buildMainLUT();
-				buildBranchData();
-			}
-
-			// Rebuild on resize
+			// Build LUT + branch data on the first valid frame and again on resize
 			if (tl !== prevTotalLength) {
 				const ratio = prevTotalLength > 0 ? tl / prevTotalLength : 1;
 				currentMainOffset = prevTotalLength > 0 ? currentMainOffset * ratio : tl;
