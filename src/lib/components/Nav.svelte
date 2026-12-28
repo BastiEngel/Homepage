@@ -295,6 +295,7 @@
 	<a
 		href="{base}/"
 		class="nav-brand text-text text-2xl no-underline"
+		class:with-sub={isArchive}
 		onclick={flattenLogo}
 	>
 		<svg class="nav-logo" viewBox="-1 -1 38.97 38.97" xmlns="http://www.w3.org/2000/svg">
@@ -459,6 +460,18 @@
 		content: '/';
 		margin-right: 12px;
 		opacity: 0.4;
+	}
+
+	/* Name and page title share one line with the menu button on phones */
+	@media (max-width: 767px) {
+		.nav-brand.with-sub {
+			gap: 8px;
+			font-size: clamp(14px, 6.6vw - 5.5px, 1.5rem);
+			white-space: nowrap;
+		}
+
+		.with-sub .nav-logo { flex-shrink: 0; }
+		.with-sub .nav-brand-sub::before { margin-right: 8px; }
 	}
 
 	.nav-logo {
