@@ -182,7 +182,7 @@
 		const drawnEndY = about
 			? (about.top + cachedScrollY + about.height * 0.62 - shift) / effectiveYScale
 			: null;
-		const newPathD = generateGarlandPath(w, h / effectiveYScale, drawnEndY);
+		const newPathD = generateGarlandPath(w, h / effectiveYScale, drawnEndY, heroHeight / effectiveYScale);
 		pathD = newPathD;
 		_cache.pathD = newPathD;
 		// The LUT and length belong to the old path — force a re-measure
@@ -278,9 +278,11 @@
 
 			totalLength = len;
 
+			// On phones the line starts out drawn all the way behind the first tile
+			const drawnTo = pageWidth < 768 ? Math.max(hh, window.innerHeight / yScale) : hh;
 			for (let i = 0; i <= 100; i++) {
 				const pt = pathElement.getPointAtLength((i / 100) * len);
-				if (pt.y > hh) {
+				if (pt.y > drawnTo) {
 					heroPathFraction = i / 100;
 					break;
 				}

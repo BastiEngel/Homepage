@@ -1,5 +1,5 @@
 import type { GarlandPoint } from '$lib/types';
-import { DESIGN_WIDTH, fitSegs, parseCubics, toPathD } from './fitPath';
+import { DESIGN_WIDTH, fitSegs, parseCubics, splitSeg, toPathD, type Seg } from './fitPath';
 
 // Start point of the SVG path in original coordinates
 const SVG_START_X = 272.04;
@@ -59,6 +59,11 @@ const SVG_VIEWBOX_W = 2176.29;
 // Height (in window widths) around the key ring that always stays as drawn
 const KEEP_HEIGHT = 0.6;
 
+// Phones: the drawing fills the tall hero, below the nav bar
+const PHONE_WIDTH = 768;
+const PHONE_TOP = 36;
+const MAX_HERO_STRETCH = 2;
+
 // Endpoint of the outgoing contour in original SVG coordinates
 const SVG_END_X = 1757.57;
 const SVG_END_Y = 7232.02;
@@ -82,15 +87,33 @@ function scalePath(d: string, sx: number, sy: number = sx): string {
 }
 
 /**
+ * Stretches the first `zone` px of height by `k` and moves everything down by
+ * `top`. The stretch fades out over another `zone`, so the loops further down
+ * stay round.
+ */
+function stretchHero(segs: Seg[], zone: number, k: number, top: number): Seg[] {
+	const y = (v: number) => {
+		const t = Math.min(1, Math.max(0, (v - zone) / zone));
+		return top + v + (k - 1) * (Math.min(v, zone) + zone * (t - (t * t) / 2));
+	};
+	return segs
+		.flatMap(splitSeg)
+		.flatMap(splitSeg)
+		.map((seg) => seg.map(([px, py]) => [px, y(py)]) as Seg);
+}
+
+/**
  * Generate the garland path by scaling the designer-provided SVG shape
  * to fit the viewport width, then extending it with S-curves to reach
  * the bottom of the page. Below the design width the drawn part is extended
- * down to `drawnEndY` first, so it covers the same content as on desktop.
+ * down to `drawnEndY` first, so it covers the same content as on desktop. On
+ * phones the part around the key ring is stretched to fill `heroHeight`.
  */
 export function generateGarlandPath(
 	width: number,
 	height: number,
-	drawnEndY: number | null = null
+	drawnEndY: number | null = null,
+	heroHeight = 0
 ): string {
 	const scale = width / SVG_VIEWBOX_W;
 	const vwScale = Math.min(1, width / 1440);
@@ -105,16 +128,26 @@ export function generateGarlandPath(
 
 	// More Y stretch on narrow viewports to keep path reaching bottom
 	const yStretch = 1.08 + (1 - vwScale) * 0.12;
-	const lead = `M ${offX.toFixed(2)} ${offY.toFixed(2)} L ${startX.toFixed(2)} ${startY.toFixed(2)} `;
+	let lead = `M ${offX.toFixed(2)} ${offY.toFixed(2)} L ${startX.toFixed(2)} ${startY.toFixed(2)} `;
 	let path = lead + scalePath(SVG_BEZIERS, scale, scale * yStretch);
 	let endY = SVG_END_Y * scale * yStretch;
 	let tangent = [SVG_END_TANGENT_X, SVG_END_TANGENT_Y];
 
 	if (drawnEndY !== null && width < DESIGN_WIDTH) {
-		const drawn = parseCubics(
+		let drawn = parseCubics(
 			`M${startX},${startY} ` + scalePath(SVG_BEZIERS, scale, scale * yStretch)
 		);
-		const { segs } = fitSegs(drawn, drawnEndY, width * KEEP_HEIGHT);
+		let keep = width * KEEP_HEIGHT;
+		if (width < PHONE_WIDTH) {
+			const k = Math.min(MAX_HERO_STRETCH, Math.max(1, (heroHeight - PHONE_TOP) / keep));
+			drawn = stretchHero(drawn, keep, k, PHONE_TOP);
+			const [a, b] = drawn[0];
+			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+			const back = [a[0] - ((b[0] - a[0]) / len) * leadIn, a[1] - ((b[1] - a[1]) / len) * leadIn];
+			lead = `M ${back[0].toFixed(2)} ${back[1].toFixed(2)} L ${a[0].toFixed(2)} ${a[1].toFixed(2)} `;
+			keep = PHONE_TOP + keep * k;
+		}
+		const { segs } = fitSegs(drawn, drawnEndY, keep);
 		path = lead + toPathD(segs).replace(/^M[^C]*/, '');
 		endY = drawnEndY;
 		const [, , c, d] = segs[segs.length - 1];
