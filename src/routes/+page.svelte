@@ -24,7 +24,8 @@
 
 <Nav />
 
-<main class="relative">
+<!-- Clipped sideways: the transparent edges of the tag images are wider than a phone -->
+<main class="relative overflow-x-clip">
 	<!-- Garland SVG line spanning the full page -->
 	<GarlandLine
 		onpoints={handleGarlandPoints}
