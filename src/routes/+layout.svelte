@@ -2,7 +2,6 @@
 	import '../app.css';
 	import { site } from '$lib/content';
 	import { generateCssVars } from '$lib/utils/theme';
-	import { base } from '$app/paths';
 	import { onNavigate } from '$app/navigation';
 
 	let { children } = $props();
@@ -27,7 +26,7 @@
 	<meta name="description" content={site.description} />
 	<meta property="og:title" content="{site.name} – {site.title}" />
 	<meta property="og:description" content={site.description} />
-	<meta property="og:image" content="{site.url}{base}/images/og-image.jpg" />
+	<meta property="og:image" content="{site.url}/images/og-image.jpg" />
 	<meta property="og:url" content={site.url} />
 	<meta property="og:type" content="website" />
 	<meta name="twitter:card" content="summary_large_image" />
