@@ -104,15 +104,21 @@
 	// (one repeat's worth) — measuring the other 39 repeats was pure waste.
 	const repeatChars = [...marqueeText];
 
+	// Distance from the line's middle down to the baseline. Measured from a capital,
+	// since browsers disagree on where textBaseline 'middle' is
+	let baselineOffset = 0;
+
 	function buildCharWidths(ctx: CanvasRenderingContext2D) {
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
+		ctx.textBaseline = 'alphabetic';
+		baselineOffset = ctx.measureText('H').actualBoundingBoxAscent / 2;
 		// Skip if font size and canvas dimensions are unchanged (cache hit)
 		if (_cache.fontSize === fontSize && _cache.charWidths.length > 0) {
 			charCumWidths = _cache.charWidths;
 			oneRepeatPx = _cache.oneRepeatPx;
 			return;
 		}
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
 		const cumWidths: number[] = [];
 		let cum = 0;
 		for (const ch of repeatChars) {
@@ -406,7 +412,7 @@
 
 				ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
 				ctx.fillStyle = '#ffffff';
-				ctx.textBaseline = 'middle';
+				ctx.textBaseline = 'alphabetic';
 
 				const charsPerRepeat = Math.round(chars.length / repeatCount);
 				const repeatsNeeded = Math.ceil((revealedLength + textStart) / oneRepeatPx) + 1;
@@ -419,7 +425,7 @@
 						const { x, y, cos, sin } = lutPoint(pathDist);
 						if (y < viewTopY || y > viewBottomY) continue;
 						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, y * dpr);
-						ctx.fillText(chars[j], 0, 4);
+						ctx.fillText(chars[j], 0, baselineOffset);
 					}
 				}
 			}
