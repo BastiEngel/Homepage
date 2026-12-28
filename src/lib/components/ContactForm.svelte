@@ -98,8 +98,8 @@
 
 	@media (max-width: 767px) {
 		.section-title {
-			font-size: 27px;
-			line-height: 40.5px;
+			font-size: 24px;
+			line-height: 36px;
 		}
 	}
 

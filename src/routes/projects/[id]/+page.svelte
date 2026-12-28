@@ -463,7 +463,7 @@
 
 	@media (max-width: 767px) {
 		.project-heading {
-			font-size: 40px;
+			font-size: 34px;
 			line-height: 1.2;
 		}
 	}
