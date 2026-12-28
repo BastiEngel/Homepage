@@ -478,9 +478,11 @@
 	@media (min-width: 768px) and (max-width: 899px) {
 		.nav-brand.with-sub {
 			gap: 8px;
-			font-size: 1.375rem;
+			font-size: 22px;
 			white-space: nowrap;
 		}
+
+		.nav-brand.with-sub ~ .desktop-links .nav-link { font-size: 22px; }
 
 		.with-sub .nav-logo { flex-shrink: 0; }
 		.with-sub .nav-brand-sub::before { margin-right: 8px; }
