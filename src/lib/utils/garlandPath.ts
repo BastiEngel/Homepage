@@ -61,10 +61,10 @@ const KEEP_HEIGHT = 0.6;
 
 // Phones: the drawing is enlarged around the key ring and fills the tall hero
 const PHONE_WIDTH = 768;
-const PHONE_TOP = 56;
-const PHONE_ZOOM = 1.33;
-const MAX_HERO_STRETCH = 2.3;
-const KEY_RING_X = 0.49; // Share of the width where the key ring hangs
+const PHONE_TOP = 0.17; // Share of the hero height above the drawing
+const PHONE_ZOOM = 1.28;
+const MAX_HERO_STRETCH = 1.65;
+const ZOOM_CENTER_X = 0.42; // Share of the width, puts the key ring in the middle
 
 /** Size of keys, line and text on phones relative to a 390px screen, null on wider windows. */
 export function phoneScale(width: number): number | null {
@@ -150,13 +150,14 @@ export function generateGarlandPath(
 		);
 		let keep = width * KEEP_HEIGHT;
 		if (width < PHONE_WIDTH) {
-			const k = Math.min(MAX_HERO_STRETCH, Math.max(1, (heroHeight - PHONE_TOP) / keep));
-			drawn = stretchHero(drawn, keep, k, PHONE_TOP, width * KEY_RING_X);
+			const top = heroHeight * PHONE_TOP;
+			const k = Math.min(MAX_HERO_STRETCH, Math.max(1, (heroHeight - top) / keep));
+			drawn = stretchHero(drawn, keep, k, top, width * ZOOM_CENTER_X);
 			const [a, b] = drawn[0];
 			const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
 			const back = [a[0] - ((b[0] - a[0]) / len) * leadIn, a[1] - ((b[1] - a[1]) / len) * leadIn];
 			lead = `M ${back[0].toFixed(2)} ${back[1].toFixed(2)} L ${a[0].toFixed(2)} ${a[1].toFixed(2)} `;
-			keep = PHONE_TOP + keep * k;
+			keep = top + keep * k;
 		}
 		const { segs } = fitSegs(drawn, drawnEndY, keep);
 		path = lead + toPathD(segs).replace(/^M[^C]*/, '');
@@ -242,12 +243,12 @@ export function sampleFanPoints(
 	// Spread anchor points along the path around the valley, scaled with viewport
 	const vwScale = Math.min(1, viewportWidth / 1440);
 	const isPhone = viewportWidth < PHONE_WIDTH;
-	const anchorSpread = totalLength * 0.004 * (isPhone ? 0.58 : Math.max(0.5, vwScale));
+	const anchorSpread = totalLength * 0.004 * (isPhone ? 0.93 : Math.max(0.5, vwScale));
 	const totalAnchorSpan = anchorSpread * (count - 1);
 	const startDist = valleyDist - totalAnchorSpan / 2;
 
 	// Fan angles: spread evenly around center, narrower on phones so the big keys fit
-	const fanStep = count > 1 ? (isPhone ? 58 : 80) / (count - 1) : 0;
+	const fanStep = count > 1 ? (isPhone ? 68 : 80) / (count - 1) : 0;
 	const totalFanSpread = fanStep * (count - 1);
 	const startAngle = totalFanSpread / 2;
 

@@ -82,7 +82,7 @@
 	const textRotateStyle = TEXT_ROTATE[variant] ? `transform: rotate(${TEXT_ROTATE[variant]}deg);` : '';
 	let tagScale = $derived.by(() => {
 		const phone = phoneScale(viewportWidth || 1440);
-		return phone ? 0.57 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth || 1440) / 1440 * 0.9));
+		return phone ? 0.48 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth || 1440) / 1440 * 0.9));
 	});
 	let topY = $derived(point.y - 41 * tagScale + yOff * tagScale - 12 * tagScale);
 
