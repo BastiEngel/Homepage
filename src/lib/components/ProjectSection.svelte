@@ -52,7 +52,7 @@
 	<section id={project.id} class="relative z-[6] px-6 py-10 md:px-12 lg:py-16">
 		<div
 			bind:this={rowEl}
-			class="project-row mx-auto grid max-w-3xl grid-cols-1 items-start gap-10 lg:max-w-5xl lg:gap-16"
+			class="project-row mx-auto grid max-w-3xl grid-cols-1 items-start gap-3 md:gap-10 lg:max-w-5xl lg:gap-16"
 			style="--cols: {reversed ? '1fr 1.28fr' : '1.28fr 1fr'};"
 		>
 			<!-- Image -->
