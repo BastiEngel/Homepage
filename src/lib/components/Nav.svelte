@@ -474,6 +474,18 @@
 		.with-sub .nav-brand-sub::before { margin-right: 8px; }
 	}
 
+	/* Same on tablets, where the full link list is already showing */
+	@media (min-width: 768px) and (max-width: 899px) {
+		.nav-brand.with-sub {
+			gap: 8px;
+			font-size: 1.375rem;
+			white-space: nowrap;
+		}
+
+		.with-sub .nav-logo { flex-shrink: 0; }
+		.with-sub .nav-brand-sub::before { margin-right: 8px; }
+	}
+
 	.nav-logo {
 		width: 36px;
 		height: 36px;
