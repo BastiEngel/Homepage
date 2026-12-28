@@ -24,6 +24,39 @@
 	font-display: swap;
 }
 
+/* Satoshi runs small, size-adjust brings it to the size the layout is built for */
+@font-face {
+	font-family: 'Satoshi';
+	src: url('/fonts/satoshi/Satoshi-LightItalic.woff2') format('woff2');
+	font-weight: 300;
+	font-style: italic;
+	font-display: swap;
+	size-adjust: 113%;
+}
+
+@font-face {
+	font-family: 'Satoshi';
+	src: url('/fonts/satoshi/Satoshi-Regular.woff2') format('woff2');
+	font-weight: 400;
+	font-display: swap;
+	size-adjust: 113%;
+}
+
+@font-face {
+	font-family: 'Satoshi';
+	src: url('/fonts/satoshi/Satoshi-Bold.woff2') format('woff2');
+	font-weight: 700;
+	font-display: swap;
+	size-adjust: 113%;
+}
+
+@font-face {
+	font-family: 'Caveat';
+	src: url('/fonts/Caveat-Variable.woff2') format('woff2');
+	font-weight: 400 700;
+	font-display: swap;
+}
+
 @theme inline {
 	--color-primary: var(--cfg-primary);
 	--color-primary-hover: var(--cfg-primary-hover);
@@ -64,7 +97,7 @@ html {
 
 body {
 	font-family: var(--font-body);
-	font-weight: 600;
+	font-weight: 400;
 	line-height: 32.36px;
 	background-color: var(--color-bg);
 	color: var(--color-text);

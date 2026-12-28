@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import { consentUi } from '$lib/utils/fontConsent.svelte';
 </script>
 
 <Nav />
@@ -74,17 +73,8 @@
 		</section>
 
 		<section>
-			<h3 class="mb-1 font-bold">fonts (Adobe Fonts / Google Fonts)</h3>
-			<p>This website uses custom typefaces hosted by Adobe Fonts (Typekit) and Google Fonts. These stylesheets and font files are loaded directly from Adobe's and Google's servers, which involves transmitting your IP address to servers located in the United States.</p>
-			<p class="mt-2">We only load these external fonts after you have given your consent via the banner shown on your first visit (Art. 6 (1) (a) GDPR). If you decline, these fonts are never requested and the site falls back to your device's default fonts. Your decision is stored in your browser's local storage, not on our servers.</p>
-			<p class="mt-2">Provider: Adobe Inc., 345 Park Avenue, San Jose, CA 95110, USA, and Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Ireland.</p>
-			<button
-				type="button"
-				onclick={() => (consentUi.visible = true)}
-				class="text-text mt-3 rounded-full border border-current px-4 py-1.5 text-xs font-semibold transition-opacity hover:opacity-70"
-			>
-				change font consent
-			</button>
+			<h3 class="mb-1 font-bold">fonts</h3>
+			<p>All typefaces on this website are stored on the same server as the website itself. No connection to external font providers is made when you visit it.</p>
 		</section>
 	</div>
 </main>

@@ -33,7 +33,7 @@
 		<form onsubmit={handleSubmit} class="mt-5 space-y-5">
 			<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
 				<div>
-					<label for="name" class="text-text mb-1.5 block text-sm font-medium">name</label>
+					<label for="name" class="text-text mb-1.5 block text-sm">name</label>
 					<input
 						id="name"
 						type="text"
@@ -44,7 +44,7 @@
 					/>
 				</div>
 				<div>
-					<label for="email" class="text-text mb-1.5 block text-sm font-medium">email</label>
+					<label for="email" class="text-text mb-1.5 block text-sm">email</label>
 					<input
 						id="email"
 						type="email"
@@ -57,7 +57,7 @@
 			</div>
 
 			<div>
-				<label for="message" class="text-text mb-1.5 block text-sm font-medium">message</label>
+				<label for="message" class="text-text mb-1.5 block text-sm">message</label>
 				<textarea
 					id="message"
 					bind:value={message}
@@ -90,8 +90,8 @@
 
 <style>
 	.section-title {
-		font-family: 'area-inktrap', sans-serif;
-		font-weight: 900;
+		font-family: var(--font-body);
+		font-weight: 700;
 		font-size: 32.36px;
 		line-height: 48.54px; /* 1.5 × 32.36px */
 	}
@@ -140,7 +140,7 @@
 		-webkit-backdrop-filter: blur(12px);
 		color: var(--color-text);
 		font-size: 15px;
-		font-weight: 600;
+		font-weight: 400;
 		font-family: var(--font-body);
 		cursor: pointer;
 		box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06);

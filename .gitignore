@@ -6,3 +6,6 @@ build
 # Created automatically from content/ (scripts/build-content.mjs)
 static/media
 src/lib/generated
+
+# Downloaded automatically from Fontshare (scripts/fetch-fonts.mjs)
+static/fonts/satoshi

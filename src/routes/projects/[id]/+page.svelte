@@ -38,7 +38,7 @@
 
 {#snippet blockText({ heading, text }: BlockText)}
 	{#if heading}
-		<p class="text-text text-base lg:text-lg" style="font-weight: 900;">{heading}</p>
+		<p class="text-text text-base lg:text-lg" style="font-weight: 700;">{heading}</p>
 	{/if}
 	{#if text}
 		<p class="text-text whitespace-pre-line text-base lg:text-lg">{text}</p>
@@ -140,7 +140,7 @@
 					href={project.link}
 					target="_blank"
 					rel="noopener noreferrer"
-					class="text-line hover:opacity-70 mt-6 inline-flex items-center gap-2 text-sm font-semibold transition-opacity"
+					class="text-line hover:opacity-70 mt-6 inline-flex items-center gap-2 text-sm transition-opacity"
 				>
 					view live project
 					<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -359,7 +359,7 @@
 		border: 1.5px solid var(--color-text-muted);
 		color: var(--color-text);
 		font-size: 0.875rem;
-		font-weight: 500;
+		font-weight: 400;
 		text-decoration: none;
 		transition: opacity 0.2s;
 	}
@@ -455,8 +455,8 @@
 	}
 
 	.project-heading {
-		font-family: 'area-inktrap', sans-serif;
-		font-weight: 900;
+		font-family: var(--font-body);
+		font-weight: 700;
 		font-size: 52.358px;
 		line-height: calc(2 * 32.36px); /* 2 baseline units */
 	}
@@ -469,7 +469,7 @@
 	}
 
 	.project-light {
-		font-family: 'area-inktrap-light', sans-serif;
+		font-weight: 300;
 		font-style: italic;
 	}
 

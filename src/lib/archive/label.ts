@@ -100,7 +100,7 @@ export function drawLabel(canvas: HTMLCanvasElement, project: Project) {
 
 	const field = (name: string, text: string, row: number, size: number, x = left, right = left + width) => {
 		ctx.fillStyle = INK;
-		ctx.font = "600 17px 'area-inktrap', sans-serif";
+		ctx.font = "400 17px 'Satoshi', sans-serif";
 		ctx.letterSpacing = '2px';
 		ctx.fillText(name.toUpperCase(), x + 20, rows[row + 1] - 13);
 		ctx.letterSpacing = '0px';

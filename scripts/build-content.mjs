@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import YAML from 'yaml';
+import { fetchFonts } from './fetch-fonts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONTENT = path.join(ROOT, 'content');
@@ -278,6 +279,7 @@ export function contentPlugin() {
 	return {
 		name: 'portfolio-content',
 		async config() {
+			await fetchFonts();
 			await (building ?? build());
 		},
 		configureServer(server) {

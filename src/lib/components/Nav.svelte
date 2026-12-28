@@ -294,7 +294,7 @@
 >
 	<a
 		href="{base}/"
-		class="nav-brand text-text text-2xl font-semibold no-underline"
+		class="nav-brand text-text text-2xl no-underline"
 		onclick={flattenLogo}
 	>
 		<svg class="nav-logo" viewBox="-1 -1 38.97 38.97" xmlns="http://www.w3.org/2000/svg">
@@ -453,7 +453,6 @@
 
 	.nav-brand-sub {
 		color: var(--color-text-muted);
-		font-weight: 400;
 	}
 
 	.nav-brand-sub::before {
@@ -532,7 +531,7 @@
 	.nav-link {
 		color: var(--color-text);
 		font-size: 1.375rem;
-		font-weight: 500;
+		font-weight: 400;
 		background: none;
 		border: none;
 		cursor: pointer;
@@ -720,7 +719,7 @@
 		backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 	}
 	.mobile-link {
-		color: var(--color-text); font-size: 1.25rem; font-weight: 500;
+		color: var(--color-text); font-size: 1.25rem; font-weight: 400;
 		background: none; border: none; cursor: pointer;
 		padding: 12px 0; text-align: left; transition: opacity 0.2s;
 	}
@@ -730,7 +729,7 @@
 	.mobile-chevron.rotated { transform: rotate(180deg); }
 	.mobile-sub-items { display: flex; flex-direction: column; padding-left: 16px; padding-bottom: 4px; }
 	.mobile-sub-link {
-		color: var(--color-text); font-size: 1rem; font-weight: 500;
+		color: var(--color-text); font-size: 1rem; font-weight: 400;
 		background: none; border: none; cursor: pointer;
 		padding: 8px 0; text-align: left; opacity: 0.75; transition: opacity 0.2s;
 	}

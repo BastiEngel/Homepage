@@ -21,7 +21,7 @@ Colors from `content/site.yml` are injected as `--cfg-*` CSS variables in `:root
 
 ```
 content/            # Texts, images, videos, colors, links
-scripts/            # Content build, archive tile screenshot
+scripts/            # Content build, font download, archive tile screenshot
 src/
 ├── app.css         # Tailwind imports, theme mapping, global styles
 ├── lib/

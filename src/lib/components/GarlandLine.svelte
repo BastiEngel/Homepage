@@ -111,7 +111,7 @@
 			return;
 		}
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.font = `900 ${fontSize}px 'area-inktrap', sans-serif`;
+		ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
 		const cumWidths: number[] = [];
 		let cum = 0;
 		for (const ch of repeatChars) {
@@ -305,6 +305,14 @@
 		});
 	});
 
+	// Text on a canvas doesn't wait for its font — measure again once it's there
+	onMount(() => {
+		document.fonts.load("700 20px 'Satoshi'").then(() => {
+			_cache.fontSize = 0;
+			if (cachedCtx) buildCharWidths(cachedCtx);
+		}, () => {});
+	});
+
 	// Unified animation loop — direct DOM + Canvas writes, no Svelte state touched per frame
 	onMount(() => {
 		let running = true;
@@ -393,7 +401,7 @@
 				ctx.setTransform(1, 0, 0, 1, 0, 0);
 				ctx.clearRect(0, clearTopPx, canvasEl!.width, clearBottomPx - clearTopPx);
 
-				ctx.font = `900 ${fontSize}px 'area-inktrap', sans-serif`;
+				ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
 				ctx.fillStyle = '#ffffff';
 				ctx.textBaseline = 'middle';
 

@@ -113,8 +113,8 @@
 		left: 2rem;
 		bottom: 2rem;
 		margin: 0;
-		font-family: 'area-inktrap', sans-serif;
-		font-weight: 900;
+		font-family: var(--font-body);
+		font-weight: 700;
 		font-size: 1.25rem;
 		color: #fff;
 	}
@@ -139,8 +139,8 @@
 	}
 
 	.project-title {
-		font-family: 'area-inktrap', sans-serif;
-		font-weight: 900;
+		font-family: var(--font-body);
+		font-weight: 700;
 		font-size: 32.36px;
 		line-height: 48.54px; /* 1.5 × 32.36px */
 	}

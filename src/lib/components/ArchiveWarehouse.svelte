@@ -117,8 +117,11 @@
 				);
 				observer.observe(stageEl);
 				document.fonts.addEventListener('loadingdone', redraw);
-				// Text on a canvas doesn't load its font by itself
-				document.fonts.load("600 20px 'Caveat'").then(redraw, () => {});
+				// Text on a canvas doesn't load its fonts by itself
+				Promise.all([
+					document.fonts.load("600 20px 'Caveat'"),
+					document.fonts.load("400 17px 'Satoshi'")
+				]).then(redraw, () => {});
 			})
 			.catch(() => (failed = true));
 
