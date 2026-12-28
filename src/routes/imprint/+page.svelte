@@ -13,6 +13,8 @@
 			<h2 class="mb-2 text-base font-bold">information according to § 5 TMG</h2>
 			<p>Bastian Engel</p>
 			<p>Product Designer</p>
+			<p>Zweigertstraße 32</p>
+			<p>45130 Essen</p>
 		</section>
 
 		<section>
