@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
+	import { site } from '$lib/content';
 </script>
 
 <Nav />
@@ -10,7 +11,7 @@
 
 	<div class="text-text space-y-6 text-sm">
 		<section>
-			<h2 class="mb-2 text-base font-bold">information according to § 5 TMG</h2>
+			<h2 class="mb-2 text-base font-bold">information according to § 5 DDG</h2>
 			<p>Bastian Engel</p>
 			<p>Product Designer</p>
 			<p>Zweigertstraße 32</p>
@@ -19,17 +20,17 @@
 
 		<section>
 			<h2 class="mb-2 text-base font-bold">contact</h2>
-			<p>Email available on request.</p>
+			<p>Email: <a class="underline" href="mailto:{site.email}">{site.email}</a></p>
 		</section>
 
 		<section>
-			<h2 class="mb-2 text-base font-bold">responsible for content according to § 55 abs. 2 RStV</h2>
+			<h2 class="mb-2 text-base font-bold">responsible for content according to § 18 abs. 2 MStV</h2>
 			<p>Bastian Engel</p>
 		</section>
 
 		<section>
 			<h2 class="mb-2 text-base font-bold">liability for content</h2>
-			<p>As a service provider, we are responsible for our own content on these pages in accordance with general legislation pursuant to Section 7 (1) TMG. However, according to Sections 8 to 10 TMG, we are not obliged as a service provider to monitor transmitted or stored third-party information or to investigate circumstances that indicate illegal activity.</p>
+			<p>As a service provider, we are responsible for our own content on these pages in accordance with general legislation. However, according to Article 8 of the Digital Services Act (Regulation (EU) 2022/2065), we are not obliged as a service provider to monitor transmitted or stored third-party information or to investigate circumstances that indicate illegal activity.</p>
 			<p class="mt-2">Obligations to remove or block the use of information under general law remain unaffected. However, liability in this respect is only possible from the point in time at which we become aware of a specific infringement. If we become aware of any such infringements, we will remove this content immediately.</p>
 		</section>
 
