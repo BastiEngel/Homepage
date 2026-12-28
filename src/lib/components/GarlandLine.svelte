@@ -132,6 +132,48 @@
 		_cache.fontSize = fontSize;
 	}
 
+	// Every character drawn once, upright, at twice the screen resolution. Rotated
+	// text on a canvas is rasterized again for each new angle, which made up most
+	// of the page's load. Moving a finished image costs next to nothing.
+	const ATLAS_SCALE = 2;
+	let atlas: HTMLCanvasElement | null = null;
+	let atlasKey = '';
+	const glyphs = new Map<string, { sx: number; width: number }>();
+	let glyphPad = 0;
+	let glyphHeight = 0;
+
+	function buildAtlas(dpr: number) {
+		const key = `${fontSize}|${dpr}`;
+		if (atlas && atlasKey === key) return;
+		atlas ??= document.createElement('canvas');
+		const ctx = atlas.getContext('2d');
+		if (!ctx) return;
+		const scale = dpr * ATLAS_SCALE;
+		const font = `700 ${fontSize}px 'Satoshi', sans-serif`;
+		glyphPad = Math.ceil(fontSize * 0.25);
+		glyphHeight = Math.ceil(fontSize * 1.6);
+		glyphs.clear();
+		ctx.font = font;
+		let x = 0;
+		for (const ch of new Set(repeatChars)) {
+			if (ch === ' ') continue;
+			const width = Math.ceil(ctx.measureText(ch).width) + 2 * glyphPad;
+			glyphs.set(ch, { sx: x * scale, width });
+			x += width;
+		}
+		atlas.width = Math.ceil(x * scale);
+		atlas.height = Math.ceil(glyphHeight * scale);
+		// Resizing a canvas resets its context
+		ctx.setTransform(scale, 0, 0, scale, 0, 0);
+		ctx.font = font;
+		ctx.fillStyle = '#ffffff';
+		ctx.textBaseline = 'alphabetic';
+		for (const [ch, g] of glyphs) {
+			ctx.fillText(ch, g.sx / scale + glyphPad, glyphHeight / 2 + baselineOffset);
+		}
+		atlasKey = key;
+	}
+
 	function lutPoint(dist: number) {
 		if (pathLUT.length === 0) return { x: 0, y: 0, cos: 1, sin: 0 };
 		const t = dist / pathLUTStep;
@@ -152,12 +194,38 @@
 	let cachedInnerH = 0;
 	let cachedPageH = 0;
 
+	// The canvas only covers the window plus a margin and moves along with the
+	// scroll position. A page-length one has to be re-uploaded whole every frame.
+	const BAND_MARGIN = 300;
+	let viewHeight = $state(0);
+	let logicalH = $derived(Math.ceil(pageHeight / yScale));
+	let bandHeight = $derived(Math.min(logicalH, Math.ceil((viewHeight + 2 * BAND_MARGIN) / yScale)));
+	let bandTop = 0;
+
+	// Returns true if the canvas had to move, so its text has to be drawn again
+	function placeBand(force = false) {
+		if (!canvasEl) return false;
+		const top = (cachedScrollY - yShift) / yScale;
+		const bottom = top + cachedInnerH / yScale;
+		const slack = BAND_MARGIN / 3;
+		const maxTop = Math.max(0, logicalH - bandHeight);
+		const covered =
+			(bandTop <= 0 || top - slack >= bandTop) &&
+			(bandTop >= maxTop || bottom + slack <= bandTop + bandHeight);
+		if (covered && !force) return false;
+		bandTop = Math.max(0, Math.min(maxTop, Math.round(top - BAND_MARGIN / yScale)));
+		canvasEl.style.transform = `translateY(${bandTop * yScale}px) scaleY(${yScale})`;
+		return true;
+	}
+
 	function recalculate() {
 		if (typeof document === 'undefined') return;
 		const w = window.innerWidth;
 		// Not scrollHeight — it includes the old canvas, so the page could never get shorter
 		const h = document.body.offsetHeight;
 		cachedInnerH = window.innerHeight;
+		// Only grows, so a phone's address bar doesn't keep resizing the canvas
+		viewHeight = Math.max(viewHeight, cachedInnerH);
 		cachedPageH = h;
 		cachedScrollY = window.scrollY;
 
@@ -240,11 +308,11 @@
 	$effect(() => {
 		if (!canvasEl || !pageWidth || !pageHeight) return;
 		cachedDpr = window.devicePixelRatio || 1;
-		const logicalH = Math.ceil(pageHeight / yScale);
 		canvasEl.width = Math.round(pageWidth * cachedDpr);
-		canvasEl.height = Math.round(logicalH * cachedDpr);
+		canvasEl.height = Math.round(bandHeight * cachedDpr);
 		canvasEl.style.width = pageWidth + 'px';
-		canvasEl.style.height = logicalH + 'px';
+		canvasEl.style.height = bandHeight + 'px';
+		placeBand(true);
 		cachedCtx = canvasEl.getContext('2d');
 		if (cachedCtx) buildCharWidths(cachedCtx);
 	});
@@ -318,6 +386,7 @@
 	onMount(() => {
 		document.fonts.load("700 20px 'Satoshi'").then(() => {
 			_cache.fontSize = 0;
+			atlasKey = '';
 			if (cachedCtx) buildCharWidths(cachedCtx);
 		}, () => {});
 	});
@@ -379,13 +448,8 @@
 			// Canvas text draw — skip entirely when path not yet visible
 			const revealedLength = tl - currentOffset;
 			canvasAccum += dt;
-			// fillText() with a heavy custom webfont rasterizes on the compositor/raster
-			// thread, not the JS main thread — performance.now() around this block reads
-			// near-zero even though it was the dominant driver of ~80% renderer CPU at a
-			// 120Hz display's native rate. Throttling the redraw to ~30fps (matching the
-			// GarlandTag ticker convention) cuts the raster workload 4x with no visible
-			// difference for a continuously-scrolling marquee.
-			if (cachedCtx && revealedLength > 1 && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && canvasAccum >= 33) {
+			// ~30fps like the GarlandTag ticker, no visible difference for a slow marquee
+			if (cachedCtx && revealedLength > 1 && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && (placeBand() || canvasAccum >= 33)) {
 				const speedPx = pathLUTTotal * 0.00005 * (canvasAccum / 16.667);
 				canvasAccum = 0;
 				textStart = ((textStart - speedPx) % oneRepeatPx + oneRepeatPx) % oneRepeatPx;
@@ -393,26 +457,15 @@
 				const dpr = cachedDpr;
 				const ctx = cachedCtx;
 
-				// Only the viewport (plus a small buffer) needs actual canvas draws — text
-				// above/below it is still "revealed" but invisible. Skipping the expensive
-				// setTransform+fillText for those chars keeps per-frame cost bounded to
-				// ~1 viewport instead of growing with scroll depth (was O(revealedLength)).
-				const viewMargin = 300;
-				const viewTopY = (cachedScrollY - viewMargin - yShift) / yScale;
-				const viewBottomY = (cachedScrollY + cachedInnerH + viewMargin - yShift) / yScale;
-
-				// Clearing the whole page-length canvas every frame (regardless of scroll
-				// position) was the dominant per-frame cost — clear only the same
-				// viewport-sized band we're about to draw into.
-				const clearTopPx = Math.max(0, Math.floor(viewTopY * dpr));
-				const clearBottomPx = Math.min(canvasEl!.height, Math.ceil(viewBottomY * dpr));
+				// Text outside the canvas band is "revealed" but invisible, so it's skipped
+				const viewTopY = bandTop - fontSize;
+				const viewBottomY = bandTop + bandHeight + fontSize;
 
 				ctx.setTransform(1, 0, 0, 1, 0, 0);
-				ctx.clearRect(0, clearTopPx, canvasEl!.width, clearBottomPx - clearTopPx);
+				ctx.clearRect(0, 0, canvasEl!.width, canvasEl!.height);
 
-				ctx.font = `700 ${fontSize}px 'Satoshi', sans-serif`;
-				ctx.fillStyle = '#ffffff';
-				ctx.textBaseline = 'alphabetic';
+				buildAtlas(dpr);
+				const atlasScale = dpr * ATLAS_SCALE;
 
 				const charsPerRepeat = Math.round(chars.length / repeatCount);
 				const repeatsNeeded = Math.ceil((revealedLength + textStart) / oneRepeatPx) + 1;
@@ -422,10 +475,16 @@
 						const pathDist = repOffset + charCumWidths[j];
 						if (pathDist < 0) continue;
 						if (pathDist > revealedLength || pathDist >= pathLUTTotal) break outerLoop;
+						const glyph = glyphs.get(chars[j]);
+						if (!glyph) continue;
 						const { x, y, cos, sin } = lutPoint(pathDist);
 						if (y < viewTopY || y > viewBottomY) continue;
-						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, y * dpr);
-						ctx.fillText(chars[j], 0, baselineOffset);
+						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, (y - bandTop) * dpr);
+						ctx.drawImage(
+							atlas!,
+							glyph.sx, 0, glyph.width * atlasScale, atlas!.height,
+							-glyphPad, -glyphHeight / 2, glyph.width, atlas!.height / atlasScale
+						);
 					}
 				}
 			}
@@ -450,7 +509,7 @@
 <canvas
 	bind:this={canvasEl}
 	class="pointer-events-none absolute left-0 z-[6]"
-	style="top: {yShift}px; transform: scaleY({yScale}); transform-origin: top center;"
+	style="top: {yShift}px; transform-origin: top center;"
 	aria-hidden="true"
 ></canvas>
 
