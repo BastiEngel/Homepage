@@ -9,6 +9,7 @@
 		makeReveal,
 		measureSegs,
 		parseCubics,
+		projectScale,
 		revealTipY,
 		scaleSegs,
 		spacedPoints,
@@ -40,16 +41,17 @@
 
 	let pageWidth   = $state(1440);
 	let pageHeight  = $state(0);
+	let pageScale   = $state(1);
 
-	let vwScale     = $derived(Math.min(1, pageWidth / 1440));
+	let vwScale     = $derived(Math.min(1, pageWidth / pageScale / 1440));
 	let yShift      = $derived(-78 * vwScale * vwScale);
-	let svgTop      = $derived(topOffset * vwScale + yShift);
+	let svgTop      = $derived((topOffset * vwScale + yShift) * pageScale);
 	let svgLeft     = $derived(pageWidth * (1 - pathScale * pathScaleX) / 2);
-	let strokeWidth = $derived(Math.max(18, 36 * vwScale));
+	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * pageScale);
 
 	// Below the design width the page is taller than the drawing — the line is
 	// extended so it ends END_GAP px above the page end, as it does on desktop.
-	let narrow = $derived(pageWidth < DESIGN_WIDTH);
+	let narrow = $derived(pageWidth / pageScale < DESIGN_WIDTH);
 
 	function fit(segs: Seg[]): Seg[] {
 		const sx = (pageWidth / svgW) * pathScale * pathScaleX;
@@ -77,6 +79,7 @@
 
 	function recalc() {
 		pageWidth    = window.innerWidth;
+		pageScale    = projectScale();
 		pageHeight   = document.documentElement.scrollHeight;
 		cachedInnerH = window.innerHeight;
 		cachedPageH  = pageHeight;

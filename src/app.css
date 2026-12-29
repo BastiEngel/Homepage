@@ -83,10 +83,16 @@ html {
 	font-size: 20px;
 }
 
+/* Size of the project pages, their lines read it as well */
+:root {
+	--project-scale: 0.8;
+}
+
 /* Smaller type on phones — spacing keeps its desktop base (0.25 × 20px) */
 @media (max-width: 767px) {
 	:root {
 		--spacing: 5px;
+		--project-scale: 1;
 	}
 
 	html {

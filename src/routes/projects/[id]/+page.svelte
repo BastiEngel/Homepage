@@ -118,7 +118,7 @@
 	</div>
 
 	<!-- Content: z-[2] renders above GIF -->
-	<div class="relative z-[2]" class:has-fullwidth-bg={floating.length > 0}>
+	<div class="scaled relative z-[2]" class:has-fullwidth-bg={floating.length > 0}>
 	<!-- Project info -->
 	<section class="relative px-6 pt-12 pb-6 md:px-12 lg:pt-20 lg:pb-10">
 		<div class="mx-auto max-w-4xl" use:scrollReveal>
@@ -244,7 +244,9 @@
 	</div><!-- /z-[2] over GIF -->
 
 	{#if project.grass}
-		<GrassGrowth />
+		<div class="scaled">
+			<GrassGrowth />
+		</div>
 	{/if}
 </main>
 
@@ -257,6 +259,10 @@
 <Footer />
 
 <style>
+	.scaled {
+		zoom: var(--project-scale);
+	}
+
 	.hero-media {
 		width: 100%;
 	}

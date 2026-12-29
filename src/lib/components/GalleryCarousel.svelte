@@ -93,6 +93,7 @@
 		let activePointerId = -1;
 		let dragStartX = 0;
 		let dragStartAngle = 0;
+		let dragScale = 1; // the page may be scaled, the pointer is not
 
 		// Auto-rotation has no reason to keep computing per-tile transforms while the
 		// carousel is scrolled out of view — pages with two carousels otherwise run
@@ -218,13 +219,14 @@
 			clearTimeout(pauseTimer);
 			dragStartX = e.clientX;
 			dragStartAngle = angle;
+			if (trackEl) dragScale = trackEl.getBoundingClientRect().width / trackEl.offsetWidth;
 			trackEl?.setPointerCapture(e.pointerId);
 		}
 
 		function onPointerMove(e: PointerEvent) {
 			if (!dragging || e.pointerId !== activePointerId || W <= 0) return;
 			const dx = e.clientX - dragStartX;
-			angle = ((dragStartAngle - dx / R) % TOTAL + TOTAL) % TOTAL;
+			angle = ((dragStartAngle - dx / dragScale / R) % TOTAL + TOTAL) % TOTAL;
 		}
 
 		function onPointerUp(e: PointerEvent) {
@@ -416,14 +418,14 @@
 
 	.gallery-tile.large {
 		height: auto;
-		width: calc(100vw - 3rem);
+		width: calc(100% - 3rem);
 		max-width: 56rem;
 		aspect-ratio: 3 / 2;
 	}
 
 	@media (min-width: 768px) {
 		.gallery-tile.large {
-			width: calc(100vw - 6rem);
+			width: calc(100% - 6rem);
 		}
 	}
 

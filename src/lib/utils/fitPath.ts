@@ -10,6 +10,10 @@
 export type P = [number, number];
 export type Seg = [P, P, P, P];
 
+/** Size of the project pages compared to the drawing. */
+export const projectScale = () =>
+	parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--project-scale')) || 1;
+
 export const DESIGN_WIDTH = 1440;
 
 // Project pages: distance from the end of the line to the page end, just above the footer

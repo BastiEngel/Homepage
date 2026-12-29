@@ -18,7 +18,7 @@
 	let wrapEl: HTMLDivElement | undefined = $state();
 
 	onMount(() => {
-		const W = window.innerWidth;
+		const W = wrapEl?.offsetWidth ?? window.innerWidth;
 		const generated: Blade[] = [];
 
 		for (let i = 0; i < COUNT; i++) {

@@ -10,6 +10,7 @@
 		makeReveal,
 		measureSegs,
 		parseCubics,
+		projectScale,
 		revealTipY,
 		scaleSegs,
 		spacedPoints,
@@ -40,11 +41,12 @@
 
 	let pageWidth = $state(1440);
 	let pageHeight = $state(0);
+	let pageScale = $state(1);
 
-	let vwScale = $derived(Math.min(1, pageWidth / 1440));
+	let vwScale = $derived(Math.min(1, pageWidth / pageScale / 1440));
 	let yShift = $derived(-78 * vwScale * vwScale);
-	let svgTop = $derived(topOffset * vwScale + yShift);
-	let strokeWidth = $derived(Math.max(18, 36 * vwScale));
+	let svgTop = $derived((topOffset * vwScale + yShift) * pageScale);
+	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * pageScale);
 	let sx = $derived((pageWidth / svgW) * pathScale);
 	let sy = $derived(sx * 1.002 * pathScaleY);
 
@@ -60,7 +62,7 @@
 	// Below the design width the page is taller than the drawing — the line is
 	// extended so it ends END_GAP px above the page end, as it does on desktop.
 	let narrow = $derived.by(() => {
-		if (!rawMainD || !pageHeight || pageWidth >= DESIGN_WIDTH) return null;
+		if (!rawMainD || !pageHeight || pageWidth / pageScale >= DESIGN_WIDTH) return null;
 		const main = scaleSegs(parseCubics(rawMainD), sx, sy);
 		const { segs, drift } = fitSegs(main, pageHeight - END_GAP - svgTop, pageWidth * 0.6);
 		const branches = rawBranchDs.map((d) => scaleSegs(parseCubics(d), sx, sy));
@@ -88,13 +90,13 @@
 
 	function recalc() {
 		pageWidth = window.innerWidth;
+		pageScale = projectScale();
 		pageHeight = document.documentElement.scrollHeight;
 		cachedInnerH = window.innerHeight;
 		cachedPageH = pageHeight;
 		cachedScrollY = window.scrollY;
-		const vwS = Math.min(1, pageWidth / 1440);
 		cachedSy = (pageWidth / svgW) * pathScale * 1.002;
-		cachedSvgTop = topOffset * vwS - 78 * vwS * vwS;
+		cachedSvgTop = svgTop;
 	}
 
 	$effect(() => {
