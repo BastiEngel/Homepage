@@ -84,7 +84,7 @@ export async function createProbe(
 	scene.add(contents);
 	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
 	// The camera waits above the box until it's empty
-	const wait = items.length ? 0.9 : 0;
+	const wait = items.length * 0.041;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
 

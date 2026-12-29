@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Item } from './contents';
+import { pliers } from './pliers';
 // Simplified from the CAD data, only what is visible from outside and one of the five equal legs
 import modelUrl from './pivot.glb?url';
 
@@ -66,7 +67,7 @@ function plyTexture() {
 	});
 }
 
-/** The Pivot stool, taken apart from top to bottom. */
+/** The Pivot stool, taken apart from top to bottom, and pliers. */
 export async function pivotItems(): Promise<Item[]> {
 	const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 	const materials: Record<string, THREE.Material> = {
@@ -98,6 +99,17 @@ export async function pivotItems(): Promise<Item[]> {
 	add('left', SEAT_TURN, Math.PI - SEAT_TURN);
 	add('head', SEAT_TURN, 0.9);
 	add('column', SEAT_TURN, -1.2);
+	// In real size on both sides of the stool
+	const tools = [
+		[pliers('pump'), 236, 62, 0.12, 0.2],
+		[pliers('combination'), -240, 34, -0.1, 2.9],
+		[pliers('cutter'), 195, -114, 0.9, -0.6]
+	] as const;
+	for (const [object, x, z, turn, away] of tools) {
+		object.position.set(x, 8, z);
+		object.rotation.y = turn;
+		items.push({ object, away: new THREE.Vector2(Math.cos(away), Math.sin(away)) });
+	}
 	// Not one leg after its neighbour, so that they leave to all sides
 	const legs = [0, 2, 4, 1, 3].map((i) => BASE_TURN + (i * Math.PI * 2) / 5);
 	// The leg in the file points to the left
