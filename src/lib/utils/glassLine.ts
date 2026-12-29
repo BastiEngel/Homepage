@@ -7,19 +7,23 @@ export interface GlassPoint { x: number; y: number }
 
 interface Look {
 	page: string;
+	/** Color of the glass where it is thick */
 	body: string;
+	/** Light on the edges */
 	rim: string;
 	/** Color of the text inside */
 	text: string;
-	/** Opacity of the body */
-	density: number;
+	/** Opacity in the middle and of the wall */
+	density: [number, number];
+	/** Strength of the split colors */
+	rainbow: number;
 	/** Light that a crossing collects */
 	focus: number;
 }
 
 export const LOOKS: { light: Look; dark: Look } = {
-	light: { page: '#ffffff', body: '#a9bcdc', rim: '#6b83ad', text: '#435785', density: 0.4, focus: -0.1 },
-	dark: { page: '#14141c', body: '#4d6286', rim: '#dce9f8', text: '#dfe8f5', density: 0.55, focus: 0.16 }
+	light: { page: '#ffffff', body: '#8fa3bd', rim: '#4d5f7d', text: '#2f3d5c', density: [0.16, 0.5], rainbow: 0.6, focus: -0.08 },
+	dark: { page: '#14141c', body: '#5d6f8a', rim: '#f0f6ff', text: '#ffffff', density: [0.16, 0.42], rainbow: 0.75, focus: 0.14 }
 };
 
 // Points between two samples of the path
@@ -47,7 +51,8 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float yScale, radius, tip, pixel, density, focus;
+uniform float yScale, radius, tip, pixel, rainbow, focus;
+uniform vec2 density;
 uniform vec3 page, body, rim;
 uniform sampler2D below;
 uniform bool crossing, knockout;
@@ -56,8 +61,31 @@ in vec2 vNormal;
 in vec3 vPlace;
 out vec4 color;
 
-float grain(vec2 p) {
-	return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+float hash(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1137));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x * 7.13);
+}
+
+float noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f *= f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash(i), hash(i + vec2(1, 0)), f.x),
+		mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x),
+		f.y
+	);
+}
+
+// From red at 0 to violet at 1
+vec3 spectrum(float t) {
+	vec3 d = (vec3(t) - vec3(0.2, 0.5, 0.8)) / 0.24;
+	return exp(-d * d) + vec3(0.35, 0.0, 0.0) * exp(-pow((t - 0.98) / 0.12, 2.0));
+}
+
+float bump(float x, float width) {
+	x /= width;
+	return exp(-x * x);
 }
 
 void main() {
@@ -86,22 +114,51 @@ void main() {
 		}
 		vec3 filled = vec3(parts[0].a, parts[1].a, parts[2].a);
 		back = vec3(parts[0].r, parts[1].g, parts[2].b) + (1.0 - filled) * page;
-		back += focus * smoothstep(0.0, density, filled);
+		back += focus * smoothstep(0.0, density.x, filled);
 		open = 1.0 - max(filled.r, max(filled.g, filled.b));
 	}
 
-	// The steeper the surface, the more light it mirrors
-	vec2 side = vNormal * sign(across);
-	float lit = 0.5 + 0.5 * dot(side, normalize(vec2(-0.5, -0.85)));
-	float split = 0.022 * pow(abs(side.x), 3.0);
-	vec3 edge = max(1.0 - r + grain(gl_FragCoord.xy * 0.7) * 0.03 + vec3(split, 0.0, -split), 0.0);
-	float line = max(0.07, pixel * 1.3);
-	vec3 mirror = exp(-edge * edge / (line * line)) * mix(0.6, 0.95, lit) + exp(-edge / 0.2) * mix(0.26, 0.5, lit);
-	mirror = min(mirror, 1.0);
+	// The surface is rough and slightly wavy, like drawn glass
+	float u = vPlace.y / radius;
+	float wave = noise(vec2(u * 0.9, across * 1.2)) - 0.5;
+	float grit = noise(vec2(u, across) * 13.0) - 0.5;
+	float x = across + wave * 0.16 + grit * 0.045;
+	float edge = max(1.0 - r + grit * 0.05, 0.0);
 
-	vec3 glass = mix(mix(back, body, density), rim, mirror);
-	open *= (1.0 - density) * (1.0 - max(mirror.r, max(mirror.g, mirror.b)));
-	color = vec4(clamp(glass, 0.0, 1.0) - open * page, 1.0 - open) * cover;
+	// A pipe has a thick wall around a clear middle
+	float wall = smoothstep(0.45, 0.85, r + wave * 0.12);
+	float dense = mix(density.x, density.y, wall) + grit * 0.09;
+	vec3 glass = mix(back, body, dense);
+	open *= 1.0 - dense;
+
+	// Light falls in from the top left and leaves split into colors on the other side
+	float lamp = dot(vNormal, normalize(vec2(-0.5, -0.85)));
+	float patches = smoothstep(0.3, 0.75, noise(vec2(u * 0.32, 3.0)));
+	float leave = (x + lamp * 0.62) * (lamp < 0.0 ? -1.0 : 1.0);
+	float band = leave / 0.62 + 0.5;
+	vec3 colors = spectrum(band) * (0.25 + 0.75 * patches) * smoothstep(0.1, 0.5, abs(lamp));
+	// A narrow second one in the wall
+	float other = smoothstep(0.45, 0.8, noise(vec2(u * 0.4, 9.0 + sign(across))));
+	colors += spectrum((r - 0.7) / 0.27) * other;
+	colors = min(colors * rainbow * (1.0 + grit), 1.0);
+	float colored = max(colors.r, max(colors.g, colors.b));
+	glass = mix(glass, colors / max(colored, 0.001), colored * 0.8);
+	open *= 1.0 - colored * 0.8;
+
+	float mirror = bump(edge, max(0.06, pixel * 1.2)) * 0.9 + bump(abs(x) - 0.72, 0.04) * 0.3 * (1.0 - patches);
+	mirror = min(mirror + exp(-edge / 0.14) * 0.3, 1.0);
+	glass = mix(glass, rim, mirror);
+	open *= 1.0 - mirror;
+
+	// The lamp itself, a long bright streak with gaps. It stays beside the text where possible
+	float beside = 0.72 * lamp / sqrt(lamp * lamp + 0.06);
+	float gaps = smoothstep(0.25, 0.6, noise(vec2(u * 0.22, 21.0)));
+	float streak = bump(x - beside, 0.075) * (0.3 + 0.7 * gaps) + bump(x - beside * 0.8, 0.24) * 0.2;
+	streak = min(streak * (1.0 + grit * 0.8), 1.0);
+	glass = mix(glass, vec3(1.0), streak);
+	open *= 1.0 - streak;
+
+	color = vec4(clamp(glass - open * page, 0.0, 1.0), 1.0 - open) * cover;
 }`;
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -301,7 +358,8 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			gl.uniform1f(uniforms.radius, radius);
 			gl.uniform1f(uniforms.tip, tip);
 			gl.uniform1f(uniforms.pixel, 0.75 / (radius * dpr));
-			gl.uniform1f(uniforms.density, look.density);
+			gl.uniform2fv(uniforms.density, look.density);
+			gl.uniform1f(uniforms.rainbow, look.rainbow);
 			gl.uniform1f(uniforms.focus, look.focus);
 			gl.uniform3fv(uniforms.page, rgb(look.page));
 			gl.uniform3fv(uniforms.body, rgb(look.body));

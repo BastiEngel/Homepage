@@ -565,16 +565,17 @@
 </script>
 
 <canvas
-	bind:this={glassEl}
+	bind:this={canvasEl}
 	class="pointer-events-none absolute left-0 z-[5]"
-	style="top: {yShift}px; width: {pageWidth}px; height: {bandHeight * yScale}px;"
+	style="top: {yShift}px; transform-origin: top center;"
 	aria-hidden="true"
 ></canvas>
 
+<!-- On top of the text, which runs inside the pipe -->
 <canvas
-	bind:this={canvasEl}
+	bind:this={glassEl}
 	class="pointer-events-none absolute left-0 z-[6]"
-	style="top: {yShift}px; transform-origin: top center;"
+	style="top: {yShift}px; width: {pageWidth}px; height: {bandHeight * yScale}px;"
 	aria-hidden="true"
 ></canvas>
 
