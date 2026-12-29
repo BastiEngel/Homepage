@@ -8,10 +8,15 @@ export interface KeytagOptions {
 	color: string;
 	/** URL of the line drawing (SVG) printed on the paper */
 	icon?: string;
+	/** Print the drawing upright instead of along the name */
+	iconUpright?: boolean;
 	/** Which of the keys hangs behind the tag */
 	key?: number;
 	light: StudioLight;
 }
+
+/** Size of the plate in cells, `hole` is where it lies on the ring */
+export const TAG_SIZE = { width: 19, height: 51, hole: 3 };
 
 export const KEYTAG_COLORS: Record<string, string> = {
 	'kick-and-vote': '#12b76a',
@@ -24,18 +29,18 @@ export const KEYTAG_COLORS: Record<string, string> = {
 };
 
 // All sizes in cells
-const COLUMNS = 19;
-const ROWS = 51;
+const COLUMNS = TAG_SIZE.width;
+const ROWS = TAG_SIZE.height;
 const WINDOW = { left: 4, right: 14, top: 12, bottom: 38 };
 const RING = 15;
-const HOLE_TOP = 3;
+const HOLE_TOP = TAG_SIZE.hole;
 const HOLE_BOTTOM = 7;
 const PLATE = 4;
 const FRAME = 3.4;
 const PAPER_Z = 1.4;
 const PRINT_SCALE = 40;
 // From the line to the lower inside of the ring, and where on it the key hangs
-const REACH = RING - 4;
+export const REACH = RING - 4;
 const KEY_PLACE = 3;
 
 const middle = (COLUMNS - 1) / 2;
@@ -122,6 +127,13 @@ function acrylic(color: string, clear: number) {
 	return material;
 }
 
+// Distance to the edge of the window, positive inside
+const INSIDE = `float inside(vec2 place) {
+	vec2 gap = vec2(${(PAPER.width / 2).toFixed(1)}, ${(PAPER.height / 2).toFixed(1)}) - abs(place);
+	return min(gap.x, gap.y);
+}
+`;
+
 /** Polished metal. It reflects the studio and, from below, the color of its own tag. */
 function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns: number, rows: number) {
 	const material = new THREE.MeshStandardMaterial({ color: metal, metalness: 1, roughness: 0.04, envMap });
@@ -149,7 +161,7 @@ function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns:
 				vec2 cell = floor(vCell - side.xy * 0.5) + 0.5;
 				vec3 bulge = vec3((cell / vec2(${columns}.0, ${rows}.0) - 0.5) * vec2(1.1, 1.5), 0.0);
 				bulge -= side * dot(bulge, side);
-				normal = normalize(normal + mat3(modelViewMatrix) * bulge);`
+				normal = normalize(normal + mat3(modelViewMatrix) * bulge / length(modelViewMatrix[0].xyz));`
 			)
 			.replace(
 				'#include <opaque_fragment>',
@@ -168,12 +180,11 @@ function paper(print: THREE.Texture, color: string) {
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.tagColor = { value: new THREE.Color(color) };
 		shader.vertexShader = shader.vertexShader
-			.replace('void main() {', 'varying vec2 vPlace;\nvarying vec3 vSun;\nvarying vec3 vFace;\nvoid main() {')
+			.replace('void main() {', 'varying vec2 vPlace;\nvarying vec3 vSun;\nvoid main() {')
 			.replace(
 				'#include <begin_vertex>',
 				`#include <begin_vertex>
 				vPlace = position.xy;
-				vFace = normalMatrix * vec3(0.0, 0.0, 1.0);
 				vSun = transpose(mat3(modelViewMatrix)) * vec3(-0.42, 0.55, 0.72);`
 			);
 		shader.fragmentShader = shader.fragmentShader
@@ -182,56 +193,127 @@ function paper(print: THREE.Texture, color: string) {
 				`uniform vec3 tagColor;
 				varying vec2 vPlace;
 				varying vec3 vSun;
-				varying vec3 vFace;
-				${GLARE}
-				// Distance to the edge of the window, positive inside
-				float inside(vec2 place) {
-					vec2 gap = vec2(${(PAPER.width / 2).toFixed(1)}, ${(PAPER.height / 2).toFixed(1)}) - abs(place);
-					return min(gap.x, gap.y);
-				}
+				${INSIDE}
 				void main() {`
 			)
 			.replace(
 				'#include <opaque_fragment>',
 				`vec2 shift = vSun.xy / max(vSun.z, 0.25) * ${(FRAME - PAPER_Z).toFixed(1)};
-				float lit = smoothstep(-0.25, 0.45, inside(vPlace + shift));
-				float corner = smoothstep(1.6, 0.0, inside(vPlace));
-				vec3 tint = mix(vec3(1.0), tagColor, 0.8) * 0.86;
-				outgoingLight *= mix(tint, vec3(1.0), lit) * mix(vec3(1.0), tint, corner * 0.35);
-				outgoingLight += windowLight(vPlace, normalize(vFace)) * 0.012;
+				float lit = smoothstep(-0.7, 0.8, inside(vPlace + shift));
+				float corner = smoothstep(1.4, 0.0, inside(vPlace));
+				vec3 tint = mix(vec3(1.0), tagColor, 0.5) * 0.92;
+				outgoingLight *= mix(tint, vec3(1.0), lit) * mix(vec3(1.0), tint, corner * 0.25);
+				// The paper is not perfectly flat
+				outgoingLight *= 0.97 + 0.03 * sin(vPlace.x * 0.5 + vPlace.y * 0.12 + vSun.x);
 				#include <opaque_fragment>`
 			);
 	};
 	return material;
 }
 
-// The drawings have a viewBox only and thin lines, on the small paper they need a size and more weight
+/** The thin clear sheet in front of the paper. Only its reflections and its cut edge are visible. */
+function clearSheet() {
+	const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+	material.onBeforeCompile = (shader) => {
+		shader.vertexShader = shader.vertexShader
+			.replace('void main() {', 'varying vec2 vPlace;\nvarying vec3 vFace;\nvoid main() {')
+			.replace(
+				'#include <begin_vertex>',
+				`#include <begin_vertex>
+				vPlace = position.xy;
+				vFace = normalMatrix * vec3(0.0, 0.0, 1.0);`
+			);
+		shader.fragmentShader = shader.fragmentShader
+			.replace(
+				'void main() {',
+				`varying vec2 vPlace;
+				varying vec3 vFace;
+				${INSIDE}
+				${GLARE}
+				void main() {`
+			)
+			.replace(
+				'#include <opaque_fragment>',
+				`vec3 face = normalize(vFace);
+				float gap = inside(vPlace);
+				float cutEdge = smoothstep(0.34, 0.26, gap) * smoothstep(0.08, 0.16, gap);
+				float top = step(0.0, vPlace.y / ${(PAPER.height / 2).toFixed(1)} - vPlace.x / ${(PAPER.width / 2).toFixed(1)});
+				float sheen = 0.5 + 0.5 * sin(vPlace.y * 0.16 + face.y * 9.0 + face.x * 6.0);
+				float haze = 0.03 + 0.07 * sheen + 0.35 * pow(1.0 - abs(face.z), 1.5);
+				outgoingLight = mix(vec3(1.0), vec3(mix(0.25, 1.0, top)), cutEdge);
+				diffuseColor.a = clamp(max(haze + windowLight(vPlace, face) * 0.22, cutEdge * mix(0.3, 0.95, top)), 0.0, 1.0);
+				#include <opaque_fragment>`
+			);
+	};
+	return material;
+}
+
+// The drawings have a viewBox only, a canvas needs their size
 async function loadIcon(url: string) {
 	const svg = await (await fetch(url)).text();
 	const [, , width, height] = svg.match(/viewBox="([^"]+)"/)![1].split(/\s+/).map(Number);
-	const line = (Math.max(width, height) * 0.05).toFixed(2);
-	const sized = svg
-		.replace('<svg', `<svg width="${width * 12}" height="${height * 12}"`)
-		.replace(/stroke-width(:\s*|=")[\d.]+(px)?/g, `stroke-width$1${line}`);
+	const sized = svg.replace('<svg', `<svg width="${width * 12}" height="${height * 12}"`);
 	const image = new Image();
 	image.src = `data:image/svg+xml,${encodeURIComponent(sized)}`;
 	await image.decode();
 	return image;
 }
 
-function printPaper(name: string, icon?: string) {
+// Slightly warm and cloudy with a few fibres, cut a little smaller than the window
+function drawSheet(ctx: CanvasRenderingContext2D, width: number, height: number, color: string) {
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, width, height);
+	ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+	ctx.fillRect(0, 0, width, height);
+
+	const gap = 0.4 * PRINT_SCALE;
+	ctx.save();
+	ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+	ctx.shadowBlur = 0.3 * PRINT_SCALE;
+	ctx.shadowOffsetY = 0.08 * PRINT_SCALE;
+	ctx.fillStyle = '#f3efe6';
+	ctx.fillRect(gap, gap, width - gap * 2, height - gap * 2);
+	ctx.restore();
+
+	ctx.save();
+	ctx.beginPath();
+	ctx.rect(gap, gap, width - gap * 2, height - gap * 2);
+	ctx.clip();
+	for (let i = 0; i < 2600; i++) {
+		const x = Math.random() * width;
+		const y = Math.random() * height;
+		ctx.fillStyle = Math.random() < 0.5 ? 'rgba(120, 100, 70, 0.07)' : 'rgba(255, 255, 255, 0.35)';
+		ctx.beginPath();
+		ctx.arc(x, y, 1 + Math.random() * 5, 0, Math.PI * 2);
+		ctx.fill();
+	}
+	for (let i = 0; i < 170; i++) {
+		const x = Math.random() * width;
+		const y = Math.random() * height;
+		const turn = Math.random() * Math.PI * 2;
+		const length = 8 + Math.random() * 22;
+		ctx.strokeStyle = Math.random() < 0.6 ? 'rgba(110, 90, 60, 0.16)' : 'rgba(255, 255, 255, 0.7)';
+		ctx.lineWidth = 1.5;
+		ctx.beginPath();
+		ctx.moveTo(x, y);
+		ctx.quadraticCurveTo(x + length, y, x + Math.cos(turn) * length, y + Math.sin(turn) * length);
+		ctx.stroke();
+	}
+	ctx.restore();
+}
+
+function printPaper({ name, icon, iconUpright, color }: KeytagOptions) {
 	const canvas = document.createElement('canvas');
 	canvas.width = PAPER.width * PRINT_SCALE;
 	canvas.height = PAPER.height * PRINT_SCALE;
 	const ctx = canvas.getContext('2d')!;
-	ctx.fillStyle = '#fbfaf7';
-	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	drawSheet(ctx, canvas.width, canvas.height, color);
 	ctx.save();
 	// Same size on every tag, chosen so that the longest name fits
 	ctx.font = `700 ${1.85 * PRINT_SCALE}px Satoshi, sans-serif`;
 	ctx.fillStyle = '#1a1a2e';
 	ctx.textBaseline = 'middle';
-	ctx.translate(canvas.width / 2, 10.9 * PRINT_SCALE);
+	ctx.translate(canvas.width / 2, 10.7 * PRINT_SCALE);
 	ctx.rotate(Math.PI / 2);
 	ctx.fillText(name, 0, 0);
 	ctx.restore();
@@ -243,8 +325,13 @@ function printPaper(name: string, icon?: string) {
 		loadIcon(icon).then((image) => {
 			const size = 7.4 * PRINT_SCALE;
 			const scale = size / Math.max(image.width, image.height);
-			const [width, height] = [image.width * scale, image.height * scale];
-			ctx.drawImage(image, (canvas.width - width) / 2, 2.6 * PRINT_SCALE + (size - height) / 2, width, height);
+			ctx.save();
+			ctx.translate(canvas.width / 2, 2.3 * PRINT_SCALE + size / 2);
+			// Read in the same direction as the name
+			if (!iconUpright) ctx.rotate(Math.PI / 2);
+			ctx.scale(scale, scale);
+			ctx.drawImage(image, -image.width / 2, -image.height / 2);
+			ctx.restore();
 			texture.needsUpdate = true;
 		});
 	}
@@ -256,14 +343,16 @@ function printPaper(name: string, icon?: string) {
  * Call `update` with the seconds since the last frame, `push` hits the tag.
  * Satoshi has to be loaded before, the name is drawn into a texture.
  */
-export function createKeytag({ name, color, icon, key = 0, light }: KeytagOptions) {
+export function createKeytag(options: KeytagOptions) {
+	const { color, key = 0, light } = options;
 	const parts = (shared ??= buildShared());
 	const plastic = acrylic(color, 0.38);
 	const metal = chrome('#f4f5f8', color, light.chrome, RING, RING);
 	const { shape, color: keyColor } = KEYS[key % KEYS.length];
 	const keyMetal = chrome(keyColor, color, light.chrome, KEY_COLUMNS, KEY_ROWS);
-	const print = printPaper(name, icon);
+	const print = printPaper(options);
 	const inlay = paper(print, color);
+	const sheet = clearSheet();
 
 	const group = new THREE.Group();
 	const ringMesh = new THREE.Mesh(parts.ring, metal);
@@ -271,7 +360,7 @@ export function createKeytag({ name, color, icon, key = 0, light }: KeytagOption
 	ringMesh.position.set(0, -RING / 2 + 2, 0);
 	const tag = new THREE.Group();
 	const keyGroup = new THREE.Group();
-	for (const part of [tag, keyGroup]) part.rotation.order = 'ZYX';
+	tag.rotation.order = 'ZYX';
 	ringPivot.add(ringMesh, tag, keyGroup);
 	group.add(ringPivot);
 
@@ -283,6 +372,7 @@ export function createKeytag({ name, color, icon, key = 0, light }: KeytagOption
 		tag.add(mesh);
 	};
 	add(parts.paper, inlay, (PLATE - FRAME) / 2 + PAPER_Z, 0);
+	add(parts.paper, sheet, (PLATE - FRAME) / 2 + PAPER_Z + 0.9, 3);
 	add(parts.frame, plastic, (PLATE - FRAME) / 2, 2);
 	add(parts.head, plastic, 0, 2);
 	add(parts.foot, plastic, 0, 2);
@@ -301,18 +391,20 @@ export function createKeytag({ name, color, icon, key = 0, light }: KeytagOption
 		tag.rotation.set(0, tagYaw, tagAngle - ring);
 		// Behind the tag on the same ring
 		keyGroup.position.set(Math.cos(ringYaw) * KEY_PLACE, -REACH, -Math.sin(ringYaw) * KEY_PLACE);
-		keyGroup.rotation.set(0, tagYaw, keyAngle - ring);
+		// Parallel to the tag, otherwise a turned key would cut through the paper
+		keyGroup.quaternion.copy(tag.quaternion);
+		keyGroup.rotateZ(keyAngle - tagAngle);
 	}
 	update(0);
 
 	return {
 		group,
-		tag,
+		pose: swing.state,
 		update,
 		push: swing.push,
 		dispose() {
 			print.dispose();
-			for (const material of [plastic, metal, keyMetal, inlay]) material.dispose();
+			for (const material of [plastic, metal, keyMetal, inlay, sheet]) material.dispose();
 		}
 	};
 }

@@ -17,7 +17,7 @@ const TAG_LENGTH = 24;
 const KEY_LENGTH = 15;
 // However hard the tag is hit, it never flips over
 const MAX_SPEED = 70;
-const MAX_TURN = 2.5;
+const MAX_TURN = 3.4;
 // Beyond this the plate hits the ring and pushes it along
 const TAG_LIMIT = 0.9;
 // Between tag and ring plane, otherwise the ring would cut through the walls of the hole
@@ -91,8 +91,8 @@ export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
 			m.vy = (m.y - before[i][1]) / STEP;
 		});
 
-		const calm = Math.sin(time * 0.6 + phase * 2) * 0.22;
-		yawSpeed += ((calm - state.tagYaw) * 14 - yawSpeed * 1.5) * STEP;
+		const calm = Math.sin(time * 0.6 + phase * 2) * 0.3;
+		yawSpeed += ((calm - state.tagYaw) * 8 - yawSpeed * 1.1) * STEP;
 		state.tagYaw += yawSpeed * STEP;
 		state.ringYaw = Math.min(Math.max(state.ringYaw, state.tagYaw + YAW_MIN), state.tagYaw + YAW_MAX);
 	}
