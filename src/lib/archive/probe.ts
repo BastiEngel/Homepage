@@ -4,6 +4,7 @@ import type { Project } from '$lib/types';
 import { yearText } from './label';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
+import { pivotItems } from './pivot';
 
 // Trial of a single box, not linked anywhere
 const DAY = { room: '#c9cdd0', floor: '#a9aeb2', sky: 0.9, sun: 1.1, rim: 0.5, env: 0.4, glow: 0.4, shadow: 0.3 };
@@ -70,9 +71,12 @@ export async function createProbe(
 	// Shines out of the box in the dark
 	const glow = new THREE.PointLight('#fff1dd', 1, 6, 1.6);
 	glow.position.set(0.1, BOX.height * 0.88, 0.35);
+	// The seat of the stool is up there, so the light moves beside it
+	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
 	scene.add(glow);
 
-	const items: Item[] = project.id === 'kick-and-vote' ? workshopItems() : [];
+	const fill: Record<string, () => Item[] | Promise<Item[]>> = { 'kick-and-vote': workshopItems, pivot: pivotItems };
+	const items = (await fill[project.id]?.()) ?? [];
 	const contents = new THREE.Group();
 	contents.scale.setScalar(SCALE);
 	contents.position.y = BOX.inner.floor + 0.006;
