@@ -124,7 +124,7 @@
 				// Text on a canvas doesn't load its fonts by itself
 				Promise.all([
 					document.fonts.load("600 20px 'Caveat'"),
-					document.fonts.load("700 20px 'Sligoil Micro'")
+					document.fonts.load("400 17px 'Satoshi'")
 				]).then(redraw, () => {});
 			})
 			.catch(() => (failed = true));
