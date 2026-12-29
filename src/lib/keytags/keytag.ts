@@ -32,7 +32,7 @@ export const KEYTAG_COLORS: Record<string, string> = {
 const COLUMNS = TAG_SIZE.width;
 const ROWS = TAG_SIZE.height;
 const WINDOW = { left: 4, right: 14, top: 12, bottom: 38 };
-const RING = 15;
+const RING = 23;
 const HOLE_TOP = TAG_SIZE.hole;
 const HOLE_BOTTOM = 7;
 const PLATE = 4;
@@ -211,7 +211,7 @@ function paper(print: THREE.Texture, color: string) {
 	return material;
 }
 
-/** The thin clear sheet in front of the paper. Only its reflections and its cut edge are visible. */
+/** The thin clear sheet in front of the paper. Only its reflections are visible. */
 function clearSheet() {
 	const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
 	material.onBeforeCompile = (shader) => {
@@ -228,20 +228,16 @@ function clearSheet() {
 				'void main() {',
 				`varying vec2 vPlace;
 				varying vec3 vFace;
-				${INSIDE}
 				${GLARE}
 				void main() {`
 			)
 			.replace(
 				'#include <opaque_fragment>',
 				`vec3 face = normalize(vFace);
-				float gap = inside(vPlace);
-				float cutEdge = smoothstep(0.34, 0.26, gap) * smoothstep(0.08, 0.16, gap);
-				float top = step(0.0, vPlace.y / ${(PAPER.height / 2).toFixed(1)} - vPlace.x / ${(PAPER.width / 2).toFixed(1)});
 				float sheen = 0.5 + 0.5 * sin(vPlace.y * 0.16 + face.y * 9.0 + face.x * 6.0);
 				float haze = 0.03 + 0.07 * sheen + 0.35 * pow(1.0 - abs(face.z), 1.5);
-				outgoingLight = mix(vec3(1.0), vec3(mix(0.25, 1.0, top)), cutEdge);
-				diffuseColor.a = clamp(max(haze + windowLight(vPlace, face) * 0.22, cutEdge * mix(0.3, 0.95, top)), 0.0, 1.0);
+				outgoingLight = vec3(1.0);
+				diffuseColor.a = clamp(haze + windowLight(vPlace, face) * 0.22, 0.0, 1.0);
 				#include <opaque_fragment>`
 			);
 	};
@@ -259,26 +255,10 @@ async function loadIcon(url: string) {
 	return image;
 }
 
-// Slightly warm and cloudy with a few fibres, cut a little smaller than the window
-function drawSheet(ctx: CanvasRenderingContext2D, width: number, height: number, color: string) {
-	ctx.fillStyle = color;
-	ctx.fillRect(0, 0, width, height);
-	ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-	ctx.fillRect(0, 0, width, height);
-
-	const gap = 0.4 * PRINT_SCALE;
-	ctx.save();
-	ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
-	ctx.shadowBlur = 0.3 * PRINT_SCALE;
-	ctx.shadowOffsetY = 0.08 * PRINT_SCALE;
+// Slightly warm and cloudy with a few fibres
+function drawSheet(ctx: CanvasRenderingContext2D, width: number, height: number) {
 	ctx.fillStyle = '#f3efe6';
-	ctx.fillRect(gap, gap, width - gap * 2, height - gap * 2);
-	ctx.restore();
-
-	ctx.save();
-	ctx.beginPath();
-	ctx.rect(gap, gap, width - gap * 2, height - gap * 2);
-	ctx.clip();
+	ctx.fillRect(0, 0, width, height);
 	for (let i = 0; i < 2600; i++) {
 		const x = Math.random() * width;
 		const y = Math.random() * height;
@@ -299,15 +279,14 @@ function drawSheet(ctx: CanvasRenderingContext2D, width: number, height: number,
 		ctx.quadraticCurveTo(x + length, y, x + Math.cos(turn) * length, y + Math.sin(turn) * length);
 		ctx.stroke();
 	}
-	ctx.restore();
 }
 
-function printPaper({ name, icon, iconUpright, color }: KeytagOptions) {
+function printPaper({ name, icon, iconUpright }: KeytagOptions) {
 	const canvas = document.createElement('canvas');
 	canvas.width = PAPER.width * PRINT_SCALE;
 	canvas.height = PAPER.height * PRINT_SCALE;
 	const ctx = canvas.getContext('2d')!;
-	drawSheet(ctx, canvas.width, canvas.height, color);
+	drawSheet(ctx, canvas.width, canvas.height);
 	ctx.save();
 	// Same size on every tag, chosen so that the longest name fits
 	ctx.font = `700 ${1.85 * PRINT_SCALE}px Satoshi, sans-serif`;
