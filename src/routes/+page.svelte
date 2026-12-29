@@ -2,7 +2,7 @@
 	import Nav from '$lib/components/Nav.svelte';
 	import Hero from '$lib/components/Hero.svelte';
 	import GarlandLine from '$lib/components/GarlandLine.svelte';
-	import GarlandTag from '$lib/components/GarlandTag.svelte';
+	import GarlandKeytags from '$lib/components/GarlandKeytags.svelte';
 	import ProjectSection from '$lib/components/ProjectSection.svelte';
 
 	import ContactForm from '$lib/components/ContactForm.svelte';
@@ -32,18 +32,8 @@
 		featuredCount={sections.length}
 	/>
 
-	<!-- Garland tags hanging from the line (desktop only) -->
-	{#each sections as project, i}
-		{#if garlandPoints[i]}
-			<GarlandTag
-				{project}
-				point={garlandPoints[i]}
-				index={i}
-				viewportWidth={innerWidth}
-				reverseGradient={i >= sections.length - 3}
-			/>
-		{/if}
-	{/each}
+	<!-- Garland tags hanging from the line -->
+	<GarlandKeytags {sections} points={garlandPoints} viewportWidth={innerWidth} />
 
 	<Hero />
 

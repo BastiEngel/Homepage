@@ -71,6 +71,12 @@ export function phoneScale(width: number): number | null {
 	return width < PHONE_WIDTH ? Math.min(1.25, width / 390) : null;
 }
 
+/** Width of the line in px. */
+export function lineWidth(width: number): number {
+	const phone = phoneScale(width);
+	return phone ? 23 * phone : Math.max(18, 36 * Math.min(1, width / 1440));
+}
+
 // Beziers of the drawing's first bend on the right, from heading down to heading left
 const BEND = [5, 8];
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
-	import { generateGarlandPath, sampleFanPoints, phoneScale } from '$lib/utils/garlandPath';
+	import { generateGarlandPath, lineWidth, sampleFanPoints, phoneScale } from '$lib/utils/garlandPath';
 	import { DESIGN_WIDTH, makeReveal, parseCubics, revealTipY } from '$lib/utils/fitPath';
 	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
@@ -53,7 +53,7 @@
 			: null
 	);
 	let phone = $derived(phoneScale(pageWidth));
-	let strokeWidth = $derived(phone ? 23 * phone : Math.max(18, 36 * Math.min(1, pageWidth / 1440)));
+	let strokeWidth = $derived(lineWidth(pageWidth));
 	let fontSize = $derived(phone ? 15 * phone : Math.max(12, (24 / 0.85) * vwScale));
 
 	const marqueeText = `  ${site.marquee} `;
