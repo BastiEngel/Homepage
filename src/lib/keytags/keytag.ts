@@ -42,7 +42,7 @@ const PRINT_SCALE = 40;
 // From the line to the lower inside of the ring, and where on it the key hangs
 export const REACH = RING - 4;
 const KEY_PLACE = 3;
-const KEYRING = 33;
+const KEYRING = 25;
 
 const middle = (COLUMNS - 1) / 2;
 const round = (x: number, y: number, cx: number, cy: number, radius: number) =>

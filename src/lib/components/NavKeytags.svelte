@@ -13,10 +13,12 @@
 
 	// Size of one block in px
 	const CELL = 3.7;
-	const SPREAD = 100;
+	const SPREAD = 74;
+	// The keys pull their tags to alternating sides, this evens out the gaps
+	const LEAN = 2.4;
 	// The keyring hangs below the origin of the dropdown
-	const RING_Y = 36;
-	const RING_INNER = 15 * CELL;
+	const RING_Y = 24;
+	const RING_INNER = 11 * CELL;
 	const AREA = { left: -300, top: -40, width: 600, height: 430 };
 
 	let canvas: HTMLCanvasElement | undefined = $state();
@@ -58,7 +60,8 @@
 			const y = RING_Y - AREA.top;
 			stage.addKeyring(x, y, CELL);
 			items.forEach((_, i) => {
-				const fan = ((SPREAD * (i / (items.length - 1) - 0.5)) * Math.PI) / 180;
+				const degrees = SPREAD * (i / (items.length - 1) - 0.5) + (i % 2 ? -LEAN : LEAN);
+				const fan = (degrees * Math.PI) / 180;
 				stage!.place(i, x + Math.sin(fan) * RING_INNER, y + Math.cos(fan) * RING_INNER, fan, CELL);
 			});
 			stage.draw(0);
