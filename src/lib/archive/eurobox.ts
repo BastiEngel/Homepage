@@ -10,7 +10,7 @@ const RADIUS = 21;
 // The ribs stand out this far from the wall
 const DEEP = 13;
 const RIB = 3;
-// Lower edge of the collar, it dips in the middle for the handle
+// Lower edge of the collar, the handle hangs below it
 const COLLAR = 394;
 const HANDLE = { half: 74, height: 33 };
 
@@ -21,8 +21,6 @@ export const BOX = {
 	// Front of the smooth wall between the ribs
 	wall: (HALF.z - DEEP) * SCALE
 };
-
-const collar = (x: number) => COLLAR - (Math.abs(x) < 125 ? 3 * (1 + Math.cos((Math.PI * x) / 125)) : 0);
 
 function outline(x: number, z: number, radius: number) {
 	const shape = new THREE.Shape();
@@ -60,34 +58,29 @@ function ribs(half: number) {
 	const shape = new THREE.Shape();
 	shape.moveTo(-end, FOOT).lineTo(end, FOOT).lineTo(end, HEIGHT).lineTo(-end, HEIGHT);
 
-	const steps = (from: number, to: number) => Array.from({ length: 17 }, (_, i) => from + ((to - from) * i) / 16);
-	const line = (from: number, to: number, drop: number) =>
-		steps(from, to).map((x) => new THREE.Vector2(x, collar(x) - drop));
-	const hole = (points: THREE.Vector2[]) => shape.holes.push(new THREE.Path(points));
+	const hole = (...points: [number, number][]) =>
+		shape.holes.push(new THREE.Path(points.map(([x, y]) => new THREE.Vector2(x, y))));
 	const box = (left: number, right: number, bottom: number, top: number) =>
-		hole([
-			new THREE.Vector2(left, bottom),
-			new THREE.Vector2(right, bottom),
-			new THREE.Vector2(right, top),
-			new THREE.Vector2(left, top)
-		]);
+		hole([left, bottom], [right, bottom], [right, top], [left, top]);
 	const r = RIB / 2;
 	const { half: grip, height } = HANDLE;
 
 	// Between the rim and the collar, the long sides have one more rib
 	const uprights = half > 250 ? [-post, -160, -grip, grip, 160, post] : [-post, -grip, grip, post];
 	for (let i = 1; i < uprights.length; i++) {
-		const [left, right] = [uprights[i - 1] + r, uprights[i] - r];
-		hole([...line(left, right, -r), new THREE.Vector2(right, HEIGHT - 5), new THREE.Vector2(left, HEIGHT - 5)]);
+		box(uprights[i - 1] + r, uprights[i] - r, COLLAR + r, HEIGHT - 5);
 	}
-	hole([...line(-grip + r, grip - r, height - r), ...line(grip - r, -grip + r, r)]);
-	hole([
-		new THREE.Vector2(-post + r, FOOT + RIB),
-		new THREE.Vector2(post - r, FOOT + RIB),
-		...line(post - r, grip + r, r),
-		...line(grip + r, -grip - r, height + r),
-		...line(-grip - r, -post + r, r)
-	]);
+	box(-grip + r, grip - r, COLLAR - height + r, COLLAR - r);
+	hole(
+		[-post + r, FOOT + RIB],
+		[post - r, FOOT + RIB],
+		[post - r, COLLAR - r],
+		[grip + r, COLLAR - r],
+		[grip + r, COLLAR - height - r],
+		[-grip - r, COLLAR - height - r],
+		[-grip - r, COLLAR - r],
+		[-post + r, COLLAR - r]
+	);
 	for (const side of [-1, 1]) {
 		const [left, right] = [post + r, end - r].map((x) => x * side).sort((a, b) => a - b);
 		box(left, right, COLLAR + r, HEIGHT - 5);
@@ -120,6 +113,16 @@ function boxGeometry() {
 	return mergeGeometries(parts).scale(SCALE, SCALE, SCALE);
 }
 
+function lidGeometry() {
+	return mergeGeometries([
+		// Reaches over the rim of the box
+		layer(HEIGHT - 11, 13, -4, 3),
+		layer(HEIGHT + 1, 4, -4),
+		// Holds the foot of the next box
+		layer(HEIGHT + 4, 6, 11, 5)
+	]).scale(SCALE, SCALE, SCALE);
+}
+
 // The front shows the photo, the sides only its outermost colors
 function contentGeometry(width: number, height: number, depth: number) {
 	const geometry = new THREE.BoxGeometry(width, height, depth);
@@ -147,17 +150,19 @@ export function createEurobox(photo: THREE.Texture) {
 		specularIntensity: 1
 	});
 	const body = new THREE.Mesh(boxGeometry(), plastic);
-	body.castShadow = true;
+	const lid = new THREE.Mesh(lidGeometry(), plastic);
+	body.castShadow = lid.castShadow = true;
 
-	// Ends below the rim, so it's never seen directly through the open top
+	// Ends below the rim, so it's never seen directly without the lid
 	const size = { width: BOX.width - 0.28, height: BOX.height - 0.4, depth: BOX.depth - 0.5 };
 	const light = new THREE.MeshBasicMaterial({ map: photo, toneMapped: false });
 	const content = new THREE.Mesh(contentGeometry(size.width, size.height, size.depth), light);
 	content.position.y = 0.1 + size.height / 2;
-	group.add(content, body);
+	group.add(content, body, lid);
 
 	return {
 		group,
+		lid,
 		/** Fills the front of the content with the loaded photo. */
 		fit() {
 			const { width, height } = photo.image as HTMLImageElement;
