@@ -24,17 +24,17 @@ export interface Look {
 	glow: number;
 	/** Strength of the colors */
 	vivid: number;
-	/** Strength of dark reflections, a dark page has no use for them */
+	/** Strength of dark reflections, only clear glass on a white page needs them */
 	shade: number;
-	/** Color of the dark reflections */
-	shadow: string;
+	/** Strength of the lamps that mirror in it, in solid colors they look drawn */
+	lamps: number;
 	/** Light that a crossing collects */
 	focus: number;
 }
 
 export const LOOKS: { light: Look; dark: Look } = {
-	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, vivid: 0.55, shade: 0.8, shadow: '#333857', focus: -0.05 },
-	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, vivid: 1, shade: 0, shadow: '#333857', focus: 0.06 }
+	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, vivid: 0.55, shade: 0.8, lamps: 0.9, focus: -0.05 },
+	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, vivid: 1, shade: 0, lamps: 0.9, focus: 0.06 }
 };
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -46,10 +46,10 @@ export function tintedLooks(color: string): { light: Look; dark: Look } {
 		return '#' + a.map((v, i) => Math.round((v + (b[i] - v) * amount) * 255).toString(16).padStart(2, '0')).join('');
 	};
 	// Unlike clear glass, it is dark enough for bright reflections on a white page
-	const tint = { body: color, spread: 0.05, vivid: 0.25, shadow: mixed('#000000', 0.55) };
+	const tint = { body: color, spread: 0.05, vivid: 0.25, shade: 0, lamps: 0 };
 	return {
-		light: { ...LOOKS.light, ...tint, edge: mixed('#000000', 0.22), density: [0.82, 1], glow: 0.7, shade: 0.4, focus: 0 },
-		dark: { ...LOOKS.dark, ...tint, edge: mixed('#ffffff', 0.35), density: [0.72, 0.95], glow: 0.7, shade: 0.45, focus: 0.03 }
+		light: { ...LOOKS.light, ...tint, edge: color, density: [0.82, 1], glow: 0.7, focus: 0 },
+		dark: { ...LOOKS.dark, ...tint, edge: mixed('#ffffff', 0.35), density: [0.72, 0.95], glow: 0.7, focus: 0.03 }
 	};
 }
 
@@ -83,9 +83,9 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float yScale, radius, start, tip, pixel, spread, glow, vivid, shade, focus;
+uniform float yScale, radius, start, tip, pixel, spread, glow, vivid, shade, gloss, focus;
 uniform vec2 density;
-uniform vec3 page, body, edge, shadow;
+uniform vec3 page, body, edge;
 uniform sampler2D below;
 uniform bool crossing, knockout;
 in vec2 vNormal;
@@ -192,8 +192,8 @@ void main() {
 	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
 	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));
 	glass = glow < 0.0 ? glass * (1.0 + glow * line) : mix(glass, vec3(1.0), line * glow);
-	glass = mix(glass, shadow, dim * shade);
-	glass = mix(glass, vec3(1.0), shine * 0.9);
+	glass = mix(glass, vec3(0.2, 0.22, 0.34), dim * shade);
+	glass = mix(glass, vec3(1.0), shine * gloss);
 
 	// As transparent as this color allows, so the text and the page stay visible
 	vec3 needed = max((glass - page) / max(1.0 - page, 0.001), (page - glass) / page);
@@ -323,7 +323,8 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
 			return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * radius) / (reach * step);
 		};
-		const bends = points.map((_, i) => turn(i));
+		// The ends have only one neighbour, they bend like the point next to them
+		const bends = points.map((_, i) => turn(Math.max(1, Math.min(last - 1, i))));
 		for (let i = 0; i < last; i++) {
 			const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
 			for (let k = 0; k < SUBDIVISION + Number(i === last - 1); k++) {
@@ -419,11 +420,11 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			gl.uniform1f(uniforms.glow, look.glow);
 			gl.uniform1f(uniforms.vivid, look.vivid);
 			gl.uniform1f(uniforms.shade, look.shade);
+			gl.uniform1f(uniforms.gloss, look.lamps);
 			gl.uniform1f(uniforms.focus, look.focus);
 			gl.uniform3fv(uniforms.page, rgb(look.page));
 			gl.uniform3fv(uniforms.body, rgb(look.body));
 			gl.uniform3fv(uniforms.edge, rgb(look.edge));
-			gl.uniform3fv(uniforms.shadow, rgb(look.shadow));
 			gl.uniform1i(uniforms.crossing, 0);
 			gl.uniform1i(uniforms.knockout, 0);
 			const setPart = ([from, to]: [number, number]) => {
