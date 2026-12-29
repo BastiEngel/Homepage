@@ -5,24 +5,25 @@ import type { Item } from './contents';
 // Simplified from the CAD data in real millimeters, equal bins and concrete blocks share their geometry
 import modelUrl from './binvisible.glb?url';
 
-// All five in the same scale, the highest one just fits under the lid
-const SIZE = 0.138;
+interface Place {
+	x: number;
+	z: number;
+	turn?: number;
+}
 
-// Where the models stand in the box: x, z and turn
-const PLACES: Record<string, [number, number, number]> = {
-	row: [-108, -128, 0],
-	poles: [170, -128, 0],
-	seesaw: [-126, 72, 0],
-	sign: [72, 76, -Math.PI / 2],
-	hopper: [186, 30, 0]
-};
+// Each box has its own scale, as large as its models fit in
+const MAIN = { size: 0.2, places: { seesaw: { x: -70, z: -70 }, hopper: { x: 162, z: 26 } } };
+const NEIGHBOURS: { size: number; places: Record<string, Place> }[] = [
+	// Highpoint and Signature
+	{ size: 0.143, places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
+	// Trace
+	{ size: 0.236, places: { row: { x: 0, z: -20 } } }
+];
 
-// The parts in the order in which they leave the box
+// The parts of Weigh and Echo in the order in which they leave the box
 const ORDER = [
-	'poles-bin-1', 'row-bin-2', 'seesaw-bin-0', 'poles-bin-2', 'sign-bin-0', 'row-bin-0', 'hopper-basket',
-	'row-bin-4', 'poles-bin-0', 'seesaw-bin-1', 'row-bin-1', 'hopper-tub', 'row-bin-3', 'poles-frame',
-	'seesaw-frame', 'sign-board', 'row-frame', 'hopper-frame', 'sign-frame',
-	'poles-block', 'seesaw-block', 'hopper-block', 'row-block', 'sign-block'
+	'seesaw-bin-0', 'hopper-basket', 'seesaw-bin-1', 'hopper-tub',
+	'seesaw-frame', 'hopper-frame', 'seesaw-block', 'hopper-block'
 ];
 
 // Pale concrete with pebbles
@@ -72,8 +73,8 @@ function project(mesh: THREE.Mesh) {
 	mesh.geometry = geometry;
 }
 
-/** The five Binvisible models, taken apart into bins, frames and concrete blocks. */
-export async function binvisibleItems(): Promise<Item[]> {
+/** Weigh and Echo taken apart for the main box and the contents of the two boxes below it. */
+export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: THREE.Object3D[] }> {
 	const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 	const materials: Record<string, THREE.Material> = {
 		orange: new THREE.MeshStandardMaterial({ color: '#ff7a1c', roughness: 0.38 }),
@@ -92,21 +93,29 @@ export async function binvisibleItems(): Promise<Item[]> {
 		child.castShadow = child.receiveShadow = true;
 		if (name === 'concrete') project(child);
 	});
-	for (const [name, [x, z, turn]] of Object.entries(PLACES)) {
+	const place = (name: string, size: number, { x, z, turn = 0 }: Place) => {
 		const model = scene.getObjectByName(name)!;
 		model.position.set(x, 0, z);
 		model.rotation.y = turn;
-		model.scale.setScalar(SIZE);
+		model.scale.setScalar(size);
 		model.updateMatrix();
+		return model;
+	};
+	const neighbours = NEIGHBOURS.map(({ size, places }) =>
+		new THREE.Group().add(...Object.entries(places).map(([name, at]) => place(name, size, at)))
+	);
+	for (const [name, at] of Object.entries(MAIN.places)) {
+		const model = place(name, MAIN.size, at);
 		for (const part of [...model.children]) {
 			part.applyMatrix4(model.matrix);
 			scene.add(part);
 		}
 	}
-	return ORDER.map((name, i) => {
+	const items = ORDER.map((name, i) => {
 		const object = scene.getObjectByName(name)!;
 		// Away from the middle, neighbours a bit apart from each other
 		const angle = Math.atan2(object.position.z, object.position.x) + ((i % 3) - 1) * 0.35;
 		return { object, away: new THREE.Vector2(Math.cos(angle), Math.sin(angle)) };
 	});
+	return { items, neighbours };
 }

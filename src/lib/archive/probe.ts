@@ -7,7 +7,10 @@ import { workshopItems, type Item } from './contents';
 import { binvisibleItems } from './binvisible';
 import { pivotItems } from './pivot';
 
-// Trial of a single box, not linked anywhere
+// Trial of the box of a single project, not linked anywhere
+// From one box to the one on top of it and to the one beside it
+const STEP = 430 * SCALE;
+const BESIDE = 622 * SCALE;
 const DAY = { room: '#c9cdd0', floor: '#a9aeb2', sky: 0.9, sun: 1.1, rim: 0.5, env: 0.4, glow: 0.4, shadow: 0.3 };
 const NIGHT = { room: '#0d0e10', floor: '#1c1e22', sky: 0.12, sun: 0.3, rim: 1.1, env: 0.1, glow: 5, shadow: 0.5 };
 const FOV = 30;
@@ -65,32 +68,65 @@ export async function createProbe(
 	// Draws the edges against the dark room
 	const rim = new THREE.DirectionalLight('#ffffff');
 	rim.position.set(3, 3, -5);
-	scene.add(sky, sun, rim, floor);
+	scene.add(sky, sun, rim);
 
 	const box = createEurobox();
 	const shadow = createShadow();
-	scene.add(box.group, shadow);
+	scene.add(box.group);
 	// Shines out of the box in the dark
 	const glow = new THREE.PointLight('#fff1dd', 1, 6, 1.6);
 	glow.position.set(0.1, BOX.height * 0.88, 0.35);
 	// The seat of the stool is up there, so the light moves beside it
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
-	// Between the seesaw and the sign, still the bins pass so close that it has to be weaker
-	const dim = project.id === 'binvisible' ? 0.45 : 1;
-	if (project.id === 'binvisible') glow.position.set(-0.17, BOX.height * 0.8, 0.2);
 	scene.add(glow);
 
-	const fill: Record<string, () => Item[] | Promise<Item[]>> = {
+	type Filling = Item[] | { items: Item[]; neighbours: THREE.Object3D[] };
+	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
 		binvisible: binvisibleItems
 	};
-	const items = (await fill[project.id]?.()) ?? [];
+	const filling = (await fill[project.id]?.()) ?? [];
+	const { items, neighbours } = Array.isArray(filling) ? { items: filling, neighbours: [] } : filling;
 	const contents = new THREE.Group();
 	contents.scale.setScalar(SCALE);
 	contents.position.y = BOX.inner.floor + 0.006;
 	for (const { object } of items) contents.add(object);
 	scene.add(contents);
+
+	// More closed boxes of the same project, the main box always stays on top of them
+	const base = new THREE.Group().add(floor);
+	scene.add(base);
+	const below = neighbours.map((content) => {
+		content.scale.setScalar(SCALE);
+		content.position.y = contents.position.y;
+		const light = glow.clone();
+		light.position.set(0, BOX.height * 0.9, 0.68);
+		const group = new THREE.Group().add(createEurobox().group, content, light);
+		base.add(group);
+		return { group, light };
+	});
+	const shadows = [shadow, ...below.slice(1).map(() => shadow.clone())];
+	base.add(...shadows);
+	// The objects in the upper boxes would throw theirs far away from them
+	floor.receiveShadow = !below.length;
+	// The size of the whole pile and its middle
+	const pile = { width: 3.3, height: 0, middle: 0.8 };
+	// Two boxes carry the main box side by side, on narrow screens all of them make one stack
+	function pileUp(narrow: boolean) {
+		if (!below.length) return;
+		const levels = narrow ? below.length : 1;
+		const ground = -levels * STEP;
+		below.forEach(({ group }, i) => group.position.set(narrow ? 0 : (i - 0.5) * BESIDE, narrow ? -(i + 1) * STEP : -STEP, 0));
+		shadows.forEach((one, i) => {
+			one.visible = !narrow || !i;
+			one.position.set(narrow ? 0 : (i - 0.5) * BESIDE, ground + 0.004, 0);
+		});
+		floor.position.y = ground;
+		pile.width = narrow ? 3.3 : 5.9;
+		pile.height = (levels + 1) * STEP + 1.4;
+		pile.middle = (BOX.height + ground) / 2;
+	}
 	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
 	// The first ones take their time, then they follow faster and faster
 	const starts = items.map((_, i) => START + items.length * GAP * (i / items.length) ** 0.7);
@@ -185,7 +221,7 @@ export async function createProbe(
 		const flat = Math.cos(down) * away;
 		camera.position.set(
 			Math.sin(around) * flat,
-			lerp(0.8 * (1 - rise), picture.position.y, dive) + Math.sin(down) * away,
+			lerp(pile.middle * (1 - rise), picture.position.y, dive) + Math.sin(down) * away,
 			Math.cos(around) * flat + end * dive
 		);
 		camera.rotation.set(-down, around, 0);
@@ -209,6 +245,8 @@ export async function createProbe(
 			object.quaternion.copy(turn).premultiply(spin);
 			object.visible = t < 1;
 		});
+		// Everything below stays behind like when the box is lifted, otherwise it shines through the walls
+		if (below.length) base.position.y = -14 * phase(time, 0.9, arrival - 0.5);
 		paper.visible = time > arrival - 0.55;
 		page.opacity = phase(time, arrival - 0.4, arrival);
 		// On top of everything while the box around it disappears
@@ -241,7 +279,7 @@ export async function createProbe(
 		point(x: number, y: number) {
 			if (opening) return false;
 			raycaster.setFromCamera(new THREE.Vector2(x, -y), camera);
-			const over = raycaster.intersectObject(box.group).length > 0;
+			const over = raycaster.intersectObjects([box.group, ...below.map(({ group }) => group)]).length > 0;
 			if (over) loadVideo();
 			turnTarget = -0.5 + x * 0.25;
 			wake();
@@ -256,7 +294,9 @@ export async function createProbe(
 			if (!width || !height) return;
 			camera.aspect = width / height;
 			camera.updateProjectionMatrix();
-			distance = Math.max(6.6, 3.3 / (2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect) + 1);
+			pileUp(camera.aspect < 1);
+			const view = 2 * Math.tan((FOV * Math.PI) / 360);
+			distance = Math.max(6.6, pile.width / (view * camera.aspect) + 1, pile.height / view + 1);
 			fog.near = distance + 1;
 			fog.far = distance + 14;
 			renderer.setSize(width, height, false);
@@ -271,7 +311,7 @@ export async function createProbe(
 			sun.intensity = look.sun;
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
-			glow.intensity = look.glow * dim;
+			for (const light of [glow, ...below.map(({ light }) => light)]) light.intensity = look.glow;
 			shadow.material.opacity = look.shadow;
 			page.color.set(getComputedStyle(document.body).backgroundColor);
 			wake();
