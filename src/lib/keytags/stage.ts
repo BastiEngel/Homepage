@@ -3,7 +3,7 @@ import { base } from '$app/paths';
 import type { Project } from '$lib/types';
 import { collide } from './collide';
 import { STEP } from './swing';
-import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, REACH, TAG_SIZE } from './keytag';
+import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, KEY_LAYER, REACH, TAG_SIZE } from './keytag';
 
 /**
  * Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left.
@@ -50,10 +50,11 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 
 	function move(seconds: number) {
 		if (!collisions) return tags.forEach((tag) => tag.update(seconds));
-		const steps = Math.ceil(Math.min(seconds, 0.1) / STEP);
+		const time = Math.min(seconds, 0.1);
+		const steps = Math.ceil(time / STEP - 0.2);
 		for (let i = 0; i < steps; i++) {
-			for (const tag of tags) tag.update(Math.min(seconds, 0.1) / steps);
-			collide(tags, distance);
+			for (const tag of tags) tag.update(time / steps);
+			collide(tags, distance, time / steps);
 		}
 	}
 
@@ -116,6 +117,15 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			move(seconds);
 			renderer.clear();
 			renderer.render(background, camera);
+			if (collisions) {
+				// A key next to its tag must not cover the name of the neighbour
+				camera.layers.set(KEY_LAYER);
+				for (const { scene } of tags) {
+					renderer.clearDepth();
+					renderer.render(scene, camera);
+				}
+				camera.layers.set(0);
+			}
 			// One after the other, so neighbours overlap but never cut into each other
 			const order = tags.map((_, i) => i).sort((a, b) => Number(a === front) - Number(b === front));
 			for (const i of order) {

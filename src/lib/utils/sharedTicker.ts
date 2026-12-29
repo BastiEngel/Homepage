@@ -1,29 +1,29 @@
-// One shared RAF loop at ~30 fps driving all GarlandTag instances.
+// One shared RAF loop driving all animations of a page, at ~30 fps unless they ask for more.
 // Avoids N separate requestAnimationFrame chains running in parallel.
 
 type TickFn = (now: number, dt: number) => void;
 
-const fns = new Set<TickFn>();
+// Shortest time between two ticks in ms. A bit less than the exact time, otherwise
+// frames that come slightly early are skipped and the motion stutters
+const HALF_RATE = 30;
+export const FULL_RATE = 14;
+
+const fns = new Map<TickFn, { gap: number; last: number }>();
 let rafId = 0;
-let last = 0;
-let lastTick = 0;
 
 function tick(now: number) {
 	rafId = requestAnimationFrame(tick);
-	if (now - lastTick < 33) return; // ~30 fps gate
-	const dt = last === 0 ? 16.667 : Math.min(now - last, 50);
-	last = now;
-	lastTick = now;
-	for (const fn of fns) fn(now, dt);
+	for (const [fn, timing] of fns) {
+		if (now - timing.last < timing.gap) continue;
+		const dt = timing.last === 0 ? 16.667 : Math.min(now - timing.last, 50);
+		timing.last = now;
+		fn(now, dt);
+	}
 }
 
-export function addTicker(fn: TickFn) {
-	fns.add(fn);
-	if (fns.size === 1) {
-		last = 0;
-		lastTick = 0;
-		rafId = requestAnimationFrame(tick);
-	}
+export function addTicker(fn: TickFn, gap = HALF_RATE) {
+	fns.set(fn, { gap, last: 0 });
+	if (fns.size === 1) rafId = requestAnimationFrame(tick);
 }
 
 export function removeTicker(fn: TickFn) {

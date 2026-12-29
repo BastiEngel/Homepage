@@ -3,7 +3,7 @@
 	import type { Project, GarlandPoint } from '$lib/types';
 	import { base } from '$app/paths';
 	import { lineWidth, phoneScale } from '$lib/utils/garlandPath';
-	import { addTicker, removeTicker } from '$lib/utils/sharedTicker';
+	import { addTicker, removeTicker, FULL_RATE } from '$lib/utils/sharedTicker';
 	import type { Stage } from '$lib/keytags/stage';
 	import GarlandTag from './GarlandTag.svelte';
 
@@ -23,7 +23,7 @@
 	let hovered = -1;
 
 	// Between neighbours halfway down in blocks, more than their width of 19 fans them out
-	const DISTANCE = 20.8;
+	const DISTANCE = 20.2;
 
 	// Size of one block in px
 	let cell = $derived.by(() => {
@@ -96,7 +96,7 @@
 			if (stopped) return created.dispose();
 			stage = created;
 			pointer = pushWithPointer;
-			addTicker(onTick);
+			addTicker(onTick, FULL_RATE);
 			ready = true;
 		}
 

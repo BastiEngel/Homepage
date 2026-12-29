@@ -7,8 +7,6 @@ export interface SwingOptions {
 	ringLength: number;
 	/** The angle at which the key rests beside the tag */
 	keyRest: number;
-	/** `keyRest` is measured from the tag, even if that leans on its neighbour */
-	keyFollows?: boolean;
 	/** Strength of the breeze */
 	breeze?: number;
 	/** Different start for the breeze */
@@ -16,6 +14,7 @@ export interface SwingOptions {
 }
 
 const GRAVITY = 520;
+/** The longest time that is calculated at once */
 export const STEP = 1 / 120;
 const TAG_LENGTH = 24;
 const KEY_LENGTH = 15;
@@ -53,7 +52,7 @@ const angle = (from: Weight, to: Weight) => Math.atan2(to.x - from.x, from.y - t
 
 export type Swing = ReturnType<typeof createSwing>;
 
-export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength = 1, phase = 0 }: SwingOptions) {
+export function createSwing({ ringLength, keyRest, breeze: strength = 1, phase = 0 }: SwingOptions) {
 	const weight = (x: number, y: number, w: number): Weight => ({ x, y, vx: 0, vy: 0, w });
 	const line = weight(0, 0, 0);
 	const contact = weight(0, -ringLength, 5);
@@ -64,21 +63,20 @@ export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength 
 	const state = { ring: 0, tag: 0, key: keyRest, tagYaw: 0, ringYaw: YAW_MIN + 0.05 };
 	let yawSpeed = 0;
 	let time = phase * 10;
-	let rest = 0;
 
-	function step() {
-		time += STEP;
+	function step(dt: number) {
+		time += dt;
 		const breeze = (Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5) * strength;
 		// The key leans on the tag instead of hanging straight down
-		const lean = Math.sin(keyRest + (keyFollows ? angle(contact, tag) : 0)) * GRAVITY;
+		const lean = Math.sin(keyRest) * GRAVITY;
 		const before = moving.map(({ x, y }) => [x, y]);
 		for (const m of moving) {
-			m.vx += (breeze + (m === key ? lean : 0)) * STEP;
-			m.vy -= GRAVITY * STEP;
-			m.vx *= 1 - 0.7 * STEP;
-			m.vy *= 1 - 0.7 * STEP;
-			m.x += m.vx * STEP;
-			m.y += m.vy * STEP;
+			m.vx += (breeze + (m === key ? lean : 0)) * dt;
+			m.vy -= GRAVITY * dt;
+			m.vx *= 1 - 0.7 * dt;
+			m.vy *= 1 - 0.7 * dt;
+			m.x += m.vx * dt;
+			m.y += m.vy * dt;
 		}
 		for (let i = 0; i < 6; i++) {
 			hold(line, contact, ringLength);
@@ -93,13 +91,13 @@ export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength 
 			tag.y = contact.y - Math.cos(to) * TAG_LENGTH;
 		}
 		moving.forEach((m, i) => {
-			m.vx = (m.x - before[i][0]) / STEP;
-			m.vy = (m.y - before[i][1]) / STEP;
+			m.vx = (m.x - before[i][0]) / dt;
+			m.vy = (m.y - before[i][1]) / dt;
 		});
 
 		const calm = Math.sin(time * 0.6 + phase * 2) * (0.28 + 0.02 * strength);
-		yawSpeed += ((calm - state.tagYaw) * 8 - yawSpeed * 1.1) * STEP;
-		state.tagYaw += yawSpeed * STEP;
+		yawSpeed += ((calm - state.tagYaw) * 8 - yawSpeed * 1.1) * dt;
+		state.tagYaw += yawSpeed * dt;
 		state.ringYaw = Math.min(Math.max(state.ringYaw, state.tagYaw + YAW_MIN), state.tagYaw + YAW_MAX);
 	}
 
@@ -123,12 +121,10 @@ export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength 
 		/** How easily the tag moves when it is hit at this place. */
 		give: (along: number) => (along / TAG_LENGTH) ** 2,
 		/** Another tag bumps into this place from the direction x, y. */
-		hit(along: number, x: number, y: number, impulse: number, shift: number, turn: number) {
+		hit(along: number, x: number, y: number, impulse: number, turn: number) {
 			const t = along / TAG_LENGTH;
 			tag.vx += x * impulse * t;
 			tag.vy += y * impulse * t;
-			tag.x += x * shift * t;
-			tag.y += y * shift * t;
 			yawSpeed = Math.min(Math.max(yawSpeed + turn, -MAX_TURN), MAX_TURN);
 		},
 		/** Turns the tag a bit further and faster. */
@@ -138,8 +134,10 @@ export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength 
 		},
 		turnSpeed: () => yawSpeed,
 		update(seconds: number) {
-			rest = Math.min(rest + seconds, 0.1);
-			for (; rest >= STEP; rest -= STEP) step();
+			// Every frame moves by its exact time, otherwise the motion stutters
+			const time = Math.min(seconds, 0.1);
+			const steps = Math.ceil(time / STEP - 0.2);
+			for (let i = 0; i < steps; i++) step(time / steps);
 			state.ring = angle(line, contact);
 			state.tag = angle(contact, tag);
 			state.key = angle(contact, key);

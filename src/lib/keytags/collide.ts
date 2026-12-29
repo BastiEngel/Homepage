@@ -14,8 +14,9 @@ export interface Body {
 // All sizes in cells
 // From the hole to the place where the distance to the neighbour is measured
 const SHOULDER = 24;
-// Hard plastic clicks, but it doesn't bounce for long
-const BOUNCE = 0.45;
+// The contact is slightly springy, a hard one would flicker while the tags lean on each other
+const STIFFNESS = 1100;
+const DAMPING = 45;
 const SPIN = 0.022;
 // Plates that touch turn together
 const RUB = 0.04;
@@ -55,9 +56,9 @@ const closest = (left: Body, right: Body) => {
 		: { ...b, shoulder: right, plate: left, side: -1 };
 };
 
-function rub(a: Swing, b: Swing) {
-	const yaw = (b.state.tagYaw - a.state.tagYaw) * RUB * 0.5;
-	const speed = (b.turnSpeed() - a.turnSpeed()) * RUB * 0.5;
+function rub(a: Swing, b: Swing, touch: number) {
+	const yaw = (b.state.tagYaw - a.state.tagYaw) * RUB * touch * 0.5;
+	const speed = (b.turnSpeed() - a.turnSpeed()) * RUB * touch * 0.5;
 	a.turn(yaw, speed);
 	b.turn(-yaw, -speed);
 }
@@ -66,29 +67,27 @@ function rub(a: Swing, b: Swing) {
  * Lets neighbours, ordered from left to right, bump into and lean on each other. With a `distance`
  * above their width they only touch near the ring and fan out below.
  */
-export function collide(bodies: Body[], distance: number) {
+export function collide(bodies: Body[], distance: number, seconds: number) {
 	for (let i = 0; i < bodies.length - 1; i++) {
 		const { shoulder, plate, side, gap, along, nx, ny, tip } = closest(bodies[i], bodies[i + 1]);
 		// A plate that is turned away is narrower
 		const width = (body: Body) => TAG_SIZE.width * 0.5 * Math.abs(Math.cos(body.swing.state.tagYaw));
 		const depth = distance - TAG_SIZE.width + width(shoulder) + width(plate) - gap;
 		if (depth <= 0) continue;
-		rub(shoulder.swing, plate.swing);
+		const touch = Math.min(depth, 1);
+		rub(shoulder.swing, plate.swing, touch);
 
 		const hit = place(plate, along);
 		const speed = (tip.vx - hit.vx) * nx + (tip.vy - hit.vy) * ny;
 		const give = shoulder.swing.give(SHOULDER) + plate.swing.give(along);
-		// Slow contacts just lean on each other
-		const bounce = speed > 4 ? 1 + BOUNCE : 1;
-		const impulse = (Math.max(speed, 0) * bounce) / give;
-		const shift = (depth * 0.25) / give;
+		const impulse = Math.max((depth * STIFFNESS + speed * touch * DAMPING) * seconds, 0) / give;
 		// Only a real hit turns them, the breeze doesn't
 		const push = (body: Body, at: number, way: number) => {
 			const cos = Math.cos(body.fan);
 			const sin = Math.sin(body.fan);
 			const x = (nx * cos + ny * sin) * way;
 			const y = (ny * cos - nx * sin) * way;
-			body.swing.hit(at, x, y, impulse, shift, speed > 15 ? way * side * impulse * SPIN : 0);
+			body.swing.hit(at, x, y, impulse, speed > 15 ? way * side * impulse * SPIN : 0);
 		};
 		push(shoulder, SHOULDER, -1);
 		push(plate, along, 1);

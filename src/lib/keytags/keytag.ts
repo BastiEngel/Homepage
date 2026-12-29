@@ -45,6 +45,8 @@ const PRINT_SCALE = 40;
 export const REACH = RING - 4;
 const KEY_PLACE = 3;
 const KEYRING = 25;
+/** Keys on this layer are drawn behind all tags */
+export const KEY_LAYER = 1;
 
 const middle = (COLUMNS - 1) / 2;
 const round = (x: number, y: number, cx: number, cy: number, radius: number) =>
@@ -386,13 +388,13 @@ export function createKeytag(options: KeytagOptions) {
 
 	const keyMesh = new THREE.Mesh(parts.key(shape), keyMetal);
 	keyMesh.position.set(0, -(KEY_ROWS / 2 - KEY_HOLE_TOP), -0.5);
+	if (together) keyMesh.layers.set(KEY_LAYER);
 	keyGroup.add(keyMesh);
 
 	const swing = createSwing({
 		ringLength: REACH,
-		// Among leaning neighbours all keys hang on the right, there the next tag lies above them
-		keyRest: together || key % 2 ? 0.42 : -0.42,
-		keyFollows: together,
+		// Leaning tags already uncover their keys, those just hang down
+		keyRest: together ? 0 : key % 2 ? 0.42 : -0.42,
 		// Leaning tags hold each other, so they need more wind
 		breeze: together ? 7 : 1,
 		phase: key * (together ? 0.05 : 1.7)
