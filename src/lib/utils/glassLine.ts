@@ -7,39 +7,41 @@ export interface GlassPoint { x: number; y: number }
 
 interface Look {
 	page: string;
-	/** Color of the glass where it is thick */
+	/** Tint of the glass */
 	body: string;
-	/** Light on the edges */
-	rim: string;
+	/** Color of the outline */
+	edge: string;
 	/** Color of the text inside */
 	text: string;
-	/** Opacity in the middle and of the wall */
+	/** Opacity of the tint in the middle and at the edge */
 	density: [number, number];
-	/** Strength of the split colors */
-	rainbow: number;
+	/** How far red and blue are apart, in tube radii */
+	spread: number;
+	/** Light that the wall adds, or take away if negative. A white page can't get brighter */
+	glow: number;
 	/** Light that a crossing collects */
 	focus: number;
 }
 
 export const LOOKS: { light: Look; dark: Look } = {
-	light: { page: '#ffffff', body: '#8fa3bd', rim: '#4d5f7d', text: '#2f3d5c', density: [0.16, 0.5], rainbow: 0.6, focus: -0.08 },
-	dark: { page: '#14141c', body: '#5d6f8a', rim: '#f0f6ff', text: '#ffffff', density: [0.16, 0.42], rainbow: 0.75, focus: 0.14 }
+	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, focus: -0.05 },
+	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, focus: 0.06 }
 };
 
 // Points between two samples of the path
 const SUBDIVISION = 4;
 // Half the width of the drawn ribbon compared to the tube, leaves room for soft edges
 const SPARE = 1.15;
-const FLOATS = 7;
+const FLOATS = 8;
 
 const VERTEX = `#version 300 es
 layout(location = 0) in vec2 position;
 layout(location = 1) in vec2 normal;
-layout(location = 2) in vec3 place;
+layout(location = 2) in vec4 place;
 uniform vec2 size;
 uniform float top, yScale, radius;
 out vec2 vNormal;
-out vec3 vPlace;
+out vec4 vPlace;
 void main() {
 	vec2 p = position + normal * place.x * radius;
 	p.y = (p.y - top) * yScale;
@@ -51,41 +53,49 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float yScale, radius, tip, pixel, rainbow, focus;
+uniform float yScale, radius, tip, pixel, spread, glow, focus;
 uniform vec2 density;
-uniform vec3 page, body, rim;
+uniform vec3 page, body, edge;
 uniform sampler2D below;
 uniform bool crossing, knockout;
 in vec2 vNormal;
-// Across the tube from -1 to 1, along it in px, from the crossing in tube radii
-in vec3 vPlace;
+// Across the tube from -1 to 1, along it in px, from the crossing in tube radii, how much it bends
+in vec4 vPlace;
 out vec4 color;
 
-float hash(vec2 p) {
-	p = fract(p * vec2(0.1031, 0.1137));
-	p += dot(p, p.yx + 33.33);
-	return fract((p.x + p.y) * p.x * 7.13);
+float hash(float n) {
+	return fract(sin(n * 91.17) * 437.58);
 }
 
-float noise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	f *= f * (3.0 - 2.0 * f);
-	return mix(
-		mix(hash(i), hash(i + vec2(1, 0)), f.x),
-		mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x),
-		f.y
-	);
-}
-
-// From red at 0 to violet at 1
-vec3 spectrum(float t) {
-	vec3 d = (vec3(t) - vec3(0.2, 0.5, 0.8)) / 0.24;
-	return exp(-d * d) + vec3(0.35, 0.0, 0.0) * exp(-pow((t - 0.98) / 0.12, 2.0));
+float noise(float x) {
+	float i = floor(x), f = x - i;
+	return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
 
 float bump(float x, float width) {
 	x /= width;
 	return exp(-x * x);
+}
+
+// Light that runs along the wall of the tube. It swells and fades, most of it gathers in bends
+float glints(float x, float u, float bend) {
+	float side = sign(x);
+	float strong = abs(bend) * smoothstep(0.15, 0.75, noise(u * 0.31 + side * 20.0));
+	float swell = smoothstep(0.35, 0.8, noise(u * 0.19 + side * 40.0));
+	float drift = noise(u * 0.13 + side * 70.0);
+	float line = bump(abs(x) - 0.84 + drift * 0.12, 0.05 + 0.05 * swell) * min(0.15 + 0.7 * swell + 0.5 * strong, 1.0);
+	// The inside of a bend collects light
+	line += bump(x - sign(bend) * (0.45 + 0.25 * drift), 0.07 + 0.08 * drift) * smoothstep(0.25, 0.7, strong) * 0.7;
+	return min(line, 1.0);
+}
+
+// Reflections of long soft lamps, one per stretch of the tube
+float lamps(float x, float u, float side) {
+	float cell = floor(u / 11.0);
+	float size = 2.0 + 2.2 * hash(cell);
+	float middle = (cell + 0.5) * 11.0 + (hash(cell + 7.0) - 0.5);
+	vec2 p = vec2((u - middle) / size, (x - side * 0.62) / 0.17);
+	return smoothstep(1.12, 0.88, length(p)) * (0.75 - 0.25 * p.x);
 }
 
 void main() {
@@ -114,51 +124,37 @@ void main() {
 		}
 		vec3 filled = vec3(parts[0].a, parts[1].a, parts[2].a);
 		back = vec3(parts[0].r, parts[1].g, parts[2].b) + (1.0 - filled) * page;
-		back += focus * smoothstep(0.0, density.x, filled);
+		back += focus * filled;
 		open = 1.0 - max(filled.r, max(filled.g, filled.b));
 	}
 
-	// The surface is rough and slightly wavy, like drawn glass
 	float u = vPlace.y / radius;
-	float wave = noise(vec2(u * 0.9, across * 1.2)) - 0.5;
-	float grit = noise(vec2(u, across) * 13.0) - 0.5;
-	float x = across + wave * 0.16 + grit * 0.045;
-	float edge = max(1.0 - r + grit * 0.05, 0.0);
-
-	// A pipe has a thick wall around a clear middle
-	float wall = smoothstep(0.45, 0.85, r + wave * 0.12);
-	float dense = mix(density.x, density.y, wall) + grit * 0.09;
-	vec3 glass = mix(back, body, dense);
-	open *= 1.0 - dense;
-
-	// Light falls in from the top left and leaves split into colors on the other side
+	float bend = clamp(vPlace.w * 1.6, -1.0, 1.0);
+	// The lamps are at the top left, reflections change the side where the tube turns away
 	float lamp = dot(vNormal, normalize(vec2(-0.5, -0.85)));
-	float patches = smoothstep(0.3, 0.75, noise(vec2(u * 0.32, 3.0)));
-	float leave = (x + lamp * 0.62) * (lamp < 0.0 ? -1.0 : 1.0);
-	float band = leave / 0.62 + 0.5;
-	vec3 colors = spectrum(band) * (0.25 + 0.75 * patches) * smoothstep(0.1, 0.5, abs(lamp));
-	// A narrow second one in the wall
-	float other = smoothstep(0.45, 0.8, noise(vec2(u * 0.4, 9.0 + sign(across))));
-	colors += spectrum((r - 0.7) / 0.27) * other;
-	colors = min(colors * rainbow * (1.0 + grit), 1.0);
-	float colored = max(colors.r, max(colors.g, colors.b));
-	glass = mix(glass, colors / max(colored, 0.001), colored * 0.8);
-	open *= 1.0 - colored * 0.8;
+	float side = lamp / sqrt(lamp * lamp + 0.03);
 
-	float mirror = bump(edge, max(0.06, pixel * 1.2)) * 0.9 + bump(abs(x) - 0.72, 0.04) * 0.3 * (1.0 - patches);
-	mirror = min(mirror + exp(-edge / 0.14) * 0.3, 1.0);
-	glass = mix(glass, rim, mirror);
-	open *= 1.0 - mirror;
+	// Red, green and blue leave the glass at slightly different places.
+	// Colors only show where light and shadow meet, everything else stays clear
+	float bent = spread * (1.0 + 0.5 * abs(bend));
+	float x = across < 0.0 ? -r : r;
+	vec3 line, shine;
+	for (int i = 0; i < 3; i++) {
+		float shift = float(i - 1) * bent;
+		line[i] = glints(x + shift * sign(x), u, bend);
+		shine[i] = lamps(x + shift * 0.6, u + shift * 2.0, side);
+	}
 
-	// The lamp itself, a long bright streak with gaps. It stays beside the text where possible
-	float beside = 0.72 * lamp / sqrt(lamp * lamp + 0.06);
-	float gaps = smoothstep(0.25, 0.6, noise(vec2(u * 0.22, 21.0)));
-	float streak = bump(x - beside, 0.075) * (0.3 + 0.7 * gaps) + bump(x - beside * 0.8, 0.24) * 0.2;
-	streak = min(streak * (1.0 + grit * 0.8), 1.0);
-	glass = mix(glass, vec3(1.0), streak);
-	open *= 1.0 - streak;
+	vec3 glass = mix(back, body, mix(density.x, density.y, r * r * r));
+	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
+	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));
+	glass = glow < 0.0 ? glass * (1.0 + glow * line) : mix(glass, vec3(1.0), line * glow);
+	glass = mix(glass, vec3(1.0), shine * 0.9);
 
-	color = vec4(clamp(glass - open * page, 0.0, 1.0), 1.0 - open) * cover;
+	// As transparent as this color allows, so the text and the page stay visible
+	vec3 needed = max((glass - page) / max(1.0 - page, 0.001), (page - glass) / page);
+	float alpha = clamp(max(max(needed.r, needed.g), max(needed.b, 1.0 - open)), 0.0, 1.0);
+	color = vec4(clamp(glass - (1.0 - alpha) * page, 0.0, 1.0), alpha) * cover;
 }`;
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -232,7 +228,7 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 		}
 
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-		[2, 2, 3].forEach((length, i) => {
+		[2, 2, 4].forEach((length, i) => {
 			gl.enableVertexAttribArray(i);
 			gl.vertexAttribPointer(i, length, gl.FLOAT, false, FLOATS * 4, i * 8);
 		});
@@ -289,11 +285,19 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			const last = points.length - 1;
 			const at = (i: number) => points[Math.max(0, Math.min(last, i))];
 			const data: number[] = [];
-			const add = (x: number, y: number, nx: number, ny: number, s: number) => {
+			const add = (x: number, y: number, nx: number, ny: number, s: number, bend: number) => {
 				let near = 99;
 				for (const { over } of crossings) if (Math.abs(s - over) < Math.abs(near * radius)) near = (s - over) / radius;
-				for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near);
+				for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near, bend);
 			};
+			// Tube radius compared to the one of the bend, positive if it turns towards the normal
+			const turn = (i: number) => {
+				const reach = Math.max(2, Math.round(radius / step));
+				const [a, b, c] = [at(i - reach), at(i), at(i + reach)];
+				const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
+				return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * radius) / (reach * step);
+			};
+			const bends = points.map((_, i) => turn(i));
 			for (let i = 0; i < last; i++) {
 				const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
 				for (let k = 0; k < SUBDIVISION + Number(i === last - 1); k++) {
@@ -309,11 +313,12 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 					const length = Math.hypot(dx, dy) || 1;
 					const [tx, ty] = [dx / length, dy / length];
 					const s = (i + t) * step;
+					const bend = bends[i] + (bends[i + 1] - bends[i]) * t;
 					const end = radius * SPARE;
 					// Room for the round ends
-					if (!i && !k) add(x - tx * end, y - ty * end, -ty, tx, -end);
-					add(x, y, -ty, tx, s);
-					if (i === last - 1 && k === SUBDIVISION) add(x + tx * end, y + ty * end, -ty, tx, s + end);
+					if (!i && !k) add(x - tx * end, y - ty * end, -ty, tx, -end, bend);
+					add(x, y, -ty, tx, s, bend);
+					if (i === last - 1 && k === SUBDIVISION) add(x + tx * end, y + ty * end, -ty, tx, s + end, bend);
 				}
 			}
 			vertices = new Float32Array(data);
@@ -359,11 +364,12 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			gl.uniform1f(uniforms.tip, tip);
 			gl.uniform1f(uniforms.pixel, 0.75 / (radius * dpr));
 			gl.uniform2fv(uniforms.density, look.density);
-			gl.uniform1f(uniforms.rainbow, look.rainbow);
+			gl.uniform1f(uniforms.spread, look.spread);
+			gl.uniform1f(uniforms.glow, look.glow);
 			gl.uniform1f(uniforms.focus, look.focus);
 			gl.uniform3fv(uniforms.page, rgb(look.page));
 			gl.uniform3fv(uniforms.body, rgb(look.body));
-			gl.uniform3fv(uniforms.rim, rgb(look.rim));
+			gl.uniform3fv(uniforms.edge, rgb(look.edge));
 			gl.uniform1i(uniforms.crossing, 0);
 			gl.uniform1i(uniforms.knockout, 0);
 			// In tight bends the ribbon folds over itself, those pixels must not add up
