@@ -46,26 +46,26 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1 };
 	});
 
-	let plateWidth = TAG_SIZE.width;
+	let distance = TAG_SIZE.width;
 
 	function move(seconds: number) {
 		if (!collisions) return tags.forEach((tag) => tag.update(seconds));
 		const steps = Math.ceil(Math.min(seconds, 0.1) / STEP);
 		for (let i = 0; i < steps; i++) {
 			for (const tag of tags) tag.update(Math.min(seconds, 0.1) / steps);
-			collide(tags, plateWidth);
+			collide(tags, distance);
 		}
 	}
 
 	return {
 		resize(width: number, height: number) {
 			renderer.setSize(width, height, false);
-			const distance = 4000;
-			camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / distance));
+			const depth = 4000;
+			camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / depth));
 			camera.aspect = width / height;
-			camera.near = distance - 1000;
-			camera.far = distance + 1000;
-			camera.position.set(width / 2, -height / 2, distance);
+			camera.near = depth - 1000;
+			camera.far = depth + 1000;
+			camera.position.set(width / 2, -height / 2, depth);
 			camera.updateProjectionMatrix();
 		},
 		/** Hangs a tag at a point, `fan` is its resting angle in radians and `cell` the size of one block. */
@@ -76,9 +76,9 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			tag.group.rotation.z = fan;
 			tag.group.scale.setScalar(cell);
 		},
-		/** Lets placed tags fall against each other before they are seen. A smaller `width` lets them overlap. */
-		settle(width: number) {
-			plateWidth = width;
+		/** Lets placed tags fall against each other before they are seen, `space` is the distance between neighbours in blocks. */
+		settle(space: number) {
+			distance = space;
 			for (let i = 0; i < 60; i++) move(0.1);
 		},
 		/** The tag hangs on a straight line that is part of the page below. */

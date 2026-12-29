@@ -9,6 +9,8 @@ export interface SwingOptions {
 	keyRest: number;
 	/** `keyRest` is measured from the tag, even if that leans on its neighbour */
 	keyFollows?: boolean;
+	/** Strength of the breeze */
+	breeze?: number;
 	/** Different start for the breeze */
 	phase?: number;
 }
@@ -51,7 +53,7 @@ const angle = (from: Weight, to: Weight) => Math.atan2(to.x - from.x, from.y - t
 
 export type Swing = ReturnType<typeof createSwing>;
 
-export function createSwing({ ringLength, keyRest, keyFollows, phase = 0 }: SwingOptions) {
+export function createSwing({ ringLength, keyRest, keyFollows, breeze: strength = 1, phase = 0 }: SwingOptions) {
 	const weight = (x: number, y: number, w: number): Weight => ({ x, y, vx: 0, vy: 0, w });
 	const line = weight(0, 0, 0);
 	const contact = weight(0, -ringLength, 5);
@@ -66,7 +68,7 @@ export function createSwing({ ringLength, keyRest, keyFollows, phase = 0 }: Swin
 
 	function step() {
 		time += STEP;
-		const breeze = Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5;
+		const breeze = (Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5) * strength;
 		// The key leans on the tag instead of hanging straight down
 		const lean = Math.sin(keyRest + (keyFollows ? angle(contact, tag) : 0)) * GRAVITY;
 		const before = moving.map(({ x, y }) => [x, y]);
@@ -95,7 +97,7 @@ export function createSwing({ ringLength, keyRest, keyFollows, phase = 0 }: Swin
 			m.vy = (m.y - before[i][1]) / STEP;
 		});
 
-		const calm = Math.sin(time * 0.6 + phase * 2) * 0.3;
+		const calm = Math.sin(time * 0.6 + phase * 2) * (0.28 + 0.02 * strength);
 		yawSpeed += ((calm - state.tagYaw) * 8 - yawSpeed * 1.1) * STEP;
 		state.tagYaw += yawSpeed * STEP;
 		state.ringYaw = Math.min(Math.max(state.ringYaw, state.tagYaw + YAW_MIN), state.tagYaw + YAW_MAX);

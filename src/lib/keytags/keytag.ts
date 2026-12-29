@@ -393,7 +393,9 @@ export function createKeytag(options: KeytagOptions) {
 		// Among leaning neighbours all keys hang on the right, there the next tag lies above them
 		keyRest: together || key % 2 ? 0.42 : -0.42,
 		keyFollows: together,
-		phase: key * (together ? 0.04 : 1.7)
+		// Leaning tags hold each other, so they need more wind
+		breeze: together ? 7 : 1,
+		phase: key * (together ? 0.05 : 1.7)
 	});
 
 	function update(seconds: number) {

@@ -22,8 +22,8 @@
 	let fallback = $state(false);
 	let hovered = -1;
 
-	// In blocks
-	const TAG_WIDTH = 19;
+	// Between neighbours halfway down in blocks, more than their width of 19 fans them out
+	const DISTANCE = 20.8;
 
 	// Size of one block in px
 	let cell = $derived.by(() => {
@@ -48,6 +48,14 @@
 		return { left, top, width: right - left, height: bottom - top };
 	});
 
+	// On phones they hang closer, otherwise the outer ones would swing out of the window
+	let distanceThatFits = $derived.by(() => {
+		if (points.length < 2) return DISTANCE;
+		const heads = (points[points.length - 1].x - points[0].x) / (points.length - 1) / cell;
+		const feet = (viewportWidth / cell - 19) / (points.length - 1);
+		return heads + (feet - heads) * 0.75;
+	});
+
 	let stage: Stage | undefined = $state.raw();
 	let pointer: typeof import('$lib/keytags/stage').pushWithPointer | undefined;
 
@@ -61,7 +69,7 @@
 			stage!.place(i, x, y - line / 2, 0, cell);
 			stage!.maskLine(i, x, y, (-(point.angle ?? 0) * Math.PI) / 180, 20 * cell, line - 0.5);
 		});
-		stage.settle(Math.min(TAG_WIDTH, viewportWidth / cell / sections.length - 1));
+		stage.settle(Math.min(DISTANCE, distanceThatFits));
 		draw(0);
 	});
 

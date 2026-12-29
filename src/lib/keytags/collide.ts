@@ -1,3 +1,4 @@
+import { TAG_SIZE } from './keytag';
 import type { Swing } from './swing';
 
 export interface Body {
@@ -11,8 +12,8 @@ export interface Body {
 }
 
 // All sizes in cells
-// From the hole to the center of the round end, the place where neighbours meet
-const FOOT = 38;
+// From the hole to the place where the distance to the neighbour is measured
+const SHOULDER = 24;
 // Hard plastic clicks, but it doesn't bounce for long
 const BOUNCE = 0.45;
 const SPIN = 0.022;
@@ -32,26 +33,26 @@ function place({ swing, x, y, fan, cell }: Body, along: number) {
 	};
 }
 
-/** How far the foot of one plate is from the axis of the other, negative once they have passed each other. */
-function measure(foot: Body, plate: Body, side: 1 | -1) {
-	const tip = place(foot, FOOT);
+/** How far the shoulder of one plate is from the axis of the other, negative once they have passed each other. */
+function measure(shoulder: Body, plate: Body, side: 1 | -1) {
+	const tip = place(shoulder, SHOULDER);
 	const top = place(plate, 0);
-	const end = place(plate, FOOT);
-	const ux = (end.x - top.x) / FOOT;
-	const uy = (end.y - top.y) / FOOT;
-	// Points from the foot to the plate
+	const end = place(plate, SHOULDER);
+	const ux = (end.x - top.x) / SHOULDER;
+	const uy = (end.y - top.y) / SHOULDER;
+	// Points from the shoulder to the plate
 	const nx = -uy * side;
 	const ny = ux * side;
 	const along = (tip.x - top.x) * ux + (tip.y - top.y) * uy;
-	return { gap: (top.x - tip.x) * nx + (top.y - tip.y) * ny, along: Math.min(Math.max(along, 0), FOOT + 4), nx, ny, tip };
+	return { gap: (top.x - tip.x) * nx + (top.y - tip.y) * ny, along: Math.min(Math.max(along, 0), SHOULDER + 4), nx, ny, tip };
 }
 
 const closest = (left: Body, right: Body) => {
 	const a = measure(left, right, 1);
 	const b = measure(right, left, -1);
 	return a.gap < b.gap
-		? { ...a, foot: left, plate: right, side: 1 }
-		: { ...b, foot: right, plate: left, side: -1 };
+		? { ...a, shoulder: left, plate: right, side: 1 }
+		: { ...b, shoulder: right, plate: left, side: -1 };
 };
 
 function rub(a: Swing, b: Swing) {
@@ -61,31 +62,35 @@ function rub(a: Swing, b: Swing) {
 	b.turn(-yaw, -speed);
 }
 
-/** Lets neighbours, ordered from left to right, bump into and lean on each other. Their heads overlap on the line. */
-export function collide(bodies: Body[], plateWidth: number) {
+/**
+ * Lets neighbours, ordered from left to right, bump into and lean on each other. With a `distance`
+ * above their width they only touch near the ring and fan out below.
+ */
+export function collide(bodies: Body[], distance: number) {
 	for (let i = 0; i < bodies.length - 1; i++) {
-		const { foot, plate, side, gap, along, nx, ny, tip } = closest(bodies[i], bodies[i + 1]);
+		const { shoulder, plate, side, gap, along, nx, ny, tip } = closest(bodies[i], bodies[i + 1]);
 		// A plate that is turned away is narrower
-		const width = (body: Body) => (plateWidth / 2) * Math.abs(Math.cos(body.swing.state.tagYaw));
-		const depth = width(foot) + width(plate) - gap;
+		const width = (body: Body) => TAG_SIZE.width * 0.5 * Math.abs(Math.cos(body.swing.state.tagYaw));
+		const depth = distance - TAG_SIZE.width + width(shoulder) + width(plate) - gap;
 		if (depth <= 0) continue;
-		rub(foot.swing, plate.swing);
+		rub(shoulder.swing, plate.swing);
 
 		const hit = place(plate, along);
 		const speed = (tip.vx - hit.vx) * nx + (tip.vy - hit.vy) * ny;
-		const give = foot.swing.give(FOOT) + plate.swing.give(along);
+		const give = shoulder.swing.give(SHOULDER) + plate.swing.give(along);
 		// Slow contacts just lean on each other
 		const bounce = speed > 4 ? 1 + BOUNCE : 1;
 		const impulse = (Math.max(speed, 0) * bounce) / give;
 		const shift = (depth * 0.25) / give;
+		// Only a real hit turns them, the breeze doesn't
 		const push = (body: Body, at: number, way: number) => {
 			const cos = Math.cos(body.fan);
 			const sin = Math.sin(body.fan);
 			const x = (nx * cos + ny * sin) * way;
 			const y = (ny * cos - nx * sin) * way;
-			body.swing.hit(at, x, y, impulse, shift, speed > 4 ? way * side * impulse * SPIN : 0);
+			body.swing.hit(at, x, y, impulse, shift, speed > 15 ? way * side * impulse * SPIN : 0);
 		};
-		push(foot, FOOT, -1);
+		push(shoulder, SHOULDER, -1);
 		push(plate, along, 1);
 	}
 }
