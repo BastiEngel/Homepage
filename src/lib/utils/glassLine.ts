@@ -19,13 +19,17 @@ interface Look {
 	spread: number;
 	/** Light that the wall adds, or take away if negative. A white page can't get brighter */
 	glow: number;
+	/** Strength of the colors */
+	vivid: number;
+	/** Strength of dark reflections, a dark page has no use for them */
+	shade: number;
 	/** Light that a crossing collects */
 	focus: number;
 }
 
 export const LOOKS: { light: Look; dark: Look } = {
-	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, focus: -0.05 },
-	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, focus: 0.06 }
+	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, vivid: 0.55, shade: 0.8, focus: -0.05 },
+	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, vivid: 1, shade: 0, focus: 0.06 }
 };
 
 // Points between two samples of the path
@@ -53,7 +57,7 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float yScale, radius, tip, pixel, spread, glow, focus;
+uniform float yScale, radius, tip, pixel, spread, glow, vivid, shade, focus;
 uniform vec2 density;
 uniform vec3 page, body, edge;
 uniform sampler2D below;
@@ -138,17 +142,23 @@ void main() {
 	// Colors only show where light and shadow meet, everything else stays clear
 	float bent = spread * (1.0 + 0.5 * abs(bend));
 	float x = across < 0.0 ? -r : r;
-	vec3 line, shine;
+	vec3 line, shine, dim;
 	for (int i = 0; i < 3; i++) {
 		float shift = float(i - 1) * bent;
 		line[i] = glints(x + shift * sign(x), u, bend);
 		shine[i] = lamps(x + shift * 0.6, u + shift * 2.0, side);
+		// Dark surroundings on the other side, between the lamps
+		dim[i] = lamps(x + shift * 0.6 + side * 0.1, u + shift * 2.0 + 505.5, -side);
 	}
+
+	line = mix(vec3(dot(line, vec3(1.0 / 3.0))), line, vivid);
+	dim = mix(vec3(dim.g), dim, vivid);
 
 	vec3 glass = mix(back, body, mix(density.x, density.y, r * r * r));
 	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
 	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));
 	glass = glow < 0.0 ? glass * (1.0 + glow * line) : mix(glass, vec3(1.0), line * glow);
+	glass = mix(glass, vec3(0.2, 0.22, 0.34), dim * shade);
 	glass = mix(glass, vec3(1.0), shine * 0.9);
 
 	// As transparent as this color allows, so the text and the page stay visible
@@ -366,6 +376,8 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			gl.uniform2fv(uniforms.density, look.density);
 			gl.uniform1f(uniforms.spread, look.spread);
 			gl.uniform1f(uniforms.glow, look.glow);
+			gl.uniform1f(uniforms.vivid, look.vivid);
+			gl.uniform1f(uniforms.shade, look.shade);
 			gl.uniform1f(uniforms.focus, look.focus);
 			gl.uniform3fv(uniforms.page, rgb(look.page));
 			gl.uniform3fv(uniforms.body, rgb(look.body));
