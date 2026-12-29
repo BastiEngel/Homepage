@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { base } from '$app/paths';
 import type { Project } from '$lib/types';
+import { collide, measureGaps } from './collide';
+import { createSwing, STEP } from './swing';
 import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, REACH, TAG_SIZE } from './keytag';
 
-/** Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left. */
-export async function createStage(canvas: HTMLCanvasElement, projects: Project[]) {
+/**
+ * Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left.
+ * With `collisions` neighbours bump into each other, for that they have to hang from left to right.
+ */
+export async function createStage(canvas: HTMLCanvasElement, projects: Project[], collisions = false) {
 	// Text on a canvas doesn't wait for its font
 	await document.fonts.load('700 40px Satoshi');
 
@@ -40,6 +45,19 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1 };
 	});
 
+	// Gaps between the neighbours while they hang still
+	const stillSwing = createSwing({ ringLength: REACH, keyRest: 0 });
+	let gaps: number[] = [];
+
+	function move(seconds: number) {
+		if (!collisions) return tags.forEach((tag) => tag.update(seconds));
+		const steps = Math.ceil(Math.min(seconds, 0.1) / STEP);
+		for (let i = 0; i < steps; i++) {
+			for (const tag of tags) tag.update(Math.min(seconds, 0.1) / steps);
+			collide(tags, gaps);
+		}
+	}
+
 	return {
 		resize(width: number, height: number) {
 			renderer.setSize(width, height, false);
@@ -58,6 +76,10 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			tag.group.position.set(x, -y, 0);
 			tag.group.rotation.z = fan;
 			tag.group.scale.setScalar(cell);
+		},
+		/** Call it once all tags have their place. */
+		rest() {
+			gaps = measureGaps(tags.map((tag) => ({ ...tag, swing: stillSwing })));
 		},
 		/** The tag hangs on a straight line that is part of the page below. */
 		maskLine(index: number, x: number, y: number, turn: number, length: number, width: number) {
@@ -91,7 +113,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		},
 		/** The tag at index `front` is drawn above the others. */
 		draw(seconds: number, front = -1) {
-			for (const tag of tags) tag.update(seconds);
+			move(seconds);
 			renderer.clear();
 			renderer.render(background, camera);
 			// One after the other, so neighbours overlap but never cut into each other

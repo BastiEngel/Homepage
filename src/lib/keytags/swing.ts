@@ -12,7 +12,7 @@ export interface SwingOptions {
 }
 
 const GRAVITY = 520;
-const STEP = 1 / 120;
+export const STEP = 1 / 120;
 const TAG_LENGTH = 24;
 const KEY_LENGTH = 15;
 // However hard the tag is hit, it never flips over
@@ -46,6 +46,8 @@ function hold(a: Weight, b: Weight, length: number) {
 }
 
 const angle = (from: Weight, to: Weight) => Math.atan2(to.x - from.x, from.y - to.y);
+
+export type Swing = ReturnType<typeof createSwing>;
 
 export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
 	const weight = (x: number, y: number, w: number): Weight => ({ x, y, vx: 0, vy: 0, w });
@@ -102,6 +104,27 @@ export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
 		/** Hits the tag: sideways speed in cells per second and a turn in radians per second. */
 		push(speed: number, turn = 0) {
 			tag.vx = Math.min(Math.max(tag.vx + speed, -MAX_SPEED), MAX_SPEED);
+			yawSpeed = Math.min(Math.max(yawSpeed + turn, -MAX_TURN), MAX_TURN);
+		},
+		/** Position and speed of the place on the tag that is `along` cells below the ring. */
+		point(along: number) {
+			const t = along / TAG_LENGTH;
+			return {
+				x: contact.x + (tag.x - contact.x) * t,
+				y: contact.y + (tag.y - contact.y) * t,
+				vx: contact.vx + (tag.vx - contact.vx) * t,
+				vy: contact.vy + (tag.vy - contact.vy) * t
+			};
+		},
+		/** How easily the tag moves when it is hit at this place. */
+		give: (along: number) => (along / TAG_LENGTH) ** 2,
+		/** Another tag bumps into this place from the direction x, y. */
+		hit(along: number, x: number, y: number, impulse: number, shift: number, turn: number) {
+			const t = along / TAG_LENGTH;
+			tag.vx += x * impulse * t;
+			tag.vy += y * impulse * t;
+			tag.x += x * shift * t;
+			tag.y += y * shift * t;
 			yawSpeed = Math.min(Math.max(yawSpeed + turn, -MAX_TURN), MAX_TURN);
 		},
 		update(seconds: number) {

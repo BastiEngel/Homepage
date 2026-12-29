@@ -404,6 +404,7 @@ export function createKeytag(options: KeytagOptions) {
 
 	return {
 		group,
+		swing,
 		pose: swing.state,
 		update,
 		push: swing.push,

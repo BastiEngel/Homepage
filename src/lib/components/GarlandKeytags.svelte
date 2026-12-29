@@ -59,6 +59,7 @@
 			stage!.place(i, x - (Math.sin(fan) * line) / 2, y - (Math.cos(fan) * line) / 2, fan, cell);
 			stage!.maskLine(i, x, y, (-(point.angle ?? 0) * Math.PI) / 180, 20 * cell, line - 0.5);
 		});
+		stage.rest();
 		draw(0);
 	});
 
@@ -81,7 +82,7 @@
 		async function start() {
 			const { createStage, pushWithPointer } = await import('$lib/keytags/stage');
 			if (stopped || !canvas) return;
-			const created = await createStage(canvas, sections);
+			const created = await createStage(canvas, sections, true);
 			if (stopped) return created.dispose();
 			stage = created;
 			pointer = pushWithPointer;
