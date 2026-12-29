@@ -5,8 +5,12 @@ import { collide } from './collide';
 import { STEP } from './swing';
 import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, KEY_LAYER, REACH, TAG_SIZE } from './keytag';
 
-// How much bigger a tag gets when it is pulled towards the viewer
-const LIFT = 0.2;
+// The camera is far away, so the tags look flat
+const FAR = 4000;
+// How far a tag is lifted towards the viewer in radians
+const LIFT = 0.65;
+// The camera distance for a lifted tag in blocks, closer makes its lower end come out more
+const LIFT_VIEW = 170;
 
 /**
  * Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left.
@@ -61,26 +65,52 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		}
 	}
 
-	// Pulls the front tag forward and lets the others glide back
+	const size = { width: 1, height: 1 };
+
+	// Looks straight at the point x, y. Whatever lies in the plane of the page stays in place at any distance
+	function look(x: number, y: number, depth: number) {
+		const near = Math.max(depth - 1000, 100);
+		const scale = near / depth;
+		camera.position.set(x, -y, depth);
+		camera.projectionMatrix.makePerspective(
+			-x * scale,
+			(size.width - x) * scale,
+			y * scale,
+			(y - size.height) * scale,
+			near,
+			depth + 1000
+		);
+		camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+	}
+
+	const axis = new THREE.Vector3();
+	const tilt = new THREE.Quaternion();
+
+	// Swings the front tag up around the line and lets the others fall back
 	function lift(seconds: number, front: number) {
 		tags.forEach((tag, i) => {
 			const target = i === front ? 1 : 0;
 			tag.lift += (target - tag.lift) * (1 - Math.exp(-seconds * 9));
 			if (!target && tag.lift < 0.005) tag.lift = 0;
-			tag.group.scale.setScalar(tag.cell * (1 + LIFT * tag.lift));
+			const angle = tag.fan + tag.pose.tag;
+			axis.set(Math.cos(angle), Math.sin(angle), 0);
+			tilt.setFromAxisAngle(axis, -LIFT * tag.lift);
+			tag.group.rotation.set(0, 0, tag.fan);
+			tag.group.quaternion.premultiply(tilt);
 		});
+	}
+
+	function render({ scene, x, y, cell, lift }: (typeof tags)[number]) {
+		if (lift) look(x, y, 1 / THREE.MathUtils.lerp(1 / FAR, 1 / (LIFT_VIEW * cell), lift));
+		else look(size.width / 2, size.height / 2, FAR);
+		renderer.clearDepth();
+		renderer.render(scene, camera);
 	}
 
 	return {
 		resize(width: number, height: number) {
 			renderer.setSize(width, height, false);
-			const depth = 4000;
-			camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / depth));
-			camera.aspect = width / height;
-			camera.near = depth - 1000;
-			camera.far = depth + 1000;
-			camera.position.set(width / 2, -height / 2, depth);
-			camera.updateProjectionMatrix();
+			Object.assign(size, { width, height });
 		},
 		/** Hangs a tag at a point, `fan` is its resting angle in radians and `cell` the size of one block. */
 		place(index: number, x: number, y: number, fan: number, cell: number) {
@@ -125,27 +155,22 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		push(index: number, speed: number, turn: number) {
 			tags[index].push(speed, turn);
 		},
-		/** The tag at index `front` is drawn above the others, with `collisions` it also comes closer. */
+		/** The tag at index `front` is drawn above the others, with `collisions` it also swings up towards the viewer. */
 		draw(seconds: number, front = -1) {
 			move(seconds);
 			if (collisions) lift(seconds, front);
 			renderer.clear();
+			look(size.width / 2, size.height / 2, FAR);
 			renderer.render(background, camera);
 			if (collisions) {
 				// A key next to its tag must not cover the name of the neighbour
 				camera.layers.set(KEY_LAYER);
-				for (const { scene } of tags) {
-					renderer.clearDepth();
-					renderer.render(scene, camera);
-				}
+				for (const tag of tags) render(tag);
 				camera.layers.set(0);
 			}
 			// One after the other, so neighbours overlap but never cut into each other
 			const order = tags.map((_, i) => i).sort((a, b) => tags[a].lift - tags[b].lift || Number(a === front) - Number(b === front));
-			for (const i of order) {
-				renderer.clearDepth();
-				renderer.render(tags[i].scene, camera);
-			}
+			for (const i of order) render(tags[i]);
 		},
 		dispose() {
 			darkMode.removeEventListener('change', updateDark);
