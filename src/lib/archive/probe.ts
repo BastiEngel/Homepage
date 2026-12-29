@@ -9,8 +9,8 @@ import { workshopItems, type Item } from './contents';
 const DAY = { room: '#c9cdd0', floor: '#a9aeb2', sky: 0.9, sun: 1.1, rim: 0.5, env: 0.4, glow: 0.4, shadow: 0.3 };
 const NIGHT = { room: '#0d0e10', floor: '#1c1e22', sky: 0.12, sun: 0.3, rim: 1.1, env: 0.1, glow: 5, shadow: 0.5 };
 const FOV = 30;
-// The space above the picture of a project page in rem
-const NAV = 4;
+// The height of the navigation, the picture of a project page starts below it
+const NAV = 80;
 const OPENING = 2.3;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
@@ -153,8 +153,7 @@ export async function createProbe(
 		const rise = phase(time, 0.1, 1.35);
 		const dive = phase(time, 1.15, 2.15);
 		const pixel = picture.scale.x / canvas.clientWidth;
-		const nav = NAV * parseFloat(getComputedStyle(document.documentElement).fontSize);
-		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - nav) * pixel;
+		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
 		const { lerp } = THREE.MathUtils;
 
 		const around = turn * (1 - rise);
