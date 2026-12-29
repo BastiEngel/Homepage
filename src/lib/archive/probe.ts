@@ -4,6 +4,7 @@ import type { Project } from '$lib/types';
 import { yearText } from './label';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
+import { binvisibleItems } from './binvisible';
 import { pivotItems } from './pivot';
 
 // Trial of a single box, not linked anywhere
@@ -74,9 +75,16 @@ export async function createProbe(
 	glow.position.set(0.1, BOX.height * 0.88, 0.35);
 	// The seat of the stool is up there, so the light moves beside it
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
+	// Between the seesaw and the sign, still the bins pass so close that it has to be weaker
+	const dim = project.id === 'binvisible' ? 0.45 : 1;
+	if (project.id === 'binvisible') glow.position.set(-0.17, BOX.height * 0.8, 0.2);
 	scene.add(glow);
 
-	const fill: Record<string, () => Item[] | Promise<Item[]>> = { 'kick-and-vote': workshopItems, pivot: pivotItems };
+	const fill: Record<string, () => Item[] | Promise<Item[]>> = {
+		'kick-and-vote': workshopItems,
+		pivot: pivotItems,
+		binvisible: binvisibleItems
+	};
 	const items = (await fill[project.id]?.()) ?? [];
 	const contents = new THREE.Group();
 	contents.scale.setScalar(SCALE);
@@ -263,7 +271,7 @@ export async function createProbe(
 			sun.intensity = look.sun;
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
-			glow.intensity = look.glow;
+			glow.intensity = look.glow * dim;
 			shadow.material.opacity = look.shadow;
 			page.color.set(getComputedStyle(document.body).backgroundColor);
 			wake();
