@@ -8,11 +8,6 @@ const HEADS: Record<'cutter' | 'combination', Point[]> = {
 	cutter: [[-6, -13], [9, -15], [15, -5], [17, 6], [15, 17], [9, 28], [3, 34], [0.4, 35], [0.4, 9], [-9, 5]],
 	combination: [[-6, -13], [9, -15], [14, -5], [16, 6], [14, 17], [10, 34], [7, 47], [0.5, 47], [0.5, 31], [3, 27], [3, 19], [0.5, 15], [0.5, 10], [-9, 5]]
 };
-// Water pump pliers open to one side, so their jaws differ
-const PUMP: [Point[], Point[]] = [
-	[[-9, -20], [4, -22], [12, -8], [16, 6], [30, 15], [39, 25], [35, 30], [24, 24], [11, 19], [2, 12], [-8, 2]],
-	[[9, -14], [-5, -22], [-13, -8], [-14, 14], [-9, 32], [2, 46], [18, 53], [29, 51], [32, 44], [20, 39], [9, 29], [4, 20], [6, 6]]
-];
 
 function plate(points: Point[], thickness: number) {
 	const bevel = 1.4;
@@ -38,12 +33,12 @@ function sleeve(points: Point[], radius: number) {
 const mirror = (points: Point[]) => points.map(([x, y]): Point => [-x, y]).reverse();
 
 /** Pliers with red and blue grips, 18 cm long and lying flat with the jaws pointing away. */
-export function pliers(kind: 'cutter' | 'combination' | 'pump') {
+export function pliers(kind: keyof typeof HEADS) {
 	const steel = new THREE.MeshStandardMaterial({ color: '#53565b', roughness: 0.36, metalness: 0.65 });
 	const red = new THREE.MeshStandardMaterial({ color: '#d2101c', roughness: 0.45 });
 	const blue = new THREE.MeshStandardMaterial({ color: '#0c3f94', roughness: 0.6 });
 
-	const heads = kind === 'pump' ? PUMP : [HEADS[kind], mirror(HEADS[kind])];
+	const heads = [HEADS[kind], mirror(HEADS[kind])];
 	const metal: THREE.BufferGeometry[] = [];
 	const grips: THREE.BufferGeometry[] = [];
 	const inlays: THREE.BufferGeometry[] = [];
@@ -55,8 +50,7 @@ export function pliers(kind: 'cutter' | 'combination' | 'pump') {
 		grips.push(sleeve(at([[12, -34], [18, -52], [22, -78], [21, -104], [17, -126]]), 6.6).scale(1, 1, 0.92));
 		inlays.push(sleeve(at([[21, -50], [25.5, -78], [24.5, -102], [21.5, -118]]), 4.4).scale(1, 1, 1.05));
 	});
-	const joint = kind === 'pump' ? 6 : 8;
-	metal.push(new THREE.CylinderGeometry(joint, joint, 14.5, 28).rotateX(Math.PI / 2));
+	metal.push(new THREE.CylinderGeometry(8, 8, 14.5, 28).rotateX(Math.PI / 2));
 
 	const result = new THREE.Group();
 	for (const [parts, material] of [[metal, steel], [grips, red], [inlays, blue]] as const) {

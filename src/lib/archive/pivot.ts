@@ -101,7 +101,6 @@ export async function pivotItems(): Promise<Item[]> {
 	add('column', SEAT_TURN, -1.2);
 	// A small pile in the front right corner, the top one leaves first
 	const pile = [
-		[pliers('pump'), 158, 36, 118, 1.86, 0.9],
 		[pliers('combination'), 176, 22, 120, 1.3, 0.1],
 		[pliers('cutter'), 166, 8, 122, -1.42, 0.5]
 	] as const;
