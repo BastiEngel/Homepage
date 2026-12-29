@@ -62,19 +62,26 @@ export function createSwing({ ringLength, keyRest, breeze: strength = 1, phase =
 
 	const state = { ring: 0, tag: 0, key: keyRest, tagYaw: 0, ringYaw: YAW_MIN + 0.05 };
 	let yawSpeed = 0;
+	// Where the tag is pulled to, 0 is straight down
+	let pull = 0;
+	// From 0 to 1, a held tag swings less
+	let grip = 0;
 	let time = phase * 10;
 
 	function step(dt: number) {
 		time += dt;
-		const breeze = (Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5) * strength;
+		const breeze = (Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5) * strength * (1 - grip * 0.8);
+		const drag = 1 - (0.7 + grip * 2) * dt;
 		// The key leans on the tag instead of hanging straight down
 		const lean = Math.sin(keyRest) * GRAVITY;
 		const before = moving.map(({ x, y }) => [x, y]);
 		for (const m of moving) {
 			m.vx += (breeze + (m === key ? lean : 0)) * dt;
-			m.vy -= GRAVITY * dt;
-			m.vx *= 1 - 0.7 * dt;
-			m.vy *= 1 - 0.7 * dt;
+			const down = m === tag ? pull : 0;
+			m.vx += Math.sin(down) * GRAVITY * dt;
+			m.vy -= Math.cos(down) * GRAVITY * dt;
+			m.vx *= drag;
+			m.vy *= drag;
 			m.x += m.vx * dt;
 			m.y += m.vy * dt;
 		}
@@ -133,6 +140,13 @@ export function createSwing({ ringLength, keyRest, breeze: strength = 1, phase =
 			yawSpeed += speed;
 		},
 		turnSpeed: () => yawSpeed,
+		/** The angle of ring and tag together, seen from the line. */
+		angle: () => angle(line, tag),
+		/** Keeps the tag at this angle although nothing supports it, `strength` goes from 0 to 1. */
+		keepAt(angle: number, strength: number) {
+			pull = angle * strength;
+			grip = strength;
+		},
 		update(seconds: number) {
 			// Every frame moves by its exact time, otherwise the motion stutters
 			const time = Math.min(seconds, 0.1);

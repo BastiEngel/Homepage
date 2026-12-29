@@ -9,6 +9,8 @@ export interface Body {
 	fan: number;
 	/** Size of one block in px */
 	cell: number;
+	/** From 0 to 1, a lifted tag is out of the way of the others */
+	lift: number;
 }
 
 // All sizes in cells
@@ -63,33 +65,40 @@ function rub(a: Swing, b: Swing, touch: number) {
 	b.turn(-yaw, -speed);
 }
 
+function lean(left: Body, right: Body, distance: number, seconds: number) {
+	const { shoulder, plate, side, gap, along, nx, ny, tip } = closest(left, right);
+	// A plate that is turned away is narrower
+	const width = (body: Body) => TAG_SIZE.width * 0.5 * Math.abs(Math.cos(body.swing.state.tagYaw));
+	const room = distance * (1 - 2 * Math.max(left.lift, right.lift));
+	const depth = room - TAG_SIZE.width + width(shoulder) + width(plate) - gap;
+	if (depth <= 0) return;
+	const touch = Math.min(depth, 1);
+	rub(shoulder.swing, plate.swing, touch);
+
+	const hit = place(plate, along);
+	const speed = (tip.vx - hit.vx) * nx + (tip.vy - hit.vy) * ny;
+	const give = shoulder.swing.give(SHOULDER) + plate.swing.give(along);
+	const impulse = Math.max((depth * STIFFNESS + speed * touch * DAMPING) * seconds, 0) / give;
+	// Only a real hit turns them, the breeze doesn't
+	const push = (body: Body, at: number, way: number) => {
+		const cos = Math.cos(body.fan);
+		const sin = Math.sin(body.fan);
+		const x = (nx * cos + ny * sin) * way;
+		const y = (ny * cos - nx * sin) * way;
+		body.swing.hit(at, x, y, impulse, speed > 15 ? way * side * impulse * SPIN : 0);
+	};
+	push(shoulder, SHOULDER, -1);
+	push(plate, along, 1);
+}
+
 /**
  * Lets neighbours, ordered from left to right, bump into and lean on each other. With a `distance`
  * above their width they only touch near the ring and fan out below.
  */
 export function collide(bodies: Body[], distance: number, seconds: number) {
 	for (let i = 0; i < bodies.length - 1; i++) {
-		const { shoulder, plate, side, gap, along, nx, ny, tip } = closest(bodies[i], bodies[i + 1]);
-		// A plate that is turned away is narrower
-		const width = (body: Body) => TAG_SIZE.width * 0.5 * Math.abs(Math.cos(body.swing.state.tagYaw));
-		const depth = distance - TAG_SIZE.width + width(shoulder) + width(plate) - gap;
-		if (depth <= 0) continue;
-		const touch = Math.min(depth, 1);
-		rub(shoulder.swing, plate.swing, touch);
-
-		const hit = place(plate, along);
-		const speed = (tip.vx - hit.vx) * nx + (tip.vy - hit.vy) * ny;
-		const give = shoulder.swing.give(SHOULDER) + plate.swing.give(along);
-		const impulse = Math.max((depth * STIFFNESS + speed * touch * DAMPING) * seconds, 0) / give;
-		// Only a real hit turns them, the breeze doesn't
-		const push = (body: Body, at: number, way: number) => {
-			const cos = Math.cos(body.fan);
-			const sin = Math.sin(body.fan);
-			const x = (nx * cos + ny * sin) * way;
-			const y = (ny * cos - nx * sin) * way;
-			body.swing.hit(at, x, y, impulse, speed > 15 ? way * side * impulse * SPIN : 0);
-		};
-		push(shoulder, SHOULDER, -1);
-		push(plate, along, 1);
+		lean(bodies[i], bodies[i + 1], distance, seconds);
+		// Without the lifted tag between them its neighbours close the gap
+		if (bodies[i + 1].lift && bodies[i + 2]) lean(bodies[i], bodies[i + 2], distance, seconds);
 	}
 }

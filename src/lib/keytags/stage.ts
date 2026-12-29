@@ -50,7 +50,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		const scene = new THREE.Scene();
 		scene.environment = light.plastic;
 		scene.add(mask, keytag.group);
-		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1, lift: 0 };
+		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1, lift: 0, held: 0 };
 	});
 
 	let distance = TAG_SIZE.width;
@@ -86,12 +86,14 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 	const axis = new THREE.Vector3();
 	const tilt = new THREE.Quaternion();
 
-	// Swings the front tag up around the line and lets the others fall back
+	// Swings the front tag up around the line, there it stays at its angle. The others fall back between their neighbours
 	function lift(seconds: number, front: number) {
 		tags.forEach((tag, i) => {
 			const target = i === front ? 1 : 0;
-			tag.lift += (target - tag.lift) * (1 - Math.exp(-seconds * 9));
+			if (target && !tag.lift) tag.held = tag.swing.angle();
+			tag.lift += (target - tag.lift) * (1 - Math.exp(-seconds * (target ? 9 : 5)));
 			if (!target && tag.lift < 0.005) tag.lift = 0;
+			tag.swing.keepAt(tag.held, tag.lift);
 			const angle = tag.fan + tag.pose.tag;
 			axis.set(Math.cos(angle), Math.sin(angle), 0);
 			tilt.setFromAxisAngle(axis, -LIFT * tag.lift);
