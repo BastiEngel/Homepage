@@ -9,18 +9,24 @@
 	import { scrollReveal, revealCard } from '$lib/utils/scrollAnimation';
 	import { lazyAutoplay } from '$lib/utils/lazyVideo';
 	import { keytagColor } from '$lib/keytags/colors';
+	import { browser } from '$app/environment';
 	import { base } from '$app/paths';
+	import { clearHandoff, continueAt, takeOver, takeOverScript } from '$lib/archive/handoff';
 	import { largest, responsive } from '$lib/content';
 	import type { BlockText, ProjectBlock } from '$lib/types';
 
 	let { data } = $props();
 	const project = data.project;
 
+	const handoff = browser ? takeOver(project.id) : undefined;
+	let heroVideo = $state<HTMLVideoElement>();
 	let lightboxSrc = $state('');
 	let fromArchive = $state(false);
 
 	onMount(() => {
 		fromArchive = document.referrer.replace(/\/$/, '') === `${location.origin}${base}/archive`;
+		if (handoff && heroVideo) continueAt(heroVideo, handoff.time);
+		clearHandoff();
 	});
 
 	const blocks = project.blocks.filter((b) => b.layout !== 'floating' && b.layout !== 'end-gallery');
@@ -92,15 +98,17 @@
 		<section class="hero-media hero-z">
 			{#if project.coverType === 'video'}
 				<video
+					bind:this={heroVideo}
 					src="{base}{project.cover}"
 					use:lazyAutoplay
 					preload="none"
 					loop
 					muted
 					playsinline
-					poster="{base}{project.tile}"
+					poster={handoff?.frame ?? base + project.tile}
 					class="hero-cover"
 				></video>
+				{@html takeOverScript(project.id)}
 			{:else}
 				<img
 					{...responsive(project.cover, '100vw')}

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import Nav from '$lib/components/Nav.svelte';
+	import { handOver } from '$lib/archive/handoff';
 	import { largest, projects } from '$lib/content';
 	import { yearValue } from '$lib/archive/label';
 	import type { createProbe } from '$lib/archive/probe';
@@ -9,7 +10,7 @@
 	let canvas: HTMLCanvasElement;
 	let probe: Awaited<ReturnType<typeof createProbe>> | undefined;
 	let over = $state(false);
-	let href = '';
+	let id = '';
 	let opening = false;
 
 	function onPointer(event: PointerEvent) {
@@ -23,8 +24,11 @@
 		if (!over) return;
 		opening = true;
 		over = false;
-		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await probe.open();
-		location.assign(href);
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			const video = await probe.open();
+			if (video) handOver(id, video);
+		}
+		location.assign(`${base}/projects/${id}`);
 	}
 
 	// The browser's back button can bring this page back as it was left
@@ -39,7 +43,7 @@
 		const oldestFirst = [...projects].sort((a, b) => yearValue(a) - yearValue(b));
 		const number = Number(new URLSearchParams(location.search).get('n')) || oldestFirst.length;
 		const project = oldestFirst[number - 1];
-		href = `${base}/projects/${project.id}`;
+		id = project.id;
 		const isVideo = project.coverType === 'video';
 		const sources = {
 			poster: largest(isVideo ? project.tile : project.cover),

@@ -150,7 +150,7 @@ export async function createProbe(
 	let distance = 7;
 	let frame = 0;
 	let last = 0;
-	let opening: { time: number; done: () => void } | undefined;
+	let opening: { time: number; done: (video?: HTMLVideoElement) => void } | undefined;
 	camera.rotation.order = 'YXZ';
 
 	// Circles around a point, which unlike lookAt also works straight from above
@@ -210,7 +210,7 @@ export async function createProbe(
 		moveItems(opening?.time ?? 0);
 		placeCamera(opening?.time ?? 0);
 		renderer.render(scene, camera);
-		if (opening && opening.time > OPENING + wait) return opening.done();
+		if (opening && opening.time > OPENING + wait) return opening.done(film && video);
 		if (opening || Math.abs(turnTarget - turn) > 0.002) wake();
 		else last = 0;
 	}
@@ -261,9 +261,9 @@ export async function createProbe(
 			page.color.set(getComputedStyle(document.body).backgroundColor);
 			wake();
 		},
-		/** Opens the lid and flies to the picture on the floor. */
+		/** Opens the lid and flies to the picture on the floor, returns the video if it's playing there. */
 		open() {
-			return new Promise<void>((done) => {
+			return new Promise<HTMLVideoElement | undefined>((done) => {
 				opening = { time: 0, done };
 				playVideo();
 				wake();
