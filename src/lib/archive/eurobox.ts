@@ -1,95 +1,123 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// 600 × 400 × 320 mm, one unit is 25 cm
-export const BOX = { width: 2.4, depth: 1.6, height: 1.28 };
+// All sizes of the container are in millimeters, one unit is 25 cm
+const SCALE = 1 / 250;
+const HALF = { x: 299, z: 199 };
+const HEIGHT = 420;
+const FOOT = 12;
+const RADIUS = 21;
+// The ribs stand out this far from the wall
+const DEEP = 13;
+const RIB = 3;
+// Lower edge of the collar, it dips in the middle for the handle
+const COLLAR = 394;
+const HANDLE = { half: 74, height: 33 };
 
-const WALL = 0.035;
-const CORNER = 0.12;
-// The ribbed collar below the rim
-const COLLAR = { height: 0.3, out: 0.055, ribs: 0.2 };
-const LID = 0.07;
+export const BOX = {
+	width: 2 * HALF.x * SCALE,
+	depth: 2 * HALF.z * SCALE,
+	height: HEIGHT * SCALE,
+	// Front of the smooth wall between the ribs
+	wall: (HALF.z - DEEP) * SCALE
+};
 
-function outline(width: number, depth: number, radius: number) {
-	const x = width / 2;
-	const y = depth / 2;
+const collar = (x: number) => COLLAR - (Math.abs(x) < 125 ? 3 * (1 + Math.cos((Math.PI * x) / 125)) : 0);
+
+function outline(x: number, z: number, radius: number) {
 	const shape = new THREE.Shape();
-	shape.moveTo(-x + radius, -y);
-	shape.lineTo(x - radius, -y).absarc(x - radius, -y + radius, radius, -Math.PI / 2, 0, false);
-	shape.lineTo(x, y - radius).absarc(x - radius, y - radius, radius, 0, Math.PI / 2, false);
-	shape.lineTo(-x + radius, y).absarc(-x + radius, y - radius, radius, Math.PI / 2, Math.PI, false);
-	shape.lineTo(-x, -y + radius).absarc(-x + radius, -y + radius, radius, Math.PI, Math.PI * 1.5, false);
+	shape.absarc(x - radius, z - radius, radius, 0, Math.PI / 2, false);
+	shape.absarc(-x + radius, z - radius, radius, Math.PI / 2, Math.PI, false);
+	shape.absarc(-x + radius, -z + radius, radius, Math.PI, Math.PI * 1.5, false);
+	shape.absarc(x - radius, -z + radius, radius, Math.PI * 1.5, Math.PI * 2, false);
 	return shape;
 }
 
-// A slab or, with a wall, a ring that stands on `y`. `out` makes it wider than the box
-function layer(y: number, height: number, out: number, wall = 0) {
-	const { width, depth } = BOX;
-	const shape = outline(width + 2 * out, depth + 2 * out, CORNER + out);
-	if (wall) {
-		const inner = out - wall;
-		shape.holes.push(outline(width + 2 * inner, depth + 2 * inner, CORNER + inner));
-	}
-	const bevel = Math.min(0.012, height / 3);
-	const geometry = new THREE.ExtrudeGeometry(shape, {
-		depth: height - 2 * bevel,
+function extrude(shape: THREE.Shape, depth: number) {
+	const bevel = 0.8;
+	return new THREE.ExtrudeGeometry(shape, {
+		depth: depth - 2 * bevel,
 		bevelSize: bevel,
 		bevelOffset: -bevel,
 		bevelThickness: bevel,
-		bevelSegments: 2,
+		bevelSegments: 1,
 		curveSegments: 8
-	});
-	geometry.rotateX(-Math.PI / 2);
-	geometry.translate(0, y + bevel, 0);
-	return geometry;
+	}).translate(0, 0, bevel);
 }
 
-function rib(x: number, z: number, along: 'x' | 'z') {
-	const { height, out } = COLLAR;
-	const size: [number, number, number] = along === 'x' ? [0.022, height, out] : [out, height, 0.022];
-	const geometry = new THREE.BoxGeometry(...size).toNonIndexed();
-	geometry.translate(x, BOX.height - height / 2, z);
-	return geometry;
+// A slab around the box or, with a wall, a ring
+function layer(y: number, height: number, inset: number, wall = 0) {
+	const shape = outline(HALF.x - inset, HALF.z - inset, RADIUS - inset / 2);
+	const inner = inset + wall;
+	if (wall) shape.holes.push(outline(HALF.x - inner, HALF.z - inner, RADIUS - inner / 2));
+	return extrude(shape, height).rotateX(-Math.PI / 2).translate(0, y, 0);
+}
+
+// The ribs of one side seen from the front, everything between them is a hole down to the wall
+function ribs(half: number) {
+	const post = half - 41;
+	const end = half - RADIUS;
+	const shape = new THREE.Shape();
+	shape.moveTo(-end, FOOT).lineTo(end, FOOT).lineTo(end, HEIGHT).lineTo(-end, HEIGHT);
+
+	const steps = (from: number, to: number) => Array.from({ length: 17 }, (_, i) => from + ((to - from) * i) / 16);
+	const line = (from: number, to: number, drop: number) =>
+		steps(from, to).map((x) => new THREE.Vector2(x, collar(x) - drop));
+	const hole = (points: THREE.Vector2[]) => shape.holes.push(new THREE.Path(points));
+	const box = (left: number, right: number, bottom: number, top: number) =>
+		hole([
+			new THREE.Vector2(left, bottom),
+			new THREE.Vector2(right, bottom),
+			new THREE.Vector2(right, top),
+			new THREE.Vector2(left, top)
+		]);
+	const r = RIB / 2;
+	const { half: grip, height } = HANDLE;
+
+	// Between the rim and the collar, the long sides have one more rib
+	const uprights = half > 250 ? [-post, -160, -grip, grip, 160, post] : [-post, -grip, grip, post];
+	for (let i = 1; i < uprights.length; i++) {
+		const [left, right] = [uprights[i - 1] + r, uprights[i] - r];
+		hole([...line(left, right, -r), new THREE.Vector2(right, HEIGHT - 5), new THREE.Vector2(left, HEIGHT - 5)]);
+	}
+	hole([...line(-grip + r, grip - r, height - r), ...line(grip - r, -grip + r, r)]);
+	hole([
+		new THREE.Vector2(-post + r, FOOT + RIB),
+		new THREE.Vector2(post - r, FOOT + RIB),
+		...line(post - r, grip + r, r),
+		...line(grip + r, -grip - r, height + r),
+		...line(-grip - r, -post + r, r)
+	]);
+	for (const side of [-1, 1]) {
+		const [left, right] = [post + r, end - r].map((x) => x * side).sort((a, b) => a - b);
+		box(left, right, COLLAR + r, HEIGHT - 5);
+		box(left, right, 112, COLLAR - r);
+		for (const y of [15, 40, 64, 89]) box(left, right, y, y + 21);
+	}
+	return shape;
 }
 
 function boxGeometry() {
-	const { width, depth, height } = BOX;
-	const { out, ribs } = COLLAR;
 	const parts: THREE.BufferGeometry[] = [
-		// Narrower foot, so that boxes sit in the rim of the one below
-		layer(0, 0.07, -0.045),
-		layer(0.06, height - 0.06, 0, WALL),
-		layer(height - 0.05, 0.05, out, out + WALL),
-		layer(height - COLLAR.height, 0.03, out, out + WALL)
+		// Narrower foot, so that boxes stand in the rim of the one below
+		layer(0, FOOT + 4, 18),
+		layer(FOOT, HEIGHT - FOOT, DEEP, 4),
+		layer(HEIGHT - 5, 5, 0, DEEP + 1)
 	];
-	const spread = (length: number) => {
-		const count = Math.round((length - 2 * CORNER) / ribs);
-		return Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * (length - 2 * CORNER));
-	};
-	for (const side of [-1, 1]) {
-		for (const x of spread(width)) parts.push(rib(x, side * (depth / 2 + out / 2), 'x'));
-		for (const z of spread(depth)) parts.push(rib(side * (width / 2 + out / 2), z, 'z'));
+	for (const turn of [0, 1, 2, 3]) {
+		const [half, out] = turn % 2 ? [HALF.z, HALF.x] : [HALF.x, HALF.z];
+		const side = extrude(ribs(half), DEEP).translate(0, 0, out - DEEP);
+		parts.push(side.rotateY((turn * Math.PI) / 2));
 	}
-	for (const side of [-1, 1]) {
-		parts.push(grip(side));
-		// Stiffening ribs down to the foot
-		for (const x of [-1, 1]) {
-			const post = new THREE.BoxGeometry(0.03, height - COLLAR.height - 0.06, 0.03).toNonIndexed();
-			post.translate(x * (width / 2 - 0.24), (height - COLLAR.height + 0.06) / 2, side * (depth / 2 + 0.012));
-			parts.push(post);
-		}
+	// Rounded columns close the corners below the collar
+	const corner = new THREE.Shape();
+	corner.absarc(0, 0, RADIUS, 0, Math.PI / 2, false);
+	corner.lineTo(0, RADIUS - DEEP).lineTo(RADIUS - DEEP, 0);
+	for (const [x, z, turn] of [[1, -1, 0], [-1, -1, 1], [-1, 1, 2], [1, 1, 3]]) {
+		const column = extrude(corner, COLLAR + RIB / 2 - FOOT).rotateX(-Math.PI / 2).rotateY((turn * Math.PI) / 2);
+		parts.push(column.translate(x * (HALF.x - RADIUS), FOOT, z * (HALF.z - RADIUS)));
 	}
-	return mergeGeometries(parts);
-}
-
-// The frame of the handle on the short sides
-function grip(side: number) {
-	const shape = outline(0.62, 0.24, 0.1);
-	shape.holes.push(outline(0.54, 0.16, 0.07));
-	const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2 });
-	geometry.rotateY((side * Math.PI) / 2);
-	geometry.translate(side * (BOX.width / 2 - 0.005), BOX.height - COLLAR.height - 0.2, 0);
-	return geometry;
+	return mergeGeometries(parts).scale(SCALE, SCALE, SCALE);
 }
 
 // The front shows the photo, the sides only its outermost colors
@@ -119,17 +147,14 @@ export function createEurobox(photo: THREE.Texture) {
 		specularIntensity: 1
 	});
 	const body = new THREE.Mesh(boxGeometry(), plastic);
-	const lid = new THREE.Mesh(
-		mergeGeometries([layer(BOX.height, LID, COLLAR.out + 0.01), layer(BOX.height + LID - 0.01, 0.03, -0.06, 0.05)]),
-		plastic
-	);
-	body.castShadow = lid.castShadow = true;
+	body.castShadow = true;
 
-	const size = { width: BOX.width - 0.3, height: BOX.height - 0.2, depth: BOX.depth - 0.5 };
+	// Ends below the rim, so it's never seen directly through the open top
+	const size = { width: BOX.width - 0.28, height: BOX.height - 0.4, depth: BOX.depth - 0.5 };
 	const light = new THREE.MeshBasicMaterial({ map: photo, toneMapped: false });
 	const content = new THREE.Mesh(contentGeometry(size.width, size.height, size.depth), light);
 	content.position.y = 0.1 + size.height / 2;
-	group.add(content, body, lid);
+	group.add(content, body);
 
 	return {
 		group,

@@ -53,7 +53,7 @@ export async function createProbe(canvas: HTMLCanvasElement, project: Project, n
 
 	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
 	const card = label(project, number);
-	card.position.set(-BOX.width / 2 + 0.67, 0.3, BOX.depth / 2 + 0.006);
+	card.position.set(-BOX.width / 2 + 0.64, 0.34, BOX.wall + 0.004);
 	scene.add(card);
 
 	let clear = 0;
@@ -71,8 +71,8 @@ export async function createProbe(canvas: HTMLCanvasElement, project: Project, n
 		clear += (clearTarget - clear) * (1 - Math.exp(-7 * dt));
 		turn += (turnTarget - turn) * (1 - Math.exp(-5 * dt));
 		box.setClear(clear);
-		camera.position.set(Math.sin(turn) * distance, 2.1, Math.cos(turn) * distance);
-		camera.lookAt(0, 0.62, 0);
+		camera.position.set(Math.sin(turn) * distance, 2.4, Math.cos(turn) * distance);
+		camera.lookAt(0, 0.8, 0);
 		renderer.render(scene, camera);
 		if (Math.abs(clearTarget - clear) + Math.abs(turnTarget - turn) > 0.002) wake();
 		else last = 0;
@@ -103,7 +103,7 @@ export async function createProbe(canvas: HTMLCanvasElement, project: Project, n
 			if (!width || !height) return;
 			camera.aspect = width / height;
 			camera.updateProjectionMatrix();
-			distance = Math.max(6, 3.3 / (2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect) + 1);
+			distance = Math.max(6.6, 3.3 / (2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect) + 1);
 			fog.near = distance + 1;
 			fog.far = distance + 14;
 			renderer.setSize(width, height, false);
