@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { lineWidth, phoneScale } from '$lib/utils/garlandPath';
 	import { addTicker, removeTicker } from '$lib/utils/sharedTicker';
+	import type { Stage } from '$lib/keytags/stage';
 	import GarlandTag from './GarlandTag.svelte';
 
 	interface Props {
@@ -44,116 +45,48 @@
 		return { left, top, width: right - left, height: bottom - top };
 	});
 
-	let layout: (() => void) | undefined = $state();
-	let push: ((index: number, speed: number, turn: number) => void) | undefined;
+	let stage: Stage | undefined = $state.raw();
+	let pointer: typeof import('$lib/keytags/stage').pushWithPointer | undefined;
 
 	$effect(() => {
-		if (points.length) layout?.();
+		if (!stage || !points.length) return;
+		stage.resize(area.width, area.height);
+		points.slice(0, sections.length).forEach((point, i) => {
+			const x = point.x - area.left;
+			const y = point.y - area.top;
+			const fan = (-(point.fanAngle ?? 0) * Math.PI) / 180;
+			// The ring lies on the upper edge of the line
+			stage!.place(i, x - (Math.sin(fan) * line) / 2, y - (Math.cos(fan) * line) / 2, fan, cell);
+			stage!.maskLine(i, x, y, (-(point.angle ?? 0) * Math.PI) / 180, 20 * cell, line - 0.5);
+		});
+		draw(0);
 	});
+
+	function draw(seconds: number) {
+		stage?.draw(seconds, hovered);
+		buttons.forEach((button, i) => {
+			if (button && stage) button.style.transform = stage.cover(i, area.left, area.top);
+		});
+	}
 
 	onMount(() => {
 		let stopped = false;
-		let cleanup = () => {};
+
+		const onTick = (_: number, dt: number) => {
+			// Keys that are scrolled out of the window don't need to swing
+			if (window.scrollY > area.top + area.height) return;
+			draw(dt / 1000);
+		};
 
 		async function start() {
-			const [THREE, { createKeytag, studioLight, KEYTAG_COLORS, REACH, TAG_SIZE }] = await Promise.all([
-				import('three'),
-				import('$lib/keytags/keytag'),
-				document.fonts.load('700 40px Satoshi')
-			]);
+			const { createStage, pushWithPointer } = await import('$lib/keytags/stage');
 			if (stopped || !canvas) return;
-
-			const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-			renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-			renderer.autoClear = false;
-			const light = studioLight(renderer);
-			const camera = new THREE.PerspectiveCamera();
-			const maskShape = new THREE.PlaneGeometry(1, 1);
-			const maskMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
-
-			const tags = sections.map(({ id, name, emoji }, key) => {
-				const keytag = createKeytag({
-					name,
-					key,
-					light,
-					icon: emoji && base + emoji,
-					iconUpright: id === 'about',
-					color: KEYTAG_COLORS[id] ?? '#726bff'
-				});
-				// The line is part of the page below. Its invisible copy hides the back of the ring.
-				const mask = new THREE.Mesh(maskShape, maskMaterial);
-				mask.renderOrder = -1;
-				const scene = new THREE.Scene();
-				scene.environment = light.plastic;
-				scene.add(mask, keytag.group);
-				return { ...keytag, scene, mask, x: 0, y: 0, fan: 0 };
-			});
-
-			layout = () => {
-				const { width, height, left, top } = area;
-				renderer.setSize(width, height, false);
-				// One unit is one pixel
-				const distance = 4000;
-				camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / distance));
-				camera.aspect = width / height;
-				camera.near = distance - 1000;
-				camera.far = distance + 1000;
-				camera.position.set(width / 2, -height / 2, distance);
-				camera.updateProjectionMatrix();
-				tags.forEach((tag, i) => {
-					const point = points[i];
-					if (!point) return;
-					tag.fan = -THREE.MathUtils.degToRad(point.fanAngle ?? 0);
-					// The ring lies on the upper edge of the line
-					tag.x = point.x - left - (Math.sin(tag.fan) * line) / 2;
-					tag.y = point.y - top - (Math.cos(tag.fan) * line) / 2;
-					tag.group.position.set(tag.x, -tag.y, 0);
-					tag.group.rotation.z = tag.fan;
-					tag.group.scale.setScalar(cell);
-					tag.mask.position.set(point.x - left, top - point.y, 0);
-					tag.mask.rotation.z = -THREE.MathUtils.degToRad(point.angle ?? 0);
-					tag.mask.scale.set(20 * cell, line - 0.5, 1);
-				});
-				draw(0);
-			};
-
-			function draw(seconds: number) {
-				renderer.clear();
-				tags.forEach((tag, i) => {
-					tag.update(seconds);
-					const ring = tag.fan + tag.pose.ring;
-					const x = area.left + tag.x + Math.sin(ring) * REACH * cell;
-					const y = area.top + tag.y + Math.cos(ring) * REACH * cell;
-					const button = buttons[i];
-					if (button) {
-						button.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(-tag.fan - tag.pose.tag).toFixed(4)}rad) translate(-50%, ${-TAG_SIZE.hole * cell}px)`;
-					}
-				});
-				// One after the other, so neighbours overlap but never cut into each other
-				const order = tags.map((_, i) => i).sort((a, b) => Number(a === hovered) - Number(b === hovered));
-				for (const i of order) {
-					renderer.clearDepth();
-					renderer.render(tags[i].scene, camera);
-				}
-			}
-
-			const onTick = (_: number, dt: number) => {
-				// Keys that are scrolled out of the window don't need to swing
-				if (window.scrollY > area.top + area.height) return;
-				draw(dt / 1000);
-			};
-			push = (index, speed, turn) => tags[index].push(speed, turn);
+			const created = await createStage(canvas, sections);
+			if (stopped) return created.dispose();
+			stage = created;
+			pointer = pushWithPointer;
 			addTicker(onTick);
 			ready = true;
-
-			cleanup = () => {
-				removeTicker(onTick);
-				tags.forEach((tag) => tag.dispose());
-				maskShape.dispose();
-				maskMaterial.dispose();
-				light.dispose();
-				renderer.dispose();
-			};
 		}
 
 		start().catch((error) => {
@@ -163,7 +96,8 @@
 
 		return () => {
 			stopped = true;
-			cleanup();
+			removeTicker(onTick);
+			stage?.dispose();
 		};
 	});
 
@@ -171,13 +105,9 @@
 		document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 	}
 
-	// The pointer drags the tag along and turns it on the side it touches
 	function handlePointerMove(e: PointerEvent, index: number) {
 		hovered = index;
-		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const side = (e.clientX - box.left) / box.width - 0.5;
-		const way = Math.hypot(e.movementX, e.movementY);
-		push?.(index, (e.movementX / cell) * 6, (e.movementX / cell) * 0.12 + side * (way / cell) * 0.25);
+		if (stage) pointer?.(stage, index, e, cell);
 	}
 </script>
 

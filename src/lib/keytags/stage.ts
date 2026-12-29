@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import { base } from '$app/paths';
+import type { Project } from '$lib/types';
+import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, REACH, TAG_SIZE } from './keytag';
+
+/** Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left. */
+export async function createStage(canvas: HTMLCanvasElement, projects: Project[]) {
+	// Text on a canvas doesn't wait for its font
+	await document.fonts.load('700 40px Satoshi');
+
+	const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+	renderer.autoClear = false;
+	const light = studioLight(renderer);
+	const camera = new THREE.PerspectiveCamera();
+	const background = new THREE.Scene();
+	// Hides the back of a ring behind whatever it hangs on
+	const maskMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
+	const maskShape = new THREE.PlaneGeometry(1, 1);
+	let keyring: ReturnType<typeof createKeyring> | undefined;
+
+	const tags = projects.map(({ id, name, emoji }, key) => {
+		const keytag = createKeytag({
+			name,
+			key,
+			light,
+			icon: emoji && base + emoji,
+			iconUpright: id === 'about',
+			color: KEYTAG_COLORS[id] ?? '#726bff'
+		});
+		const mask = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(maskShape, maskMaterial);
+		mask.renderOrder = -1;
+		const scene = new THREE.Scene();
+		scene.environment = light.plastic;
+		scene.add(mask, keytag.group);
+		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1 };
+	});
+
+	return {
+		resize(width: number, height: number) {
+			renderer.setSize(width, height, false);
+			const distance = 4000;
+			camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / 2 / distance));
+			camera.aspect = width / height;
+			camera.near = distance - 1000;
+			camera.far = distance + 1000;
+			camera.position.set(width / 2, -height / 2, distance);
+			camera.updateProjectionMatrix();
+		},
+		/** Hangs a tag at a point, `fan` is its resting angle in radians and `cell` the size of one block. */
+		place(index: number, x: number, y: number, fan: number, cell: number) {
+			const tag = tags[index];
+			Object.assign(tag, { x, y, fan, cell });
+			tag.group.position.set(x, -y, 0);
+			tag.group.rotation.z = fan;
+			tag.group.scale.setScalar(cell);
+		},
+		/** The tag hangs on a straight line that is part of the page below. */
+		maskLine(index: number, x: number, y: number, turn: number, length: number, width: number) {
+			const { mask } = tags[index];
+			mask.position.set(x, -y, 0);
+			mask.rotation.z = turn;
+			mask.scale.set(length, width, 1);
+		},
+		/** All tags hang on one big ring. */
+		addKeyring(x: number, y: number, cell: number) {
+			keyring = createKeyring(light);
+			for (const mesh of [keyring.mesh, ...tags.map((tag) => tag.mask)]) {
+				mesh.geometry = keyring.mesh.geometry;
+				mesh.position.set(x, -y, 0);
+				mesh.scale.setScalar(cell);
+				// Leans forward, otherwise its top mirrors only the white ceiling light
+				mesh.rotation.x = 0.35;
+			}
+			background.add(keyring.mesh);
+		},
+		/** CSS transform that puts a TAG_SIZE element with its origin at the top left over the tag. */
+		cover(index: number, left = 0, top = 0) {
+			const { x, y, fan, cell, pose } = tags[index];
+			const ring = fan + pose.ring;
+			const holeX = left + x + Math.sin(ring) * REACH * cell;
+			const holeY = top + y + Math.cos(ring) * REACH * cell;
+			return `translate(${holeX.toFixed(1)}px, ${holeY.toFixed(1)}px) rotate(${(-fan - pose.tag).toFixed(4)}rad) translate(-50%, ${-TAG_SIZE.hole * cell}px)`;
+		},
+		push(index: number, speed: number, turn: number) {
+			tags[index].push(speed, turn);
+		},
+		/** The tag at index `front` is drawn above the others. */
+		draw(seconds: number, front = -1) {
+			for (const tag of tags) tag.update(seconds);
+			renderer.clear();
+			renderer.render(background, camera);
+			// One after the other, so neighbours overlap but never cut into each other
+			const order = tags.map((_, i) => i).sort((a, b) => Number(a === front) - Number(b === front));
+			for (const i of order) {
+				renderer.clearDepth();
+				renderer.render(tags[i].scene, camera);
+			}
+		},
+		dispose() {
+			for (const tag of tags) tag.dispose();
+			keyring?.dispose();
+			maskShape.dispose();
+			maskMaterial.dispose();
+			light.dispose();
+			renderer.dispose();
+			renderer.forceContextLoss();
+		}
+	};
+}
+
+export type Stage = Awaited<ReturnType<typeof createStage>>;
+
+/** Drags a tag along with the pointer and turns it on the side it touches. */
+export function pushWithPointer(stage: Stage, index: number, e: PointerEvent, cell: number) {
+	const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+	const side = (e.clientX - box.left) / box.width - 0.5;
+	const way = Math.hypot(e.movementX, e.movementY);
+	stage.push(index, (e.movementX / cell) * 6, (e.movementX / cell) * 0.12 + side * (way / cell) * 0.25);
+}

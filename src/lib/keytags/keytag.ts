@@ -42,6 +42,7 @@ const PRINT_SCALE = 40;
 // From the line to the lower inside of the ring, and where on it the key hangs
 export const REACH = RING - 4;
 const KEY_PLACE = 3;
+const KEYRING = 33;
 
 const middle = (COLUMNS - 1) / 2;
 const round = (x: number, y: number, cx: number, cy: number, radius: number) =>
@@ -63,8 +64,8 @@ const head: Cells = (x, y) => y < 10 - Math.floor(Math.abs(x - middle) / 2);
 const foot: Cells = (x, y) => head(x, ROWS - 1 - y);
 const part = (area: Cells): Cells => (x, y) => body(x, y) && !hole(x, y) && !pane(x, y) && area(x, y);
 
-const ring: Cells = (x, y) => {
-	const c = (RING - 1) / 2;
+const ring = (size: number): Cells => (x, y) => {
+	const c = (size - 1) / 2;
 	return round(x, y, c, c, c + 0.35) && !round(x, y, c, c, c - 1.1);
 };
 
@@ -78,7 +79,7 @@ function buildShared() {
 		foot: blockPlate(part(foot), COLUMNS, ROWS, PLATE),
 		frame: blockPlate(part((x, y) => !head(x, y) && !foot(x, y)), COLUMNS, ROWS, FRAME),
 		paper: new THREE.PlaneGeometry(PAPER.width, PAPER.height),
-		ring: blockPlate(ring, RING, RING, 1.1, 0.22).translate(0, 0, -0.55),
+		ring: blockPlate(ring(RING), RING, RING, 1.1, 0.22).translate(0, 0, -0.55),
 		key(shape: (typeof KEYS)[number]['shape']) {
 			if (!keys.has(shape)) keys.set(shape, blockPlate(keyCells(shape), KEY_COLUMNS, KEY_ROWS, 1));
 			return keys.get(shape)!;
@@ -315,6 +316,19 @@ function printPaper({ name, icon, iconUpright }: KeytagOptions) {
 		});
 	}
 	return texture;
+}
+
+/** The big ring that holds several keytags, its center is the origin. */
+export function createKeyring(light: KeytagOptions['light']) {
+	const material = chrome('#d5d9e0', '#b4bac5', light.chrome, KEYRING, KEYRING);
+	const geometry = blockPlate(ring(KEYRING), KEYRING, KEYRING, 1.1, 0.22).translate(0, 0, -0.55);
+	return {
+		mesh: new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(geometry, material),
+		dispose() {
+			geometry.dispose();
+			material.dispose();
+		}
+	};
 }
 
 /**
