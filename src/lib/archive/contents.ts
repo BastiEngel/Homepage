@@ -206,22 +206,46 @@ function tapeRoll() {
 	return group([new THREE.LatheGeometry(profile, 40), plain('#d9b36c', 0.8)]);
 }
 
-/** A football and what a workshop needs. */
+// Frees the parts of an object, so each can fly on its own
+function split(object: THREE.Object3D) {
+	object.updateMatrix();
+	const parts = [...object.children];
+	for (const part of parts) part.applyMatrix4(object.matrix);
+	return parts;
+}
+
+/** A football and what a workshop needs, in the order in which it leaves the box. */
 export function workshopItems(): Item[] {
-	const place = (object: THREE.Object3D, at: [number, number, number], away: [number, number], turn = [0, 0, 0]) => {
+	const place = (object: THREE.Object3D, at: [number, number, number], turn = [0, 0, 0]) => {
 		object.position.set(...at);
 		object.rotation.set(turn[0], turn[1], turn[2]);
-		return { object, away: new THREE.Vector2(...away) };
+		return object;
 	};
-	return [
-		place(football(), [168, 110, -20], [1, 0.3], [0.5, 0.4, 0.2]),
-		place(paperStack(), [-118, 0, 60], [-1, 0.6], [0, 0.03, 0]),
-		place(paperRoll(350, 27), [-244, 5, -146], [-1, -0.6], [0.02, 0, -0.14]),
-		place(paperRoll(310, 23), [-172, 3, -148], [-0.6, -1], [0.02, 0, -0.07]),
-		place(sprayCan(BLACK), [-72, 0, -132], [-0.2, -1], [0, 0.3, 0]),
-		place(sprayCan(WHITE, true), [4, 0, -140], [0.2, -1], [0, -0.4, 0]),
-		place(sprayCan(YELLOW), [78, 0, -138], [0.6, -1], [0, -0.2, 0]),
-		place(penCup(), [86, 0, 128], [0.3, 1]),
-		place(tapeRoll(), [222, 0, 124], [1, 1])
+	const [ream, note1, note2, note3, note4, note5, ...pens] = split(place(paperStack(), [-118, 0, 60], [0, 0.03, 0]));
+	const [cup, ...cupPens] = split(place(penCup(), [86, 0, 128]));
+	const order: [THREE.Object3D, number, number][] = [
+		[pens[0], -0.5, 1],
+		[place(football(), [168, 110, -20], [0.5, 0.4, 0.2]), 1, -0.2],
+		[cupPens[1], 0.2, 1],
+		[place(paperRoll(350, 27), [-244, 5, -146], [0.02, 0, -0.14]), -1, -0.3],
+		[pens[2], -0.1, 1],
+		[place(sprayCan(YELLOW), [78, 0, -138], [0, -0.2, 0]), 0.5, -1],
+		[cupPens[3], 0.8, 0.7],
+		[pens[1], -1, 0.3],
+		[place(tapeRoll(), [222, 0, 124]), 1, 0.5],
+		[note5, -0.8, 0.8],
+		[cupPens[0], 1, 0.3],
+		[place(sprayCan(BLACK), [-72, 0, -132], [0, 0.3, 0]), -0.5, -1],
+		[note4, 0.1, 1],
+		[cupPens[4], 0.5, 1],
+		[place(paperRoll(310, 23), [-172, 3, -148], [0.02, 0, -0.07]), -0.9, -0.7],
+		[note3, -1, 0.1],
+		[cupPens[2], 1, 0.9],
+		[place(sprayCan(WHITE, true), [4, 0, -140], [0, -0.4, 0]), 0.1, -1],
+		[note2, -0.4, 1],
+		[cup, 0.7, 1],
+		[note1, -1, 0.5],
+		[ream, -0.9, -0.1]
 	];
+	return order.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }));
 }

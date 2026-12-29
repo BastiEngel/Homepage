@@ -12,6 +12,9 @@ const FOV = 30;
 // The height of the navigation, the picture of a project page starts below it
 const NAV = 80;
 const OPENING = 2.3;
+// One object after the other leaves the box, all in seconds
+const GAP = 0.065;
+const FLIGHT = 0.95;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const phase = (time: number, from: number, to: number) => {
@@ -75,7 +78,11 @@ export async function createProbe(
 	contents.position.y = BOX.inner.floor + 0.006;
 	for (const { object } of items) contents.add(object);
 	scene.add(contents);
-	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.rotation.clone() }));
+	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
+	// The camera waits above the box until it's empty
+	const wait = items.length ? 0.9 : 0;
+	const axis = new THREE.Vector3();
+	const spin = new THREE.Quaternion();
 
 	// The picture of the project page lies on the floor of the box
 	const photo = await new THREE.TextureLoader().loadAsync(poster);
@@ -150,8 +157,8 @@ export async function createProbe(
 	function placeCamera(time: number) {
 		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
-		const rise = phase(time, 0.1, 1.35);
-		const dive = phase(time, 1.15, 2.15);
+		const rise = phase(time, 0.1, 1.35 + wait / 2);
+		const dive = phase(time, 1.15 + wait, 2.15 + wait);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
 		const { lerp } = THREE.MathUtils;
@@ -176,15 +183,19 @@ export async function createProbe(
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
 		items.forEach(({ object, away }, i) => {
-			const start = 0.45 + i * 0.03;
-			const lift = phase(time, start, start + 0.6);
-			const leave = phase(time, start + 0.25, start + 0.95);
+			const t = clamp((time - 0.4 - i * GAP) / FLIGHT);
+			// Up over the edge first, then faster and faster away
+			const lift = 1 - (1 - clamp(t / 0.6)) ** 2;
+			const leave = clamp((t - 0.3) / 0.7) ** 2;
 			const { at, turn } = rest[i];
-			object.position.set(at.x + away.x * leave * 900, at.y + lift * 420, at.z + away.y * leave * 700);
-			object.rotation.set(turn.x + leave * away.y, turn.y + leave * 0.6, turn.z - leave * away.x);
+			object.position.set(at.x + away.x * leave * 1700, at.y + lift * (480 + ((i * 83) % 170)), at.z + away.y * leave * 1700);
+			// Tumbles in the direction it flies, each at its own speed
+			spin.setFromAxisAngle(axis.set(away.y, 0, -away.x), t * t * (1.2 + ((i * 0.9) % 2)));
+			object.quaternion.copy(turn).premultiply(spin);
+			object.visible = t < 1;
 		});
-		paper.visible = time > 1.6;
-		page.opacity = phase(time, 1.75, 2.15);
+		paper.visible = time > 1.6 + wait;
+		page.opacity = phase(time, 1.75 + wait, 2.15 + wait);
 		// On top of everything while the box around it disappears
 		print.transparent = paper.visible;
 		print.depthTest = !paper.visible;
@@ -199,7 +210,7 @@ export async function createProbe(
 		moveItems(opening?.time ?? 0);
 		placeCamera(opening?.time ?? 0);
 		renderer.render(scene, camera);
-		if (opening && opening.time > OPENING) return opening.done();
+		if (opening && opening.time > OPENING + wait) return opening.done();
 		if (opening || Math.abs(turnTarget - turn) > 0.002) wake();
 		else last = 0;
 	}
