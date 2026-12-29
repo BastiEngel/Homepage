@@ -94,8 +94,7 @@
 
 		const redraw = () => warehouse?.redraw();
 		const darkMode = matchMedia('(prefers-color-scheme: dark)');
-		const updateColors = () =>
-			warehouse?.setBackground(getComputedStyle(document.body).backgroundColor, darkMode.matches);
+		const updateColors = () => warehouse?.setDark(darkMode.matches);
 		darkMode.addEventListener('change', updateColors);
 		const observer = new ResizeObserver(() => {
 			warehouse?.resize(stageEl.clientWidth, stageEl.clientHeight);

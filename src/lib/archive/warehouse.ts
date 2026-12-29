@@ -19,6 +19,12 @@ const SIZES = [
 const GAP = 0.85;
 const THICKNESS = 0.03;
 const FOV = 35;
+// How far the camera looks along the row instead of straight at it in radians, less on narrow screens
+const SIDEWAYS = 0.55;
+
+// The room, its background is also the fog that swallows the far stacks
+const DAY = { room: '#cfd4d8', floor: '#b4b9bd', sky: 1.5, sun: 0.5, lamp: 170 };
+const NIGHT = { room: '#14161a', floor: '#4b4f55', sky: 0.45, sun: 0.2, lamp: 150 };
 
 const LABEL = { width: 1.55, height: (1.55 * LABEL_HEIGHT) / LABEL_WIDTH };
 
@@ -68,21 +74,29 @@ export function createWarehouse(
 	renderer.shadowMap.type = THREE.PCFShadowMap;
 
 	const scene = new THREE.Scene();
-	const background = new THREE.Color('#ffffff');
+	const background = new THREE.Color(DAY.room);
 	scene.background = background;
-	const fog = new THREE.Fog('#ffffff', 6, 15);
+	const fog = new THREE.Fog(DAY.room, 6, 15);
 	scene.fog = fog;
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 40);
 
-	const sky = new THREE.HemisphereLight('#ffffff', '#d9d3cc', 2.1);
-	const sun = new THREE.DirectionalLight('#fff6ea', 2.2);
+	const sky = new THREE.HemisphereLight('#eef3f8', '#8b8f94', DAY.sky);
+	const sun = new THREE.DirectionalLight('#ffffff', DAY.sun);
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(2048, 2048);
 	sun.shadow.radius = 5;
 	sun.shadow.bias = -0.0004;
 	sun.shadow.normalBias = 0.02;
 	Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -6, near: 0.5, far: 36 });
-	scene.add(sky, sun, sun.target);
+	// Shines on the project in front, the others stay in the half-light
+	const lamp = new THREE.SpotLight('#ffe2bd', DAY.lamp, 0, 0.36, 0.85);
+	lamp.castShadow = true;
+	lamp.shadow.mapSize.set(1024, 1024);
+	lamp.shadow.radius = 4;
+	lamp.shadow.bias = -0.0004;
+	lamp.shadow.normalBias = 0.02;
+	Object.assign(lamp.shadow.camera, { near: 2, far: 16 });
+	scene.add(sky, sun, sun.target, lamp, lamp.target);
 
 	const manager = new THREE.LoadingManager(onReady);
 	const textures = new THREE.TextureLoader(manager);
@@ -140,9 +154,9 @@ export function createWarehouse(
 		positions[i] = positions[i - 1] + (sizes[i - 1].width + sizes[i].width) / 2 + GAP;
 	}
 
-	// Only the shadows are visible, so the floor runs into the background
-	const shadows = new THREE.ShadowMaterial({ opacity: 0.2 });
-	const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), shadows);
+	// Runs into the background through the fog
+	const ground = new THREE.MeshStandardMaterial({ color: DAY.floor, roughness: 1 });
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), ground);
 	floor.rotation.x = -Math.PI / 2;
 	floor.receiveShadow = true;
 	scene.add(floor);
@@ -351,6 +365,7 @@ export function createWarehouse(
 	// ── Movement ──────────────────────────────────────────────────────────
 
 	let distance = 6;
+	let sideways = SIDEWAYS;
 	let targetX = 0;
 	let currentX = 0;
 	let hovered = -1;
@@ -364,8 +379,8 @@ export function createWarehouse(
 	const nextLook = new THREE.Vector3();
 
 	function placeCamera() {
-		eye.set(currentX, 2.1, distance);
-		look.set(currentX, 0.95, 0);
+		eye.set(currentX - Math.sin(sideways) * distance, 1.9, Math.cos(sideways) * distance);
+		look.set(currentX + sideways * 0.9, camera.aspect < 1 ? 1.2 : 0.95, 0);
 		if (opening) {
 			// Rise above the open carton, then dive to the bottom
 			const x = positions[opening.index];
@@ -385,6 +400,8 @@ export function createWarehouse(
 		camera.lookAt(look);
 		sun.position.set(currentX - 5, 12, 9);
 		sun.target.position.set(currentX, 0, 0);
+		lamp.position.set(currentX - 2.2, 6.5, 5);
+		lamp.target.position.set(currentX, 0.8, 0);
 	}
 
 	function moveCarton(carton: Carton, index: number, dt: number) {
@@ -487,21 +504,24 @@ export function createWarehouse(
 			if (!width || !height) return;
 			camera.aspect = width / height;
 			camera.updateProjectionMatrix();
+			sideways = SIDEWAYS * Math.min(1, 0.45 + camera.aspect * 0.4);
 			// Far enough away to see a whole carton on narrow screens
 			const half = Math.tan((FOV / 2) * (Math.PI / 180));
 			const widest = Math.max(...sizes.map(({ width }) => width));
-			distance = Math.max(6.6, (widest + 0.35) / (2 * half * camera.aspect) + 0.9);
+			distance = Math.max(6, (widest + 0.35) / (2 * half * camera.aspect) + 0.9);
 			fog.near = distance + 0.5;
 			fog.far = distance + 15;
 			renderer.setSize(width, height, false);
 			wake();
 		},
-		setBackground(color: string, dark: boolean) {
-			background.set(color);
-			fog.color.set(color);
-			sky.intensity = dark ? 1.1 : 2.1;
-			sun.intensity = dark ? 1.6 : 2.2;
-			shadows.opacity = dark ? 0.55 : 0.2;
+		setDark(dark: boolean) {
+			const { room, floor, ...lights } = dark ? NIGHT : DAY;
+			background.set(room);
+			fog.color.set(room);
+			ground.color.set(floor);
+			sky.intensity = lights.sky;
+			sun.intensity = lights.sun;
+			lamp.intensity = lights.lamp;
 			wake();
 		},
 		redraw() {
