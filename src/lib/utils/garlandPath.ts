@@ -1,5 +1,5 @@
 import type { GarlandPoint } from '$lib/types';
-import { DESIGN_WIDTH, fitSegs, parseCubics, splitSeg, toPathD, type P, type Seg } from './fitPath';
+import { DESIGN_WIDTH, fitSegs, parseCubics, splitSeg, toPathD, type Measured, type P, type Seg } from './fitPath';
 
 // Start point of the SVG path in original coordinates
 const SVG_START_X = 272.04;
@@ -229,12 +229,12 @@ export function generateGarlandPath(
  * fanned out like keys on a keychain ring.
  */
 export function sampleFanPoints(
-	pathElement: SVGPathElement,
+	line: Measured,
 	count: number,
 	heroHeight: number,
 	viewportWidth: number = 1440
 ): GarlandPoint[] {
-	const totalLength = pathElement.getTotalLength();
+	const totalLength = line.length;
 
 	// Sample densely to find the first local maximum of y (the valley dip)
 	let valleyDist = 0;
@@ -243,7 +243,7 @@ export function sampleFanPoints(
 
 	for (let i = 1; i <= 500; i++) {
 		const dist = (i / 500) * totalLength;
-		const pt = pathElement.getPointAtLength(dist);
+		const pt = line.at(dist);
 
 		if (pt.y > heroHeight) break;
 
@@ -273,10 +273,10 @@ export function sampleFanPoints(
 	const points: GarlandPoint[] = [];
 	for (let i = 0; i < count; i++) {
 		const dist = Math.max(0, Math.min(totalLength, startDist + i * anchorSpread));
-		const pt = pathElement.getPointAtLength(dist);
+		const pt = line.at(dist);
 
-		const ptA = pathElement.getPointAtLength(Math.max(0, dist - delta));
-		const ptB = pathElement.getPointAtLength(Math.min(totalLength, dist + delta));
+		const ptA = line.at(Math.max(0, dist - delta));
+		const ptB = line.at(Math.min(totalLength, dist + delta));
 		const angle = Math.atan2(ptB.y - ptA.y, ptB.x - ptA.x) * (180 / Math.PI);
 
 		const fanAngle = startAngle - i * fanStep;
@@ -284,11 +284,4 @@ export function sampleFanPoints(
 	}
 
 	return points;
-}
-
-/**
- * Get total length of an SVG path.
- */
-export function getPathLength(pathElement: SVGPathElement): number {
-	return pathElement.getTotalLength();
 }

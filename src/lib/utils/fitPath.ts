@@ -87,6 +87,29 @@ export function sampleSegs(segs: Seg[], perSeg = 16): Sample[] {
 	return out;
 }
 
+export interface Measured { length: number; at: (distance: number) => { x: number; y: number } }
+
+/** Same as getTotalLength() and getPointAtLength(), which take half a millisecond per call on long paths. */
+export function measureSegs(segs: Seg[]): Measured {
+	const pts = sampleSegs(segs, 64);
+	const length = pts.length ? pts[pts.length - 1].s : 0;
+	return {
+		length,
+		at(distance) {
+			let low = 0;
+			let high = pts.length - 1;
+			while (high - low > 1) {
+				const middle = (low + high) >> 1;
+				if (pts[middle].s <= distance) low = middle;
+				else high = middle;
+			}
+			const a = pts[low], b = pts[high];
+			const t = b.s > a.s ? Math.min(1, Math.max(0, (distance - a.s) / (b.s - a.s))) : 0;
+			return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+		}
+	};
+}
+
 export function splitSeg([p0, p1, p2, p3]: Seg): [Seg, Seg] {
 	const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 	const q0 = mid(p0, p1), q1 = mid(p1, p2), q2 = mid(p2, p3);

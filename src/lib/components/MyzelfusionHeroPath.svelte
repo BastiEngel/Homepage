@@ -7,6 +7,7 @@
 		driftBranches,
 		fitSegs,
 		makeReveal,
+		measureSegs,
 		parseCubics,
 		revealTipY,
 		scaleSegs,
@@ -130,14 +131,17 @@
 		let branchReverse: boolean[] = [];     // true = animate end→start (top-to-bottom)
 		let branchDataBuilt = false;
 
+		const measure = (el: SVGPathElement) => measureSegs(parseCubics(el.getAttribute('d') ?? ''));
+
 		function buildMainLUT() {
 			if (!mainPathEl) return;
-			const total = mainPathEl.getTotalLength();
+			const line = measure(mainPathEl);
+			const total = line.length;
 			if (total <= 0) return;
 			const step = Math.max(1, Math.round(total / 2000));
 			mainLUT = [];
 			for (let d = 0; d < total; d += step) {
-				const p = mainPathEl.getPointAtLength(d);
+				const p = line.at(d);
 				mainLUT.push({ x: p.x, y: p.y });
 			}
 			mainLUTStep = step;
@@ -159,16 +163,19 @@
 
 			// Sample each branch for parent-detection (used by other branches)
 			const branchSamples: { x: number; y: number; d: number }[][] = [];
+			const branchEnds: [LUTEntry, LUTEntry][] = [];
 			for (let i = 0; i < n; i++) {
-				const len = branchEls[i].getTotalLength();
+				const line = measure(branchEls[i]);
+				const len = line.length;
 				branchLengths[i] = len;
 				const step = Math.max(1, Math.round(len / 200));
 				const samples: { x: number; y: number; d: number }[] = [];
 				for (let d = 0; d <= len; d += step) {
-					const p = branchEls[i].getPointAtLength(d);
+					const p = line.at(d);
 					samples.push({ x: p.x, y: p.y, d });
 				}
 				branchSamples.push(samples);
+				branchEnds.push([line.at(0), line.at(len)]);
 			}
 
 			// Pass 1: find junction endpoint (start or end) by min distance to parent.
@@ -178,8 +185,7 @@
 			for (let i = 0; i < n; i++) {
 				const el = branchEls[i];
 				const L = branchLengths[i];
-				const startPt = el.getPointAtLength(0);
-				const endPt   = el.getPointAtLength(L);
+				const [startPt, endPt] = branchEnds[i];
 
 				let bestDistS = Infinity, triggerS = 0, parentS = -1;
 				let bestDistE = Infinity, triggerE = 0, parentE = -1;

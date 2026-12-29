@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { generateGarlandPath, lineWidth, sampleFanPoints, phoneScale } from '$lib/utils/garlandPath';
-	import { DESIGN_WIDTH, makeReveal, parseCubics, revealTipY } from '$lib/utils/fitPath';
+	import { DESIGN_WIDTH, makeReveal, measureSegs, parseCubics, revealTipY, type Measured } from '$lib/utils/fitPath';
 	import { createGlassLine, LOOKS } from '$lib/utils/glassLine';
 	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
@@ -79,20 +79,17 @@
 	let charCumWidths: number[] = [];
 	let oneRepeatPx = 0;
 
-	function buildPathLUT(el: SVGPathElement) {
-		const total = el.getTotalLength();
+	function buildPathLUT(line: Measured) {
+		const total = line.length;
 		if (total <= 0) return;
-		// Native getPointAtLength() on this many-segment path costs ~0.5ms/call —
-		// the old 4000-sample LUT made two calls per sample (8000 total, ~4s wall
-		// time). 600 samples is still finer than a marquee character (~25px) and
-		// needs only one call per sample (angle comes from consecutive points).
+		// Still finer than a marquee character (~25px)
 		const SAMPLE_COUNT = 600;
 		const step = Math.max(1, total / SAMPLE_COUNT);
 		const raw: { x: number; y: number }[] = [];
 		for (let d = 0; d < total; d += step) {
-			raw.push(el.getPointAtLength(d));
+			raw.push(line.at(d));
 		}
-		raw.push(el.getPointAtLength(total));
+		raw.push(line.at(total));
 		const lut: LUTEntry[] = [];
 		for (let i = 0; i < raw.length; i++) {
 			const p1 = raw[i];
@@ -376,7 +373,7 @@
 			if (onpoints && featuredCount > 0) {
 				tick().then(() => {
 					if (!pathElement) return;
-					const points = sampleFanPoints(pathElement, featuredCount, hh, pageWidth).map((p) => ({
+					const points = sampleFanPoints(measureSegs(parseCubics(pathD)), featuredCount, hh, pageWidth).map((p) => ({
 						...p,
 						x: p.x,
 						y: p.y * yScale + yShift
@@ -389,7 +386,8 @@
 
 		tick().then(() => {
 			if (!pathElement) return;
-			const len = pathElement.getTotalLength();
+			const line = measureSegs(parseCubics(pathD));
+			const len = line.length;
 			if (len <= 0) return;
 
 			totalLength = len;
@@ -397,7 +395,7 @@
 			// On phones the line starts out drawn all the way behind the first tile
 			const drawnTo = pageWidth < 768 ? Math.max(hh, window.innerHeight / yScale) : hh;
 			for (let i = 0; i <= 100; i++) {
-				const pt = pathElement.getPointAtLength((i / 100) * len);
+				const pt = line.at((i / 100) * len);
 				if (pt.y > drawnTo) {
 					heroPathFraction = i / 100;
 					break;
@@ -405,7 +403,7 @@
 				if (i === 100) heroPathFraction = 1;
 			}
 
-			buildPathLUT(pathElement);
+			buildPathLUT(line);
 			currentLUT = pathLUT;
 
 			if (canvasEl) {
@@ -414,7 +412,7 @@
 			}
 
 			if (onpoints && featuredCount > 0) {
-				const points = sampleFanPoints(pathElement, featuredCount, hh, pageWidth).map((p) => ({
+				const points = sampleFanPoints(line, featuredCount, hh, pageWidth).map((p) => ({
 					...p,
 					x: p.x,
 					y: p.y * yScale + yShift
