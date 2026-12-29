@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // Everything in millimeters like the box, the origin is the middle of its floor
 const BLACK = '#17171a';
 const WHITE = '#f1efe9';
-const PURPLE = '#210a3d';
+const YELLOW = '#f5b800';
 
 export interface Item {
 	object: THREE.Object3D;
@@ -110,7 +110,7 @@ function canLabel(color: string) {
 	source.width = 512;
 	source.height = 384;
 	const ctx = source.getContext('2d')!;
-	const ink = color === WHITE ? BLACK : WHITE;
+	const ink = color === BLACK ? WHITE : BLACK;
 	ctx.fillStyle = color;
 	ctx.fillRect(0, 0, 512, 384);
 	ctx.fillStyle = ink;
@@ -164,7 +164,7 @@ function marker(color: string) {
 function penCup() {
 	const profile = [[0, 0], [38, 0], [41, 105], [38, 105], [35, 4], [0, 4]].map(([x, y]) => new THREE.Vector2(x, y));
 	const cup = group([new THREE.LatheGeometry(profile, 32), plain('#2b2d31', 0.5)]);
-	const colors = [BLACK, PURPLE, WHITE, PURPLE, BLACK];
+	const colors = [BLACK, YELLOW, WHITE, YELLOW, BLACK];
 	colors.forEach((color, i) => {
 		const pen = marker(color);
 		const angle = (i / colors.length) * Math.PI * 2;
@@ -185,7 +185,7 @@ function paperStack() {
 		stack.add(sheet);
 		y += height;
 	});
-	[PURPLE, WHITE, BLACK].forEach((color, i) => {
+	[YELLOW, WHITE, BLACK].forEach((color, i) => {
 		const pen = marker(color);
 		pen.position.set(-30 + i * 14, y + 9, -50 + i * 36);
 		pen.rotation.y = 0.25 - i * 0.16;
@@ -220,7 +220,7 @@ export function workshopItems(): Item[] {
 		place(paperRoll(310, 23), [-172, 3, -148], [-0.6, -1], [0.02, 0, -0.07]),
 		place(sprayCan(BLACK), [-72, 0, -132], [-0.2, -1], [0, 0.3, 0]),
 		place(sprayCan(WHITE, true), [4, 0, -140], [0.2, -1], [0, -0.4, 0]),
-		place(sprayCan(PURPLE), [78, 0, -138], [0.6, -1], [0, -0.2, 0]),
+		place(sprayCan(YELLOW), [78, 0, -138], [0.6, -1], [0, -0.2, 0]),
 		place(penCup(), [86, 0, 128], [0.3, 1]),
 		place(tapeRoll(), [222, 0, 124], [1, 1])
 	];
