@@ -3,13 +3,13 @@
 	import { base } from '$app/paths';
 	import GlassLines from '$lib/components/GlassLines.svelte';
 	import {
+		contentFit,
 		DESIGN_WIDTH,
 		END_GAP,
 		fitSegs,
 		makeReveal,
 		measureSegs,
 		parseCubics,
-		projectScale,
 		revealTipY,
 		scaleSegs,
 		spacedPoints,
@@ -33,6 +33,7 @@
 	let svgH = $state(7737.26);
 	let rawPathD = $state('');
 
+	let svgEl: SVGSVGElement | undefined = $state();
 	let pathEl: SVGPathElement | undefined = $state();
 
 	let glass: ReturnType<typeof GlassLines> | undefined = $state();
@@ -41,23 +42,23 @@
 
 	let pageWidth   = $state(1440);
 	let pageHeight  = $state(0);
-	let pageScale   = $state(1);
+	let content     = $state.raw({ scale: 1, origin: 0 });
 
-	let vwScale     = $derived(Math.min(1, pageWidth / pageScale / 1440));
+	let vwScale     = $derived(Math.min(1, pageWidth / 1440));
 	let yShift      = $derived(-78 * vwScale * vwScale);
-	let svgTop      = $derived((topOffset * vwScale + yShift) * pageScale);
-	let svgLeft     = $derived(pageWidth * (1 - pathScale * pathScaleX) / 2);
-	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * pageScale);
+	let svgTop      = $derived(content.origin + (topOffset * vwScale + yShift - content.origin) * content.scale);
+	let svgLeft     = $derived(pageWidth * (1 - pathScale * pathScaleX * content.scale) / 2);
+	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * content.scale);
 
 	// Below the design width the page is taller than the drawing — the line is
 	// extended so it ends END_GAP px above the page end, as it does on desktop.
-	let narrow = $derived(pageWidth / pageScale < DESIGN_WIDTH);
+	let narrow = $derived(pageWidth < DESIGN_WIDTH);
 
 	function fit(segs: Seg[]): Seg[] {
-		const sx = (pageWidth / svgW) * pathScale * pathScaleX;
-		const sy = (pageWidth / svgW) * pathScale * 1.002;
+		const sx = (pageWidth / svgW) * pathScale * pathScaleX * content.scale;
+		const sy = (pageWidth / svgW) * pathScale * 1.002 * content.scale;
 		const scaled = scaleSegs(segs, sx, sy);
-		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6).segs : scaled;
+		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6 * content.scale).segs : scaled;
 	}
 
 	let rawSegs = $derived(parseCubics(rawPathD));
@@ -79,7 +80,7 @@
 
 	function recalc() {
 		pageWidth    = window.innerWidth;
-		pageScale    = projectScale();
+		content      = contentFit(svgEl);
 		pageHeight   = document.documentElement.scrollHeight;
 		cachedInnerH = window.innerHeight;
 		cachedPageH  = pageHeight;
@@ -185,6 +186,7 @@
 />
 
 <svg
+	bind:this={svgEl}
 	class="pointer-events-none absolute z-0"
 	style="top: {svgTop}px; left: {svgLeft}px; transform: scaleY(1); transform-origin: top center; overflow: visible;"
 	width={pageWidth}

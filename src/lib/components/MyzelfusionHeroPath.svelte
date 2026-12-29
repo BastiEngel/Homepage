@@ -3,6 +3,7 @@
 	import { base } from '$app/paths';
 	import GlassLines from '$lib/components/GlassLines.svelte';
 	import {
+		contentFit,
 		DESIGN_WIDTH,
 		END_GAP,
 		driftBranches,
@@ -10,7 +11,6 @@
 		makeReveal,
 		measureSegs,
 		parseCubics,
-		projectScale,
 		revealTipY,
 		scaleSegs,
 		spacedPoints,
@@ -41,13 +41,14 @@
 
 	let pageWidth = $state(1440);
 	let pageHeight = $state(0);
-	let pageScale = $state(1);
+	let content = $state.raw({ scale: 1, origin: 0 });
 
-	let vwScale = $derived(Math.min(1, pageWidth / pageScale / 1440));
+	let vwScale = $derived(Math.min(1, pageWidth / 1440));
 	let yShift = $derived(-78 * vwScale * vwScale);
-	let svgTop = $derived((topOffset * vwScale + yShift) * pageScale);
-	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * pageScale);
-	let sx = $derived((pageWidth / svgW) * pathScale);
+	let svgTop = $derived(content.origin + (topOffset * vwScale + yShift - content.origin) * content.scale);
+	let svgLeft = $derived((pageWidth * (1 - content.scale)) / 2);
+	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * content.scale);
+	let sx = $derived((pageWidth / svgW) * pathScale * content.scale);
 	let sy = $derived(sx * 1.002 * pathScaleY);
 
 	function scalePath(d: string, scaleX: number, scaleY: number): string {
@@ -62,9 +63,9 @@
 	// Below the design width the page is taller than the drawing — the line is
 	// extended so it ends END_GAP px above the page end, as it does on desktop.
 	let narrow = $derived.by(() => {
-		if (!rawMainD || !pageHeight || pageWidth / pageScale >= DESIGN_WIDTH) return null;
+		if (!rawMainD || !pageHeight || pageWidth >= DESIGN_WIDTH) return null;
 		const main = scaleSegs(parseCubics(rawMainD), sx, sy);
-		const { segs, drift } = fitSegs(main, pageHeight - END_GAP - svgTop, pageWidth * 0.6);
+		const { segs, drift } = fitSegs(main, pageHeight - END_GAP - svgTop, pageWidth * 0.6 * content.scale);
 		const branches = rawBranchDs.map((d) => scaleSegs(parseCubics(d), sx, sy));
 		return {
 			main: toPathD(segs),
@@ -79,7 +80,12 @@
 	let branchPathDs = $derived(narrow?.branches ?? rawBranchDs.map((d) => scalePath(d, sx, sy)));
 
 	let glassLines = $derived(
-		mainPathD ? [mainPathD, ...branchPathDs].map((d) => spacedPoints(measureSegs(parseCubics(d)), 8)) : []
+		mainPathD
+			? [mainPathD, ...branchPathDs].map((d) => {
+					const { points, step } = spacedPoints(measureSegs(parseCubics(d)), 8);
+					return { points: points.map(({ x, y }) => ({ x: x + svgLeft, y })), step };
+				})
+			: []
 	);
 
 	let cachedScrollY = 0;
@@ -90,12 +96,12 @@
 
 	function recalc() {
 		pageWidth = window.innerWidth;
-		pageScale = projectScale();
+		content = contentFit(svgEl);
 		pageHeight = document.documentElement.scrollHeight;
 		cachedInnerH = window.innerHeight;
 		cachedPageH = pageHeight;
 		cachedScrollY = window.scrollY;
-		cachedSy = (pageWidth / svgW) * pathScale * 1.002;
+		cachedSy = (pageWidth / svgW) * pathScale * 1.002 * content.scale;
 		cachedSvgTop = svgTop;
 	}
 
@@ -424,8 +430,8 @@
 
 <svg
 	bind:this={svgEl}
-	class="pointer-events-none absolute left-0 z-0"
-	style="top: {svgTop}px; transform-origin: top center; overflow: visible;"
+	class="pointer-events-none absolute z-0"
+	style="top: {svgTop}px; left: {svgLeft}px; transform-origin: top center; overflow: visible;"
 	width={pageWidth}
 	height={1}
 	aria-hidden="true"

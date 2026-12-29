@@ -10,9 +10,22 @@
 export type P = [number, number];
 export type Seg = [P, P, P, P];
 
-/** Size of the project pages compared to the drawing. */
-export const projectScale = () =>
-	parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--project-scale')) || 1;
+/**
+ * The drawings match content at full size. Where the project pages are scaled down, the line
+ * shrinks as much as the text column does, seen from the lower edge of the cover (`origin`).
+ */
+export function contentFit(svg: Element | undefined) {
+	const style = getComputedStyle(document.documentElement);
+	const scale = parseFloat(style.getPropertyValue('--project-scale')) || 1;
+	const rem = parseFloat(style.fontSize);
+	const column = (zoom: number) => Math.min(56 * rem * zoom, window.innerWidth - 6 * rem * zoom);
+	const main = svg?.parentElement;
+	const cover = main?.querySelector('.hero-media');
+	return {
+		scale: Math.min(1, column(scale) / column(1)),
+		origin: main && cover ? cover.getBoundingClientRect().bottom - main.getBoundingClientRect().top : 0
+	};
+}
 
 export const DESIGN_WIDTH = 1440;
 
