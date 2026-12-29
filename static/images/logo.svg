@@ -23,6 +23,12 @@
       .cls-3 {
         stroke-miterlimit: 10;
       }
+
+      @media (prefers-color-scheme: dark) {
+        .cls-1, .cls-2, .cls-3 {
+          stroke: #ececf2;
+        }
+      }
     </style>
   </defs>
   <g id="Ebene_1-2" data-name="Ebene 1">

@@ -332,7 +332,7 @@
 	.logo-circle,
 	.logo-c {
 		fill: none;
-		stroke: #1d1d1b;
+		stroke: currentColor;
 		stroke-width: 2px;
 	}
 
@@ -341,8 +341,7 @@
 	}
 
 	.logo-dot {
-		fill: #fff;
-		stroke: #1d1d1b;
+		stroke: currentColor;
 		stroke-width: 2px;
 		stroke-linecap: round;
 		stroke-linejoin: round;
@@ -350,7 +349,7 @@
 
 	.logo-bump {
 		fill: none;
-		stroke: #1d1d1b;
+		stroke: currentColor;
 		stroke-width: 2px;
 		stroke-linecap: round;
 		stroke-linejoin: round;
