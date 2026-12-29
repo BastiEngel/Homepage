@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { base } from '$app/paths';
 	import Nav from '$lib/components/Nav.svelte';
 	import { largest, projects } from '$lib/content';
 	import { yearValue } from '$lib/archive/label';
@@ -8,10 +9,29 @@
 	let canvas: HTMLCanvasElement;
 	let probe: Awaited<ReturnType<typeof createProbe>> | undefined;
 	let over = $state(false);
+	let href = '';
+	let opening = false;
 
 	function onPointer(event: PointerEvent) {
 		const { clientWidth, clientHeight } = canvas;
 		over = probe?.point((event.clientX / clientWidth) * 2 - 1, (event.clientY / clientHeight) * 2 - 1) ?? false;
+	}
+
+	async function open(event: MouseEvent) {
+		if (opening || !probe) return;
+		onPointer(event as PointerEvent);
+		if (!over) return;
+		opening = true;
+		over = false;
+		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await probe.open();
+		location.assign(href);
+	}
+
+	// The browser's back button can bring this page back as it was left
+	function onPageShow(event: PageTransitionEvent) {
+		if (!event.persisted) return;
+		opening = false;
+		probe?.close();
 	}
 
 	onMount(() => {
@@ -19,12 +39,18 @@
 		const oldestFirst = [...projects].sort((a, b) => yearValue(a) - yearValue(b));
 		const number = Number(new URLSearchParams(location.search).get('n')) || oldestFirst.length;
 		const project = oldestFirst[number - 1];
+		href = `${base}/projects/${project.id}`;
+		const isVideo = project.coverType === 'video';
+		const sources = {
+			poster: largest(isVideo ? project.tile : project.cover),
+			video: isVideo ? base + project.cover : undefined
+		};
 		const darkMode = matchMedia('(prefers-color-scheme: dark)');
 		const updateColors = () => probe?.setDark(darkMode.matches);
 		darkMode.addEventListener('change', updateColors);
 		const observer = new ResizeObserver(() => probe?.resize(canvas.clientWidth, canvas.clientHeight));
 		import('$lib/archive/probe')
-			.then(({ createProbe }) => createProbe(canvas, project, number, largest(project.tile)))
+			.then(({ createProbe }) => createProbe(canvas, project, number, sources))
 			.then((created) => {
 				if (destroyed) return created.dispose();
 				probe = created;
@@ -42,6 +68,8 @@
 
 <svelte:head><meta name="robots" content="noindex" /></svelte:head>
 
+<svelte:window onpageshow={onPageShow} />
+
 <Nav />
 
 <canvas
@@ -50,5 +78,6 @@
 	class:cursor-pointer={over}
 	onpointermove={onPointer}
 	onpointerdown={onPointer}
+	onclick={open}
 	onpointerleave={() => probe?.leave()}
 ></canvas>

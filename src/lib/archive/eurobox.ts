@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // All sizes of the container are in millimeters, one unit is 25 cm
-const SCALE = 1 / 250;
+export const SCALE = 1 / 250;
 const HALF = { x: 299, z: 199 };
 const HEIGHT = 420;
 const FOOT = 12;
@@ -18,6 +18,8 @@ export const BOX = {
 	width: 2 * HALF.x * SCALE,
 	depth: 2 * HALF.z * SCALE,
 	height: HEIGHT * SCALE,
+	// The free space inside
+	inner: { width: 2 * (HALF.x - DEEP - 5) * SCALE, depth: 2 * (HALF.z - DEEP - 5) * SCALE, floor: (FOOT + 5) * SCALE },
 	// Front of the smooth wall between the ribs
 	wall: (HALF.z - DEEP) * SCALE
 };
@@ -123,59 +125,24 @@ function lidGeometry() {
 	]).scale(SCALE, SCALE, SCALE);
 }
 
-// The front shows the photo, the sides only its outermost colors
-function contentGeometry(width: number, height: number, depth: number) {
-	const geometry = new THREE.BoxGeometry(width, height, depth);
-	const { uv } = geometry.attributes;
-	// Four corners per side in the order +x, -x, +y, -y, +z, -z
-	for (let i = 0; i < 16; i++) {
-		const side = Math.floor(i / 4);
-		if (side === 0) uv.setX(i, 0.97 + uv.getX(i) * 0.03);
-		if (side === 1) uv.setX(i, uv.getX(i) * 0.03);
-		if (side === 2) uv.setY(i, 0.97 + uv.getY(i) * 0.03);
-		if (side === 3) uv.setY(i, uv.getY(i) * 0.03);
-	}
-	return geometry;
-}
-
-/** A translucent Euro container with a glowing photo in it. */
-export function createEurobox(photo: THREE.Texture) {
-	const group = new THREE.Group();
+/** A translucent Euro container with a separate lid. */
+export function createEurobox() {
 	const plastic = new THREE.MeshPhysicalMaterial({
 		color: '#f4f7f8',
 		// Not quite clear, the rest is the milky surface
-		transmission: 0.88,
+		transmission: 0.9,
 		thickness: 0.12,
-		ior: 1.45,
-		specularIntensity: 1
+		ior: 1.45
 	});
 	const body = new THREE.Mesh(boxGeometry(), plastic);
 	const lid = new THREE.Mesh(lidGeometry(), plastic);
-	body.castShadow = lid.castShadow = true;
-
-	// Ends below the rim, so it's never seen directly without the lid
-	const size = { width: BOX.width - 0.28, height: BOX.height - 0.4, depth: BOX.depth - 0.5 };
-	const light = new THREE.MeshBasicMaterial({ map: photo, toneMapped: false });
-	const content = new THREE.Mesh(contentGeometry(size.width, size.height, size.depth), light);
-	content.position.y = 0.1 + size.height / 2;
-	group.add(content, body, lid);
-
+	const group = new THREE.Group().add(body, lid);
 	return {
 		group,
 		lid,
-		/** Fills the front of the content with the loaded photo. */
-		fit() {
-			const { width, height } = photo.image as HTMLImageElement;
-			const ratio = width / height / (size.width / size.height);
-			photo.repeat.set(Math.min(1, 1 / ratio), Math.min(1, ratio));
-			photo.offset.set((1 - photo.repeat.x) / 2, (1 - photo.repeat.y) / 2);
-		},
 		/** From 0, only colors and shapes shine through, to 1, almost clear. */
 		setClear(clear: number) {
-			plastic.roughness = 0.5 - 0.36 * clear;
-		},
-		setGlow(glow: number) {
-			light.color.setScalar(glow);
+			plastic.roughness = 0.36 - 0.26 * clear;
 		}
 	};
 }
