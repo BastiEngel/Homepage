@@ -12,6 +12,8 @@ export interface KeytagOptions {
 	iconUpright?: boolean;
 	/** Which of the keys hangs behind the tag */
 	key?: number;
+	/** The breeze moves neighbours almost at the same time */
+	together?: boolean;
 	light: StudioLight;
 }
 
@@ -349,7 +351,7 @@ export function createKeyring(light: StudioLight) {
  * Satoshi has to be loaded before, the name is drawn into a texture.
  */
 export function createKeytag(options: KeytagOptions) {
-	const { color, key = 0, light } = options;
+	const { color, key = 0, together, light } = options;
 	const parts = (shared ??= buildShared());
 	const plastic = acrylic(color, 0.38, light.dark);
 	const metal = chrome('#f4f5f8', color, light, RING, RING);
@@ -386,7 +388,13 @@ export function createKeytag(options: KeytagOptions) {
 	keyMesh.position.set(0, -(KEY_ROWS / 2 - KEY_HOLE_TOP), -0.5);
 	keyGroup.add(keyMesh);
 
-	const swing = createSwing({ ringLength: REACH, keyRest: key % 2 ? 0.42 : -0.42, phase: key * 1.7 });
+	const swing = createSwing({
+		ringLength: REACH,
+		// Among leaning neighbours all keys hang on the right, there the next tag lies above them
+		keyRest: together || key % 2 ? 0.42 : -0.42,
+		keyFollows: together,
+		phase: key * (together ? 0.04 : 1.7)
+	});
 
 	function update(seconds: number) {
 		const { ring, tag: tagAngle, key: keyAngle, ringYaw, tagYaw } = swing.update(seconds);

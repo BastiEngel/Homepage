@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { base } from '$app/paths';
 import type { Project } from '$lib/types';
-import { collide, measureGaps } from './collide';
-import { createSwing, STEP } from './swing';
+import { collide } from './collide';
+import { STEP } from './swing';
 import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, REACH, TAG_SIZE } from './keytag';
 
 /**
  * Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left.
- * With `collisions` neighbours bump into each other, for that they have to hang from left to right.
+ * With `collisions` neighbours bump into and lean on each other, for that they have to hang from left to right.
  */
 export async function createStage(canvas: HTMLCanvasElement, projects: Project[], collisions = false) {
 	// Text on a canvas doesn't wait for its font
@@ -32,6 +32,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		const keytag = createKeytag({
 			name,
 			key,
+			together: collisions,
 			light,
 			icon: emoji && base + emoji,
 			iconUpright: id === 'about',
@@ -45,16 +46,14 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1 };
 	});
 
-	// Gaps between the neighbours while they hang still
-	const stillSwing = createSwing({ ringLength: REACH, keyRest: 0 });
-	let gaps: number[] = [];
+	let plateWidth = TAG_SIZE.width;
 
 	function move(seconds: number) {
 		if (!collisions) return tags.forEach((tag) => tag.update(seconds));
 		const steps = Math.ceil(Math.min(seconds, 0.1) / STEP);
 		for (let i = 0; i < steps; i++) {
 			for (const tag of tags) tag.update(Math.min(seconds, 0.1) / steps);
-			collide(tags, gaps);
+			collide(tags, plateWidth);
 		}
 	}
 
@@ -77,9 +76,10 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			tag.group.rotation.z = fan;
 			tag.group.scale.setScalar(cell);
 		},
-		/** Call it once all tags have their place. */
-		rest() {
-			gaps = measureGaps(tags.map((tag) => ({ ...tag, swing: stillSwing })));
+		/** Lets placed tags fall against each other before they are seen. A smaller `width` lets them overlap. */
+		settle(width: number) {
+			plateWidth = width;
+			for (let i = 0; i < 60; i++) move(0.1);
 		},
 		/** The tag hangs on a straight line that is part of the page below. */
 		maskLine(index: number, x: number, y: number, turn: number, length: number, width: number) {

@@ -22,6 +22,9 @@
 	let fallback = $state(false);
 	let hovered = -1;
 
+	// In blocks
+	const TAG_WIDTH = 19;
+
 	// Size of one block in px
 	let cell = $derived.by(() => {
 		const phone = phoneScale(viewportWidth);
@@ -54,12 +57,11 @@
 		points.slice(0, sections.length).forEach((point, i) => {
 			const x = point.x - area.left;
 			const y = point.y - area.top;
-			const fan = (-(point.fanAngle ?? 0) * Math.PI) / 180;
-			// The ring lies on the upper edge of the line
-			stage!.place(i, x - (Math.sin(fan) * line) / 2, y - (Math.cos(fan) * line) / 2, fan, cell);
+			// The ring lies on the upper edge of the line. All tags hang straight down, they fan out by leaning on each other
+			stage!.place(i, x, y - line / 2, 0, cell);
 			stage!.maskLine(i, x, y, (-(point.angle ?? 0) * Math.PI) / 180, 20 * cell, line - 0.5);
 		});
-		stage.rest();
+		stage.settle(Math.min(TAG_WIDTH, viewportWidth / cell / sections.length - 1));
 		draw(0);
 	});
 

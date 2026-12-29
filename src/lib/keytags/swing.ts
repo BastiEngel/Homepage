@@ -7,6 +7,8 @@ export interface SwingOptions {
 	ringLength: number;
 	/** The angle at which the key rests beside the tag */
 	keyRest: number;
+	/** `keyRest` is measured from the tag, even if that leans on its neighbour */
+	keyFollows?: boolean;
 	/** Different start for the breeze */
 	phase?: number;
 }
@@ -49,7 +51,7 @@ const angle = (from: Weight, to: Weight) => Math.atan2(to.x - from.x, from.y - t
 
 export type Swing = ReturnType<typeof createSwing>;
 
-export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
+export function createSwing({ ringLength, keyRest, keyFollows, phase = 0 }: SwingOptions) {
 	const weight = (x: number, y: number, w: number): Weight => ({ x, y, vx: 0, vy: 0, w });
 	const line = weight(0, 0, 0);
 	const contact = weight(0, -ringLength, 5);
@@ -66,7 +68,7 @@ export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
 		time += STEP;
 		const breeze = Math.sin(time * 1.1) * 7 + Math.sin(time * 2.7 + phase) * 5;
 		// The key leans on the tag instead of hanging straight down
-		const lean = Math.sin(keyRest) * GRAVITY;
+		const lean = Math.sin(keyRest + (keyFollows ? angle(contact, tag) : 0)) * GRAVITY;
 		const before = moving.map(({ x, y }) => [x, y]);
 		for (const m of moving) {
 			m.vx += (breeze + (m === key ? lean : 0)) * STEP;
@@ -127,6 +129,12 @@ export function createSwing({ ringLength, keyRest, phase = 0 }: SwingOptions) {
 			tag.y += y * shift * t;
 			yawSpeed = Math.min(Math.max(yawSpeed + turn, -MAX_TURN), MAX_TURN);
 		},
+		/** Turns the tag a bit further and faster. */
+		turn(yaw: number, speed: number) {
+			state.tagYaw += yaw;
+			yawSpeed += speed;
+		},
+		turnSpeed: () => yawSpeed,
 		update(seconds: number) {
 			rest = Math.min(rest + seconds, 0.1);
 			for (; rest >= STEP; rest -= STEP) step();

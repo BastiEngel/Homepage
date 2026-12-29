@@ -11,12 +11,13 @@ export interface Body {
 }
 
 // All sizes in cells
-const HALF_WIDTH = 9.5;
 // From the hole to the center of the round end, the place where neighbours meet
 const FOOT = 38;
 // Hard plastic clicks, but it doesn't bounce for long
 const BOUNCE = 0.45;
 const SPIN = 0.022;
+// Plates that touch turn together
+const RUB = 0.04;
 
 /** A place on the axis of the plate in page directions, `along` cells below the ring. */
 function place({ swing, x, y, fan, cell }: Body, along: number) {
@@ -53,21 +54,22 @@ const closest = (left: Body, right: Body) => {
 		: { ...b, foot: right, plate: left, side: -1 };
 };
 
-/** The gaps between neighbours, ordered from left to right. */
-export const measureGaps = (bodies: Body[]) =>
-	bodies.slice(1).map((right, i) => closest(bodies[i], right).gap);
+function rub(a: Swing, b: Swing) {
+	const yaw = (b.state.tagYaw - a.state.tagYaw) * RUB * 0.5;
+	const speed = (b.turnSpeed() - a.turnSpeed()) * RUB * 0.5;
+	a.turn(yaw, speed);
+	b.turn(-yaw, -speed);
+}
 
-/**
- * Lets neighbours bump into each other. Their heads overlap on the line, so plates
- * that hang closer than their width already touch at their gap in `rest`.
- */
-export function collide(bodies: Body[], rest: number[]) {
-	for (let i = 0; i < rest.length; i++) {
+/** Lets neighbours, ordered from left to right, bump into and lean on each other. Their heads overlap on the line. */
+export function collide(bodies: Body[], plateWidth: number) {
+	for (let i = 0; i < bodies.length - 1; i++) {
 		const { foot, plate, side, gap, along, nx, ny, tip } = closest(bodies[i], bodies[i + 1]);
 		// A plate that is turned away is narrower
-		const width = (body: Body) => HALF_WIDTH * Math.abs(Math.cos(body.swing.state.tagYaw));
-		const depth = Math.min(width(foot) + width(plate), rest[i] - 0.5) - gap;
+		const width = (body: Body) => (plateWidth / 2) * Math.abs(Math.cos(body.swing.state.tagYaw));
+		const depth = width(foot) + width(plate) - gap;
 		if (depth <= 0) continue;
+		rub(foot.swing, plate.swing);
 
 		const hit = place(plate, along);
 		const speed = (tip.vx - hit.vx) * nx + (tip.vy - hit.vy) * ny;
