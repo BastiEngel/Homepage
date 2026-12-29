@@ -99,14 +99,14 @@ export async function pivotItems(): Promise<Item[]> {
 	add('left', SEAT_TURN, Math.PI - SEAT_TURN);
 	add('head', SEAT_TURN, 0.9);
 	add('column', SEAT_TURN, -1.2);
-	// In real size on both sides of the stool
-	const tools = [
-		[pliers('pump'), 236, 62, 0.12, 0.2],
-		[pliers('combination'), -240, 34, -0.1, 2.9],
-		[pliers('cutter'), 195, -114, 0.9, -0.6]
+	// A small pile in the front right corner, the top one leaves first
+	const pile = [
+		[pliers('pump'), 158, 36, 118, 1.86, 0.9],
+		[pliers('combination'), 176, 22, 120, 1.3, 0.1],
+		[pliers('cutter'), 166, 8, 122, -1.42, 0.5]
 	] as const;
-	for (const [object, x, z, turn, away] of tools) {
-		object.position.set(x, 8, z);
+	for (const [object, x, y, z, turn, away] of pile) {
+		object.position.set(x, y, z);
 		object.rotation.y = turn;
 		items.push({ object, away: new THREE.Vector2(Math.cos(away), Math.sin(away)) });
 	}
