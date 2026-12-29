@@ -50,9 +50,9 @@
 		darkMode.addEventListener('change', updateColors);
 		const observer = new ResizeObserver(() => probe?.resize(canvas.clientWidth, canvas.clientHeight));
 		import('$lib/archive/probe')
-			.then(({ createProbe }) => createProbe(canvas, project, number, sources))
+			.then(({ createProbe }) => (destroyed ? undefined : createProbe(canvas, project, number, sources)))
 			.then((created) => {
-				if (destroyed) return created.dispose();
+				if (destroyed || !created) return created?.dispose();
 				probe = created;
 				updateColors();
 				observer.observe(canvas);

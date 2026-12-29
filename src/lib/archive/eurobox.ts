@@ -131,18 +131,13 @@ export function createEurobox() {
 		color: '#f4f7f8',
 		// Not quite clear, the rest is the milky surface
 		transmission: 0.9,
+		// Blurs the content, so only colors and shapes shine through
+		roughness: 0.36,
 		thickness: 0.12,
 		ior: 1.45
 	});
 	const body = new THREE.Mesh(boxGeometry(), plastic);
 	const lid = new THREE.Mesh(lidGeometry(), plastic);
 	const group = new THREE.Group().add(body, lid);
-	return {
-		group,
-		lid,
-		/** From 0, only colors and shapes shine through, to 1, almost clear. */
-		setClear(clear: number) {
-			plastic.roughness = 0.36 - 0.26 * clear;
-		}
-	};
+	return { group, lid };
 }

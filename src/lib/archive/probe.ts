@@ -138,38 +138,36 @@ export async function createProbe(
 	card.position.set(-BOX.width / 2 + 0.64, 0.34, BOX.wall + 0.004);
 	scene.add(card);
 
-	let clear = 0;
-	let clearTarget = 0;
 	let turn = -0.5;
 	let turnTarget = -0.5;
 	let distance = 7;
 	let frame = 0;
 	let last = 0;
 	let opening: { time: number; done: () => void } | undefined;
-	const eye = new THREE.Vector3();
-	const look = new THREE.Vector3();
-	const next = new THREE.Vector3();
+	camera.rotation.order = 'YXZ';
 
+	// Circles around a point, which unlike lookAt also works straight from above
 	function placeCamera(time: number) {
-		eye.set(Math.sin(turn) * distance, 2.4, Math.cos(turn) * distance);
-		look.set(0, 0.8, 0);
-		if (time > 0) {
-			// Rise above the open box, then down until the picture lies where the project page shows it
-			const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
-			const rise = phase(time, 0.1, 1.25);
-			const dive = phase(time, 1.2, 2.15);
-			next.set(0, BOX.height + (BOX.width * 0.6) / half, 0.02);
-			eye.lerp(next, rise);
-			look.lerp(next.set(0, 0, 0), rise);
-			const pixel = picture.scale.x / canvas.clientWidth;
-			const nav = NAV * parseFloat(getComputedStyle(document.documentElement).fontSize);
-			const z = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - nav) * pixel;
-			next.set(0, picture.position.y + picture.scale.x / 2 / half, z + 0.001);
-			eye.lerp(next, dive);
-			look.lerp(next.set(0, 0, z), dive);
-		}
-		camera.position.copy(eye);
-		camera.lookAt(look);
+		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
+		// Rise above the open box, then down until the picture lies where the project page shows it
+		const rise = phase(time, 0.1, 1.35);
+		const dive = phase(time, 1.15, 2.15);
+		const pixel = picture.scale.x / canvas.clientWidth;
+		const nav = NAV * parseFloat(getComputedStyle(document.documentElement).fontSize);
+		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - nav) * pixel;
+		const { lerp } = THREE.MathUtils;
+
+		const around = turn * (1 - rise);
+		const down = lerp(Math.atan2(1.6, distance), Math.PI / 2, rise);
+		const above = BOX.height + (BOX.width * 0.6) / half;
+		const away = lerp(lerp(Math.hypot(1.6, distance), above, rise), picture.scale.x / 2 / half, dive);
+		const flat = Math.cos(down) * away;
+		camera.position.set(
+			Math.sin(around) * flat,
+			lerp(0.8 * (1 - rise), picture.position.y, dive) + Math.sin(down) * away,
+			Math.cos(around) * flat + end * dive
+		);
+		camera.rotation.set(-down, around, 0);
 	}
 
 	function moveItems(time: number) {
@@ -197,15 +195,13 @@ export async function createProbe(
 		frame = 0;
 		const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
 		last = now;
-		clear += (clearTarget - clear) * (1 - Math.exp(-7 * dt));
 		turn += (turnTarget - turn) * (1 - Math.exp(-5 * dt));
 		if (opening) opening.time += dt;
-		box.setClear(clear);
 		moveItems(opening?.time ?? 0);
 		placeCamera(opening?.time ?? 0);
 		renderer.render(scene, camera);
 		if (opening && opening.time > OPENING) return opening.done();
-		if (opening || Math.abs(clearTarget - clear) + Math.abs(turnTarget - turn) > 0.002) wake();
+		if (opening || Math.abs(turnTarget - turn) > 0.002) wake();
 		else last = 0;
 	}
 
@@ -221,7 +217,6 @@ export async function createProbe(
 			if (opening) return false;
 			raycaster.setFromCamera(new THREE.Vector2(x, -y), camera);
 			const over = raycaster.intersectObject(box.group).length > 0;
-			clearTarget = Number(over);
 			if (over) loadVideo();
 			turnTarget = -0.5 + x * 0.25;
 			wake();
@@ -229,7 +224,6 @@ export async function createProbe(
 		},
 		leave() {
 			if (opening) return;
-			clearTarget = 0;
 			turnTarget = -0.5;
 			wake();
 		},
@@ -259,7 +253,6 @@ export async function createProbe(
 		},
 		/** Opens the lid and flies to the picture on the floor. */
 		open() {
-			clearTarget = 1;
 			return new Promise<void>((done) => {
 				opening = { time: 0, done };
 				playVideo();
@@ -268,7 +261,6 @@ export async function createProbe(
 		},
 		close() {
 			opening = undefined;
-			clearTarget = 0;
 			video?.pause();
 			print.map = photo;
 			print.needsUpdate = true;

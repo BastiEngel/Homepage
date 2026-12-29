@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Everything in millimeters like the box, the origin is the middle of its floor
-const COLORS = ['#e5391f', '#f6b90a', '#1f5fd6', '#16924f', '#1b1c1f'];
+const BLACK = '#17171a';
+const WHITE = '#f1efe9';
+const PURPLE = '#210a3d';
 
 export interface Item {
 	object: THREE.Object3D;
@@ -99,12 +101,54 @@ function football() {
 const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.3, metalness: 0.8 });
 const white = plain('#f4f2ec', 0.85);
 
-function sprayCan(color: string) {
-	return group(
-		[mergeGeometries([cylinder(33, 4, 0), cylinder(32, 12, 150, 20), cylinder(9, 6, 162)]), metal],
-		[cylinder(32, 146, 4), plain(color, 0.35)],
-		[mergeGeometries([cylinder(22, 34, 160, 21), cylinder(7, 8, 194)]), plain(color, 0.5)]
-	);
+const lathe = (profile: number[][], segments = 48) =>
+	new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+
+// The printed label around a can
+function canLabel(color: string) {
+	const source = document.createElement('canvas');
+	source.width = 512;
+	source.height = 384;
+	const ctx = source.getContext('2d')!;
+	const ink = color === WHITE ? BLACK : WHITE;
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 512, 384);
+	ctx.fillStyle = ink;
+	ctx.fillRect(0, 322, 512, 6);
+	for (const x of [0, 256]) {
+		ctx.beginPath();
+		ctx.arc(x + 128, 120, 46, 0, Math.PI * 2);
+		ctx.fill();
+		ctx.fillRect(x + 82, 200, 92, 12);
+		for (let i = 0; i < 4; i++) ctx.fillRect(x + 82, 232 + i * 16, 92 - (i % 2) * 24, 4);
+	}
+	const map = new THREE.CanvasTexture(source);
+	map.colorSpace = THREE.SRGBColorSpace;
+	map.anisotropy = 4;
+	return new THREE.MeshStandardMaterial({ map, roughness: 0.32 });
+}
+
+function sprayCan(color: string, open = false) {
+	const label = new THREE.CylinderGeometry(32.5, 32.5, 142, 48, 1, true).translate(0, 77, 0);
+	// Seams at both ends, the domed shoulder and the cup with the valve
+	const tin = lathe([
+		[0, 3], [29, 3], [31, 0], [33.4, 0.8], [33.8, 3], [33.4, 5.2], [32.4, 6], [32.4, 148],
+		[33.4, 148.8], [33.8, 151], [33.2, 153.2], [31, 154], [29.5, 158], [26, 162.5], [21, 166], [17, 167.5],
+		[17.6, 169.5], [17, 171.5], [14.5, 172], [13, 169], [5, 168], [4.5, 174], [0, 174]
+	]);
+	const parts: [THREE.BufferGeometry, THREE.Material][] = [
+		[tin, metal],
+		[label, canLabel(color)]
+	];
+	if (open) {
+		const nozzle = lathe([[0, 172], [7.5, 172], [8, 174], [8, 184], [7, 186.5], [4, 187], [0, 186]], 28);
+		const jet = new THREE.CylinderGeometry(2, 2, 2, 16).rotateX(Math.PI / 2).translate(0, 180, 7.8);
+		parts.push([nozzle, white], [jet, plain(BLACK)]);
+	} else {
+		const cap = lathe([[29.8, 155], [30.6, 156], [30, 190], [28.8, 193.5], [26, 195], [0, 195.6]]);
+		parts.push([cap, plain(color, 0.45)]);
+	}
+	return group(...parts);
 }
 
 // Lies along x
@@ -120,9 +164,10 @@ function marker(color: string) {
 function penCup() {
 	const profile = [[0, 0], [38, 0], [41, 105], [38, 105], [35, 4], [0, 4]].map(([x, y]) => new THREE.Vector2(x, y));
 	const cup = group([new THREE.LatheGeometry(profile, 32), plain('#2b2d31', 0.5)]);
-	COLORS.forEach((color, i) => {
+	const colors = [BLACK, PURPLE, WHITE, PURPLE, BLACK];
+	colors.forEach((color, i) => {
 		const pen = marker(color);
-		const angle = (i / COLORS.length) * Math.PI * 2;
+		const angle = (i / colors.length) * Math.PI * 2;
 		pen.position.set(Math.cos(angle) * 19, 78, Math.sin(angle) * 19);
 		pen.rotation.set(Math.sin(angle) * 0.13, 0, Math.PI / 2 - Math.cos(angle) * 0.13);
 		cup.add(pen);
@@ -135,24 +180,25 @@ function paperStack() {
 	const sheets = [['#f4f2ec', 26], ['#f4f2ec', 5], ['#ffd84d', 4], ['#f4f2ec', 6], ['#ff9fb6', 3], ['#f4f2ec', 4]] as const;
 	let y = 0;
 	sheets.forEach(([color, height], i) => {
-		const sheet = group([new THREE.BoxGeometry(210, height, 297).translate(0, y + height / 2, 0), plain(color, 0.9)]);
-		sheet.rotation.y = Math.sin(i * 2.4) * 0.07;
+		const sheet = group([new THREE.BoxGeometry(297, height, 210).translate(0, y + height / 2, 0), plain(color, 0.9)]);
+		sheet.rotation.y = Math.sin(i * 2.4) * 0.04;
 		stack.add(sheet);
 		y += height;
 	});
-	COLORS.slice(0, 3).forEach((color, i) => {
+	[PURPLE, WHITE, BLACK].forEach((color, i) => {
 		const pen = marker(color);
-		pen.position.set(-45 + i * 14, y + 9, -70 + i * 30);
-		pen.rotation.y = 0.5 - i * 0.35;
+		pen.position.set(-30 + i * 14, y + 9, -50 + i * 36);
+		pen.rotation.y = 0.25 - i * 0.16;
 		stack.add(pen);
 	});
 	return stack;
 }
 
 function paperRoll(length: number, radius: number) {
-	const wall = [[radius - 5, 0], [radius, 0], [radius, length], [radius - 5, length], [radius - 5, 0]];
-	const roll = new THREE.LatheGeometry(wall.map(([x, y]) => new THREE.Vector2(x, y)), 32);
-	return group([roll, plain('#efe9dc', 0.9)], [cylinder(radius + 0.8, 12, length * 0.6), plain('#e5391f', 0.7)]);
+	const roll = lathe([[radius - 5, 0], [radius, 0], [radius, length], [radius - 5, length], [radius - 5, 0]]);
+	// Only around the outside, the roll stays hollow
+	const band = lathe([[radius, 0], [radius + 1, 0], [radius + 1, 12], [radius, 12]]).translate(0, length * 0.6, 0);
+	return group([roll, plain('#efe9dc', 0.9)], [band, plain('#e5391f', 0.7)]);
 }
 
 function tapeRoll() {
@@ -168,14 +214,14 @@ export function workshopItems(): Item[] {
 		return { object, away: new THREE.Vector2(...away) };
 	};
 	return [
-		place(football(), [165, 110, 12], [1, 0.7], [0.5, 0.4, 0.2]),
-		place(paperStack(), [-120, 0, 14], [-1, 0.6], [0, 0.12, 0]),
-		place(paperRoll(350, 27), [-240, 2, -145], [-1, -0.6], [0.05, 0, -0.16]),
-		place(paperRoll(310, 23), [-172, 2, -152], [-0.6, -1], [0.02, 0, -0.1]),
-		place(sprayCan(COLORS[0]), [-38, 48, -110], [-0.2, -1], [0, 0, 0]),
-		place(sprayCan(COLORS[2]), [38, 0, -138], [0.2, -1]),
-		place(sprayCan(COLORS[1]), [112, 0, -140], [0.6, -1]),
-		place(penCup(), [32, 0, 122], [0.1, 1]),
-		place(tapeRoll(), [222, 0, 126], [1, 1])
+		place(football(), [168, 110, -20], [1, 0.3], [0.5, 0.4, 0.2]),
+		place(paperStack(), [-118, 0, 60], [-1, 0.6], [0, 0.03, 0]),
+		place(paperRoll(350, 27), [-244, 5, -146], [-1, -0.6], [0.02, 0, -0.14]),
+		place(paperRoll(310, 23), [-172, 3, -148], [-0.6, -1], [0.02, 0, -0.07]),
+		place(sprayCan(BLACK), [-72, 0, -132], [-0.2, -1], [0, 0.3, 0]),
+		place(sprayCan(WHITE, true), [4, 0, -140], [0.2, -1], [0, -0.4, 0]),
+		place(sprayCan(PURPLE), [78, 0, -138], [0.6, -1], [0, -0.2, 0]),
+		place(penCup(), [86, 0, 128], [0.3, 1]),
+		place(tapeRoll(), [222, 0, 124], [1, 1])
 	];
 }
