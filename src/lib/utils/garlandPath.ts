@@ -260,12 +260,12 @@ export function sampleFanPoints(
 	// Spread anchor points along the path around the valley, scaled with viewport
 	const vwScale = Math.min(1, viewportWidth / 1440);
 	const isPhone = viewportWidth < PHONE_WIDTH;
-	const anchorSpread = totalLength * 0.004 * (isPhone ? 0.93 : Math.max(0.5, vwScale));
+	const anchorSpread = totalLength * 0.004 * (isPhone ? 0.93 : Math.max(0.5, vwScale) * 1.1);
 	const totalAnchorSpan = anchorSpread * (count - 1);
 	const startDist = valleyDist - totalAnchorSpan / 2;
 
 	// Fan angles: spread evenly around center, narrower on phones so the big keys fit
-	const fanStep = count > 1 ? (isPhone ? 68 : 80) / (count - 1) : 0;
+	const fanStep = count > 1 ? (isPhone ? 54 : 80) / (count - 1) : 0;
 	const totalFanSpread = fanStep * (count - 1);
 	const startAngle = totalFanSpread / 2;
 

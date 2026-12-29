@@ -24,13 +24,13 @@
 	// Size of one block in px
 	let cell = $derived.by(() => {
 		const phone = phoneScale(viewportWidth);
-		return 5.9 * (phone ? 0.48 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth / 1440) * 0.9)));
+		return 7.1 * (phone ? 0.44 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth / 1440) * 0.9)));
 	});
 	let line = $derived(lineWidth(viewportWidth));
 
 	// The part of the page the keytags can reach, so the canvas stays small
 	let area = $derived.by(() => {
-		const reach = 58 * cell;
+		const reach = 67 * cell;
 		const spare = 30 * cell;
 		const ends = points.map(({ x, y, fanAngle = 0 }) => {
 			const fan = (fanAngle * Math.PI) / 180;
