@@ -177,7 +177,7 @@ function penCup() {
 
 function paperStack() {
 	const stack = new THREE.Group();
-	const sheets = [['#f4f2ec', 26], ['#f4f2ec', 5], ['#ffd84d', 4], ['#f4f2ec', 6], ['#ff9fb6', 3], ['#f4f2ec', 4]] as const;
+	const sheets = [['#f4f2ec', 26], ['#f4f2ec', 5], ['#ffd84d', 4], ['#f4f2ec', 6], ['#f4f2ec', 3], ['#f4f2ec', 4]] as const;
 	let y = 0;
 	sheets.forEach(([color, height], i) => {
 		const sheet = group([new THREE.BoxGeometry(297, height, 210).translate(0, y + height / 2, 0), plain(color, 0.9)]);
@@ -198,7 +198,7 @@ function paperRoll(length: number, radius: number) {
 	const roll = lathe([[radius - 5, 0], [radius, 0], [radius, length], [radius - 5, length], [radius - 5, 0]]);
 	// Only around the outside, the roll stays hollow
 	const band = lathe([[radius, 0], [radius + 1, 0], [radius + 1, 12], [radius, 12]]).translate(0, length * 0.6, 0);
-	return group([roll, plain('#efe9dc', 0.9)], [band, plain('#e5391f', 0.7)]);
+	return group([roll, plain('#efe9dc', 0.9)], [band, plain(BLACK, 0.7)]);
 }
 
 function tapeRoll() {
