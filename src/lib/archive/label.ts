@@ -1,10 +1,11 @@
 import type { Project } from '$lib/types';
 
 export const LABEL_WIDTH = 1200;
-export const LABEL_HEIGHT = 840;
+export const LABEL_HEIGHT = 740;
 
 const INK = '#1a1a1a';
 const HAND = "'Caveat', cursive";
+const PRINT = "'Sligoil Micro', monospace";
 
 export function yearText(project: Project): string {
 	return project.subtitle?.match(/20\d{2}(\/\d{2})?/)?.[0] ?? '';
@@ -14,13 +15,6 @@ export function yearText(project: Project): string {
 export function yearValue(project: Project): number {
 	const [year, next] = yearText(project).split('/');
 	return Number(year) + (next ? 0.5 : 0);
-}
-
-// The discipline tagline is the first line after the role that contains "|".
-// Lines without one are credits.
-function category(project: Project): string {
-	const lines = project.subtitle?.split('\n') ?? [];
-	return lines.slice(1).find((line) => line.includes('|')) ?? lines[1] ?? lines[0] ?? '';
 }
 
 // Slight per-character jitter, so repeated letters don't look like a font.
@@ -69,47 +63,42 @@ function fitted(
 		size -= 2;
 		lines = wrap(ctx, text, box.width, size);
 	}
-	lines.forEach((line, i) => handwrite(ctx, line, box.x, box.y + size * (0.78 + i * 0.95), size));
+	const top = box.y + (box.height - lines.length * size * 0.95) / 2;
+	lines.forEach((line, i) => handwrite(ctx, line, box.x, top + size * (0.72 + i * 0.95), size));
 }
 
-export function drawLabel(canvas: HTMLCanvasElement, project: Project) {
+export function drawLabel(canvas: HTMLCanvasElement, project: Project, number: number, icon?: CanvasImageSource) {
 	canvas.width = LABEL_WIDTH;
 	canvas.height = LABEL_HEIGHT;
 	const ctx = canvas.getContext('2d')!;
-	ctx.fillStyle = '#f1eee8';
+	ctx.fillStyle = '#f7f3ea';
 	ctx.fillRect(0, 0, LABEL_WIDTH, LABEL_HEIGHT);
 
-	const left = 50;
-	const top = 76;
-	const width = LABEL_WIDTH - 2 * left;
-	const height = LABEL_HEIGHT - top - 50;
-	const split = left + width * 0.72;
-	const rows = [0, 170, 300, 430, height].map((y) => top + y);
+	const edge = 40;
+	const right = LABEL_WIDTH - edge;
+	const row = edge + 250;
+	const block = edge + 560;
+	const split = block + 250;
 
-	ctx.strokeStyle = INK;
-	ctx.lineWidth = 4;
-	ctx.strokeRect(left, top, width, height);
+	ctx.strokeStyle = ctx.fillStyle = INK;
+	ctx.lineWidth = 10;
+	ctx.strokeRect(edge, edge, right - edge, LABEL_HEIGHT - 2 * edge);
 	ctx.beginPath();
-	for (const y of rows.slice(1, -1)) {
-		ctx.moveTo(left, y);
-		ctx.lineTo(left + width, y);
-	}
-	ctx.moveTo(split, rows[0]);
-	ctx.lineTo(split, rows[1]);
+	ctx.moveTo(edge, row);
+	ctx.lineTo(right, row);
+	ctx.moveTo(split, edge);
+	ctx.lineTo(split, row);
 	ctx.stroke();
 
-	const field = (name: string, text: string, row: number, size: number, x = left, right = left + width) => {
-		ctx.fillStyle = INK;
-		ctx.font = "400 17px 'Satoshi', sans-serif";
-		ctx.letterSpacing = '2px';
-		ctx.fillText(name.toUpperCase(), x + 20, rows[row + 1] - 13);
-		ctx.letterSpacing = '0px';
-		const box = { x: x + 20, y: rows[row] + 12, width: right - x - 40, height: rows[row + 1] - rows[row] - 46 };
-		fitted(ctx, text, box, size);
-	};
-	field('title', project.name, 0, 124, left, split);
-	field('year', yearText(project), 0, 82, split);
-	field('subtitle', project.shortSubtitle ?? '', 1, 70);
-	field('category', category(project), 2, 70);
-	field('description', project.description ?? '', 3, 70);
+	ctx.fillRect(edge, edge, block - edge, row - edge);
+	ctx.fillStyle = '#f7f3ea';
+	ctx.font = `700 112px ${PRINT}`;
+	ctx.fillText('ARCHIVE', edge + 34, edge + 116, block - edge - 68);
+	ctx.fillText(`No. ${String(number).padStart(2, '0')}`, edge + 34, edge + 216);
+
+	ctx.fillStyle = INK;
+	if (icon) ctx.drawImage(icon, block + 25, edge + 25, 200, 200);
+	fitted(ctx, yearText(project), { x: split + 24, y: edge + 70, width: right - split - 48, height: 130 }, 110);
+	const name = { x: edge + 50, y: row + 50, width: right - edge - 100, height: LABEL_HEIGHT - edge - row - 80 };
+	fitted(ctx, project.name, name, 330);
 }

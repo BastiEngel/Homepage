@@ -8,7 +8,7 @@ export interface WarehouseProject {
 	stamp?: string;
 }
 
-// Project cartons, repeated in this order. The label needs a width of 1.85.
+// Project cartons, repeated in this order.
 const SIZES = [
 	{ width: 2.35, height: 1.5, depth: 1.6, turn: -0.07, z: 0 },
 	{ width: 1.85, height: 1.95, depth: 1.45, turn: 0.16, z: -0.35 },
@@ -22,11 +22,20 @@ const FOV = 35;
 // How far the camera looks along the row instead of straight at it in radians, less on narrow screens
 const SIDEWAYS = 0.55;
 
-// The room, its background is also the fog that swallows the far stacks
-const DAY = { room: '#cfd4d8', floor: '#b4b9bd', sky: 1.5, sun: 0.5, lamp: 170 };
-const NIGHT = { room: '#14161a', floor: '#4b4f55', sky: 0.45, sun: 0.2, lamp: 150 };
+const DAY = { sky: 1.9, sun: 0.9, lamp: 120 };
+const NIGHT = { sky: 0.7, sun: 0.35, lamp: 130 };
 
-const LABEL = { width: 1.55, height: (1.55 * LABEL_HEIGHT) / LABEL_WIDTH };
+// Print of a carton and the room around it by day and night, repeated in this order
+const COLORS = [
+	{ print: '#e8431c', day: '#f4b6c2', night: '#3b1023' },
+	{ print: '#2546d8', day: '#f3c04a', night: '#3a2503' },
+	{ print: '#0d8557', day: '#c9b8f0', night: '#1f1440' },
+	{ print: '#f7b500', day: '#94c3ee', night: '#0a2140' },
+	{ print: '#ef5b98', day: '#9fdabd', night: '#06301f' }
+];
+
+// Share of the front that is printed, above and below the bare cardboard shows
+const PRINTED = 0.78;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -74,13 +83,13 @@ export function createWarehouse(
 	renderer.shadowMap.type = THREE.PCFShadowMap;
 
 	const scene = new THREE.Scene();
-	const background = new THREE.Color(DAY.room);
+	const background = new THREE.Color(COLORS[0].day);
 	scene.background = background;
-	const fog = new THREE.Fog(DAY.room, 6, 15);
+	const fog = new THREE.Fog(COLORS[0].day, 6, 15);
 	scene.fog = fog;
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 40);
 
-	const sky = new THREE.HemisphereLight('#eef3f8', '#8b8f94', DAY.sky);
+	const sky = new THREE.HemisphereLight('#ffffff', '#b0aaa4', DAY.sky);
 	const sun = new THREE.DirectionalLight('#ffffff', DAY.sun);
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(2048, 2048);
@@ -89,7 +98,7 @@ export function createWarehouse(
 	sun.shadow.normalBias = 0.02;
 	Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -6, near: 0.5, far: 36 });
 	// Shines on the project in front, the others stay in the half-light
-	const lamp = new THREE.SpotLight('#ffe2bd', DAY.lamp, 0, 0.36, 0.85);
+	const lamp = new THREE.SpotLight('#fff0dc', DAY.lamp, 0, 0.36, 0.85);
 	lamp.castShadow = true;
 	lamp.shadow.mapSize.set(1024, 1024);
 	lamp.shadow.radius = 4;
@@ -103,7 +112,9 @@ export function createWarehouse(
 
 	// ── Materials ─────────────────────────────────────────────────────────
 
-	const cardboard = new THREE.MeshStandardMaterial({ map: cardboardTexture('#c99f6d'), roughness: 0.95 });
+	// Everything but the project cartons takes on the color of the room
+	const scenery = new THREE.MeshStandardMaterial({ roughness: 1 });
+	const cardboard = new THREE.MeshStandardMaterial({ map: cardboardTexture('#d3a973'), roughness: 0.95 });
 	const inside = new THREE.MeshStandardMaterial({ map: cardboardTexture('#b88d5c'), roughness: 1 });
 	const tape = new THREE.MeshStandardMaterial({
 		color: '#dcb87d',
@@ -112,7 +123,7 @@ export function createWarehouse(
 		opacity: 0.8
 	});
 
-	function cardboardTexture(color: string) {
+	function cardboardTexture(color: string, print?: string) {
 		const size = 512;
 		const source = document.createElement('canvas');
 		source.width = source.height = size;
@@ -127,6 +138,17 @@ export function createWarehouse(
 		for (let i = 0; i < 2600; i++) {
 			ctx.fillStyle = random() > 0.5 ? 'rgba(255, 240, 215, 0.13)' : 'rgba(80, 45, 15, 0.12)';
 			ctx.fillRect(random() * size, random() * size, 1 + random() * 7, 1);
+		}
+		if (print) {
+			// Ink on cardboard, a bit worn along its edges
+			const top = (size * (1 - PRINTED)) / 2;
+			ctx.fillStyle = print;
+			ctx.globalAlpha = 0.95;
+			for (let x = 0; x < size; x += 4) {
+				const worn = random() * 1.5;
+				ctx.fillRect(x, top + worn, 4, size - 2 * top - worn - random() * 1.5);
+			}
+			ctx.globalAlpha = 1;
 		}
 		const texture = new THREE.CanvasTexture(source);
 		texture.colorSpace = THREE.SRGBColorSpace;
@@ -155,7 +177,7 @@ export function createWarehouse(
 	}
 
 	// Runs into the background through the fog
-	const ground = new THREE.MeshStandardMaterial({ color: DAY.floor, roughness: 1 });
+	const ground = new THREE.MeshStandardMaterial({ roughness: 1 });
 	const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), ground);
 	floor.rotation.x = -Math.PI / 2;
 	floor.receiveShadow = true;
@@ -176,8 +198,7 @@ export function createWarehouse(
 			instances.setMatrixAt(i, matrix);
 			if (shade) instances.setColorAt(i, new THREE.Color(shade, shade, shade));
 		});
-		instances.castShadow = !material.transparent;
-		instances.receiveShadow = true;
+		instances.castShadow = instances.receiveShadow = true;
 		instances.frustumCulled = false;
 		scene.add(instances);
 	}
@@ -186,7 +207,6 @@ export function createWarehouse(
 		const random = seeded(31);
 		const between = (from: number, to: number) => from + random() * (to - from);
 		const blocks: Block[] = [];
-		const tapes: Block[] = [];
 		const end = (positions.at(-1) ?? 0) + 18;
 
 		for (const [z, highest] of [[-2.7, 2], [-4.9, 3], [-7.3, 4], [-10, 4], [-13, 5]]) {
@@ -204,7 +224,6 @@ export function createWarehouse(
 					const height = between(0.45, 1.25);
 					const at: Block['at'] = [centerX, y + height / 2, centerZ];
 					blocks.push({ size: [width, height, depth], at, turn, shade: between(0.8, 1) });
-					tapes.push({ size: [width + 0.008, 0.008, 0.1], at: [centerX, y + height, centerZ], turn });
 					y += height;
 					// The next one is put down carelessly, but still stands safely
 					centerX += between(-0.12, 0.12) * width;
@@ -216,8 +235,7 @@ export function createWarehouse(
 				x += space + (random() < 0.2 ? between(0.8, 1.8) : between(0.08, 0.4));
 			}
 		}
-		addInstances(cardboard, blocks);
-		addInstances(tape, tapes);
+		addInstances(scenery, blocks);
 	}
 
 	addStacks();
@@ -234,8 +252,12 @@ export function createWarehouse(
 		// Material order of a box: +x, -x, +y, -y, +z, -z
 		const { width: w, height: h, depth: d } = size;
 		const t = THICKNESS;
-		const facing = (side: number) =>
-			Array.from({ length: 6 }, (_, i) => (i === side ? cardboard : inside));
+		const printed = new THREE.MeshStandardMaterial({
+			map: cardboardTexture('#d3a973', COLORS[index % COLORS.length].print),
+			roughness: 0.85
+		});
+		const facing = (side: number, outside: THREE.Material = printed) =>
+			Array.from({ length: 6 }, (_, i) => (i === side ? outside : inside));
 		group.add(
 			mesh([w, t, d], inside, [0, t / 2, 0]),
 			mesh([w, h + t, t], facing(4), [0, (h + t) / 2, d / 2 - t / 2]),
@@ -271,11 +293,11 @@ export function createWarehouse(
 			const length = d / 2 - 0.004;
 			if (axis === 'x') {
 				pivot.position.set(0, h + 1.5 * t, (side * d) / 2);
-				pivot.add(mesh([w, t, length], facing(2), [0, 0, (-side * length) / 2]));
+				pivot.add(mesh([w, t, length], facing(2, cardboard), [0, 0, (-side * length) / 2]));
 				pivot.add(mesh([w, 0.006, 0.12], tape, [0, t / 2 + 0.004, -side * (length - 0.06)]));
 			} else {
 				pivot.position.set((side * w) / 2, h + t / 2, 0);
-				pivot.add(mesh([length, t, d - 2 * t - 0.01], facing(2), [(-side * length) / 2, 0, 0]));
+				pivot.add(mesh([length, t, d - 2 * t - 0.01], facing(2, cardboard), [(-side * length) / 2, 0, 0]));
 			}
 			group.add(pivot);
 			flaps.push({ pivot, axis, sign: side, long });
@@ -285,46 +307,43 @@ export function createWarehouse(
 		addFlap('x', 1, true);
 		addFlap('x', -1, true);
 
-		// Paper label, held by a strip of tape at its upper edge
+		// Paper label in the middle of the print, held by a strip of tape that comes down from the lid
 		const source = document.createElement('canvas');
 		const paper = new THREE.CanvasTexture(source);
 		paper.colorSpace = THREE.SRGBColorSpace;
 		paper.anisotropy = renderer.capabilities.getMaxAnisotropy();
+		let icon: HTMLImageElement | undefined;
 		const redraw = () => {
-			drawLabel(source, project);
+			// The oldest project is number one, so the numbers stay when new ones are added
+			drawLabel(source, project, items.length - index, icon);
 			paper.needsUpdate = true;
 		};
 		redraw();
 		const label = new THREE.Group();
-		const labelX = LABEL.width / 2 - w / 2 + 0.13;
-		const labelTop = h - 0.13;
-		label.position.set(labelX, labelTop, d / 2 + 0.008);
-		label.rotation.z = (index % 2 ? 1 : -1) * 0.012;
+		const ratio = LABEL_WIDTH / LABEL_HEIGHT;
+		const labelWidth = Math.min(w * 0.8, h * PRINTED * 0.86 * ratio);
+		const labelHeight = labelWidth / ratio;
+		const labelTop = (h + labelHeight) / 2;
+		label.position.set(0, labelTop, d / 2 + 0.008);
 		const sheet = new THREE.Mesh(
-			new THREE.PlaneGeometry(LABEL.width, LABEL.height, 1, 12),
+			new THREE.PlaneGeometry(labelWidth, labelHeight, 1, 12),
 			new THREE.MeshStandardMaterial({ map: paper, roughness: 0.9, side: THREE.DoubleSide })
 		);
-		sheet.geometry.translate(0, -LABEL.height / 2, 0);
+		sheet.geometry.translate(0, -labelHeight / 2, 0);
 		sheet.castShadow = sheet.receiveShadow = true;
 		label.add(sheet);
 		group.add(label);
-		const strip = mesh([0.5, 0.11, 0.004], tape, [labelX, labelTop, d / 2 + 0.014]);
-		strip.rotation.z = -0.03;
+		const stripHeight = h - labelTop + 0.08;
+		const strip = mesh([0.2, stripHeight, 0.004], tape, [0, h - stripHeight / 2, d / 2 + 0.014]);
 		strip.castShadow = false;
 		group.add(strip);
 
 		if (stamp) {
-			const ink = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.8, roughness: 1 });
-			const icon = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), ink);
-			icon.position.set(w / 2 - 0.33, 0.33, d / 2 + 0.004);
-			icon.receiveShadow = true;
-			icon.visible = false;
-			group.add(icon);
 			manager.itemStart(stamp);
-			stampTexture(stamp)
-				.then((map) => {
-					ink.map = map;
-					icon.visible = true;
+			loadIcon(stamp)
+				.then((image) => {
+					icon = image;
+					redraw();
 				})
 				.catch(() => {})
 				.finally(() => manager.itemEnd(stamp));
@@ -340,24 +359,13 @@ export function createWarehouse(
 		return { group, size, label, flaps, redraw, tilt: spring(), pitch: spring(), swing: spring(), lift: spring() };
 	}
 
-	async function stampTexture(src: string) {
+	async function loadIcon(src: string) {
 		const svg = await (await fetch(src)).text();
-		const [, , width, height] = svg.match(/viewBox="([^"]+)"/)![1].split(/\s+/).map(Number);
-		const scale = 480 / Math.max(width, height);
 		// Firefox only draws an SVG that states its size
-		const sized = svg.replace('<svg', `<svg width="${width * scale}" height="${height * scale}"`);
 		const image = new Image();
-		image.src = `data:image/svg+xml,${encodeURIComponent(sized)}`;
+		image.src = `data:image/svg+xml,${encodeURIComponent(svg.replace('<svg', '<svg width="400" height="400"'))}`;
 		await image.decode();
-		const source = document.createElement('canvas');
-		source.width = source.height = 512;
-		source
-			.getContext('2d')!
-			.drawImage(image, 256 - (width * scale) / 2, 256 - (height * scale) / 2, width * scale, height * scale);
-		const texture = new THREE.CanvasTexture(source);
-		texture.colorSpace = THREE.SRGBColorSpace;
-		texture.anisotropy = 4;
-		return texture;
+		return image;
 	}
 
 	const cartons = items.map(createCarton);
@@ -366,6 +374,7 @@ export function createWarehouse(
 
 	let distance = 6;
 	let sideways = SIDEWAYS;
+	let rooms = COLORS.map(({ day }) => new THREE.Color(day));
 	let targetX = 0;
 	let currentX = 0;
 	let hovered = -1;
@@ -377,6 +386,19 @@ export function createWarehouse(
 	const look = new THREE.Vector3();
 	const nextEye = new THREE.Vector3();
 	const nextLook = new THREE.Vector3();
+
+	// The room changes its color halfway between two cartons
+	function paintRoom() {
+		let index = positions.findLastIndex((x) => x <= currentX);
+		index = Math.max(0, index);
+		const from = positions[index] ?? 0;
+		const way = positions[index + 1] ? (currentX - from) / (positions[index + 1] - from) : 0;
+		const next = rooms[(index + 1) % rooms.length];
+		background.copy(rooms[index % rooms.length]).lerp(next, phase(way, 0.2, 0.8));
+		fog.color.copy(background);
+		scenery.color.copy(background);
+		ground.color.copy(background);
+	}
 
 	function placeCamera() {
 		eye.set(currentX - Math.sin(sideways) * distance, 1.9, Math.cos(sideways) * distance);
@@ -444,6 +466,7 @@ export function createWarehouse(
 		for (let i = 0; i < 3; i++) {
 			cartons.forEach((carton, index) => (moving = moveCarton(carton, index, dt / 3) || moving));
 		}
+		paintRoom();
 		placeCamera();
 		renderer.render(scene, camera);
 
@@ -515,13 +538,11 @@ export function createWarehouse(
 			wake();
 		},
 		setDark(dark: boolean) {
-			const { room, floor, ...lights } = dark ? NIGHT : DAY;
-			background.set(room);
-			fog.color.set(room);
-			ground.color.set(floor);
-			sky.intensity = lights.sky;
-			sun.intensity = lights.sun;
-			lamp.intensity = lights.lamp;
+			const { sky: ambient, sun: day, lamp: spot } = dark ? NIGHT : DAY;
+			rooms = COLORS.map((color) => new THREE.Color(dark ? color.night : color.day));
+			sky.intensity = ambient;
+			sun.intensity = day;
+			lamp.intensity = spot;
 			wake();
 		},
 		redraw() {
