@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dev } from '$app/environment';
 import { base } from '$app/paths';
 import type { Project } from '$lib/types';
 import { collide } from './collide';
@@ -23,6 +24,8 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 	const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	renderer.autoClear = false;
+	// Reading the shader log blocks the page until everything is compiled
+	renderer.debug.checkShaderErrors = dev;
 	const light = studioLight(renderer);
 	const darkMode = matchMedia('(prefers-color-scheme: dark)');
 	const updateDark = () => (light.dark.value = Number(darkMode.matches));
@@ -52,6 +55,9 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		scene.add(mask, keytag.group);
 		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1, lift: 0, held: 0 };
 	});
+
+	// Compiles in the background instead of in the first frame
+	await Promise.all(tags.map(({ scene }) => renderer.compileAsync(scene, camera)));
 
 	let distance = TAG_SIZE.width;
 

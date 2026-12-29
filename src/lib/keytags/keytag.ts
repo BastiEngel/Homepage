@@ -100,14 +100,14 @@ const GLARE = `float windowLight(vec2 place, vec3 normal) {
 `;
 
 /** Clear plastic without a transmission pass, so the page behind the canvas shows through. */
-function acrylic(color: string, clear: number, dark: Dark) {
+function acrylic(color: string, clear: number, dark: Dark, side: THREE.Side) {
 	const material = new THREE.MeshPhysicalMaterial({
 		color,
 		roughness: 0.12,
 		clearcoat: 1,
 		clearcoatRoughness: 0.03,
 		transparent: true,
-		side: THREE.DoubleSide
+		side
 	});
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.clear = { value: clear };
@@ -355,7 +355,8 @@ export function createKeyring(light: StudioLight) {
 export function createKeytag(options: KeytagOptions) {
 	const { color, key = 0, together, light } = options;
 	const parts = (shared ??= buildShared());
-	const plastic = acrylic(color, 0.38, light.dark);
+	// Back before front. With DoubleSide three.js does the same, but sets up the material again in every frame
+	const plastic = [THREE.BackSide, THREE.FrontSide].map((side) => acrylic(color, 0.38, light.dark, side));
 	const metal = chrome('#f4f5f8', color, light, RING, RING);
 	const { shape, color: keyColor } = KEYS[key % KEYS.length];
 	const keyMetal = chrome(keyColor, color, light, KEY_COLUMNS, KEY_ROWS);
@@ -398,9 +399,9 @@ export function createKeytag(options: KeytagOptions) {
 	};
 	add(parts.paper, inlay, (PLATE - FRAME) / 2 + PAPER_Z, 0);
 	add(parts.paper, sheet, (PLATE - FRAME) / 2 + PAPER_Z + 0.9, 3);
-	add(parts.frame, plastic, (PLATE - FRAME) / 2, 2);
-	add(parts.head, plastic, 0, 2);
-	add(parts.foot, plastic, 0, 2);
+	for (const side of plastic) add(parts.frame, side, (PLATE - FRAME) / 2, 2);
+	for (const side of plastic) add(parts.head, side, 0, 2);
+	for (const side of plastic) add(parts.foot, side, 0, 2);
 
 	const keyMesh = new THREE.Mesh(parts.key(shape), keyMetal);
 	keyMesh.position.set(0, -(KEY_ROWS / 2 - KEY_HOLE_TOP), -0.5);
@@ -438,7 +439,7 @@ export function createKeytag(options: KeytagOptions) {
 		push: swing.push,
 		dispose() {
 			print.dispose();
-			for (const material of [plastic, metal, keyMetal, inlay, sheet]) material.dispose();
+			for (const material of [...plastic, metal, keyMetal, inlay, sheet]) material.dispose();
 			if (faintMetal) faintMetal.dispose();
 		}
 	};

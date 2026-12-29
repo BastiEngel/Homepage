@@ -85,10 +85,13 @@
 
 	onMount(() => {
 		let stopped = false;
+		let visible = true;
+		const observer = new IntersectionObserver((entries) => (visible = entries[entries.length - 1].isIntersecting));
+		if (canvas) observer.observe(canvas);
 
 		const onTick = (_: number, dt: number) => {
 			// Keys that are scrolled out of the window don't need to swing
-			if (window.scrollY > area.top + area.height) return;
+			if (!visible) return;
 			draw(dt / 1000);
 		};
 
@@ -110,6 +113,7 @@
 
 		return () => {
 			stopped = true;
+			observer.disconnect();
 			removeTicker(onTick);
 			stage?.dispose();
 		};
