@@ -28,7 +28,7 @@
 	// Size of one block in px
 	let cell = $derived.by(() => {
 		const phone = phoneScale(viewportWidth);
-		return 7.1 * (phone ? 0.44 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth / 1440) * 0.9)));
+		return 7.1 * (phone ? 0.36 * phone : Math.max(0.4, Math.min(0.9, (viewportWidth / 1440) * 0.9)));
 	});
 	let line = $derived(lineWidth(viewportWidth));
 
@@ -48,11 +48,11 @@
 		return { left, top, width: right - left, height: bottom - top };
 	});
 
-	// On phones they hang closer, otherwise the outer ones would swing out of the window
+	// On phones they hang closer, so the outer ones keep some space to the edges of the window
 	let distanceThatFits = $derived.by(() => {
 		if (points.length < 2) return DISTANCE;
 		const heads = (points[points.length - 1].x - points[0].x) / (points.length - 1) / cell;
-		const feet = (viewportWidth / cell - 19) / (points.length - 1);
+		const feet = ((viewportWidth * 0.88) / cell - 19) / (points.length - 1);
 		return heads + (feet - heads) * 0.75;
 	});
 
