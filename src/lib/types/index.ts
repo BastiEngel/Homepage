@@ -9,6 +9,7 @@ export interface Site {
 	url: string;
 	links: { name: string; url: string }[];
 	colors: Record<string, string>;
+	'colors-dark': Record<string, string>;
 	fonts: { heading: string; body: string };
 }
 

@@ -42,6 +42,20 @@ colors:
   tag-border: "#d8d8e0"
   tag-text: "#1a1a2e"
 
+# Farben im Dark Mode, was hier fehlt, bleibt wie oben
+colors-dark:
+  secondary: "#ececf2"
+  background: "#14141c"
+  surface: "#1e1e29"
+  surface-hover: "#292936"
+  border: "#373747"
+  text: "#ececf2"
+  text-muted: "#a0a0b4"
+  text-inverse: "#14141c"
+  tag-bg: "#1e1e29"
+  tag-border: "#373747"
+  tag-text: "#ececf2"
+
 fonts:
   heading: Sligoil Micro
   body: Satoshi
