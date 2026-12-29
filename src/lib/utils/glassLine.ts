@@ -5,7 +5,10 @@
 
 export interface GlassPoint { x: number; y: number }
 
-interface Look {
+/** Points at equal distances along a line. */
+export interface GlassPath { points: GlassPoint[]; step: number }
+
+export interface Look {
 	page: string;
 	/** Tint of the glass */
 	body: string;
@@ -23,14 +26,32 @@ interface Look {
 	vivid: number;
 	/** Strength of dark reflections, a dark page has no use for them */
 	shade: number;
+	/** Color of the dark reflections */
+	shadow: string;
 	/** Light that a crossing collects */
 	focus: number;
 }
 
 export const LOOKS: { light: Look; dark: Look } = {
-	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, vivid: 0.55, shade: 0.8, focus: -0.05 },
-	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, vivid: 1, shade: 0, focus: 0.06 }
+	light: { page: '#ffffff', body: '#b9bdd6', edge: '#8b90b8', text: '#2f3d5c', density: [0.24, 0.5], spread: 0.11, glow: -0.58, vivid: 0.55, shade: 0.8, shadow: '#333857', focus: -0.05 },
+	dark: { page: '#14141c', body: '#8ea6d8', edge: '#dfe9ff', text: '#ffffff', density: [0.03, 0.26], spread: 0.055, glow: 1, vivid: 1, shade: 0, shadow: '#333857', focus: 0.06 }
 };
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+/** Acrylic in the given color. */
+export function tintedLooks(color: string): { light: Look; dark: Look } {
+	const mixed = (other: string, amount: number) => {
+		const [a, b] = [rgb(color), rgb(other)];
+		return '#' + a.map((v, i) => Math.round((v + (b[i] - v) * amount) * 255).toString(16).padStart(2, '0')).join('');
+	};
+	// Unlike clear glass, it is dark enough for bright reflections on a white page
+	const tint = { body: color, spread: 0.05, vivid: 0.25, shadow: mixed('#000000', 0.55) };
+	return {
+		light: { ...LOOKS.light, ...tint, edge: mixed('#000000', 0.22), density: [0.82, 1], glow: 0.7, shade: 0.4, focus: 0 },
+		dark: { ...LOOKS.dark, ...tint, edge: mixed('#ffffff', 0.35), density: [0.72, 0.95], glow: 0.7, shade: 0.45, focus: 0.03 }
+	};
+}
 
 // Points between two samples of the path
 const SUBDIVISION = 4;
@@ -44,10 +65,15 @@ layout(location = 1) in vec2 normal;
 layout(location = 2) in vec4 place;
 uniform vec2 size;
 uniform float top, yScale, radius;
+// Height of the ripple in tube radii and its phase
+uniform vec2 wave;
 out vec2 vNormal;
 out vec4 vPlace;
 void main() {
-	vec2 p = position + normal * place.x * radius;
+	// Any shorter and the inside of its bends would fold
+	float along = place.y / radius * 1.6 - wave.y;
+	vec2 across = normalize(normal + vec2(0.0, cos(along) * 1.6 * wave.x));
+	vec2 p = position + vec2(sin(along) * wave.x * radius, 0.0) + across * place.x * radius;
 	p.y = (p.y - top) * yScale;
 	gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
 	vNormal = normal;
@@ -57,9 +83,9 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform float yScale, radius, tip, pixel, spread, glow, vivid, shade, focus;
+uniform float yScale, radius, start, tip, pixel, spread, glow, vivid, shade, focus;
 uniform vec2 density;
-uniform vec3 page, body, edge;
+uniform vec3 page, body, edge, shadow;
 uniform sampler2D below;
 uniform bool crossing, knockout;
 in vec2 vNormal;
@@ -105,10 +131,12 @@ float lamps(float x, float u, float side) {
 void main() {
 	float across = vPlace.x;
 	// Round ends
-	float beyond = max(max(vPlace.y - tip, -vPlace.y), 0.0) / radius;
+	float beyond = max(max(vPlace.y - tip, start - vPlace.y), 0.0) / radius;
 	float r = length(vec2(beyond, across));
 	float cover = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, r);
 	if (cover <= 0.0) discard;
+	// Merged lines show whatever is closest to its middle, so their outlines end where they meet
+	gl_FragDepth = r * 0.5;
 	if (knockout) {
 		color = vec4(cover);
 		return;
@@ -164,7 +192,7 @@ void main() {
 	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
 	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));
 	glass = glow < 0.0 ? glass * (1.0 + glow * line) : mix(glass, vec3(1.0), line * glow);
-	glass = mix(glass, vec3(0.2, 0.22, 0.34), dim * shade);
+	glass = mix(glass, shadow, dim * shade);
 	glass = mix(glass, vec3(1.0), shine * 0.9);
 
 	// As transparent as this color allows, so the text and the page stay visible
@@ -172,8 +200,6 @@ void main() {
 	float alpha = clamp(max(max(needed.r, needed.g), max(needed.b, 1.0 - open)), 0.0, 1.0);
 	color = vec4(clamp(glass - (1.0 - alpha) * page, 0.0, 1.0), alpha) * cover;
 }`;
-
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 /** Distances from the start of the lower and the upper part, `reach` is how far they overlap in tube radii. */
 interface Crossing { under: number; over: number; reach: number }
@@ -202,9 +228,9 @@ function findCrossings(points: GlassPoint[], step: number) {
 	return found;
 }
 
-/** Throws if WebGL 2 is not available. */
-export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void) {
-	const context = canvas.getContext('webgl2', { antialias: false, depth: false, premultipliedAlpha: true });
+/** Several lines are only possible with `merge`, they melt into one body. Throws if WebGL 2 is not available. */
+export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void, merge = false) {
+	const context = canvas.getContext('webgl2', { antialias: false, depth: merge, premultipliedAlpha: true });
 	if (!context) throw new Error('WebGL 2 is not available');
 	const gl = context;
 
@@ -212,7 +238,8 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 	let texture: WebGLTexture | null = null;
 	let framebuffer: WebGLFramebuffer | null = null;
 	let vertices = new Float32Array();
-	let count = 0;
+	// First and last cross-section of every line and its vertical extent
+	let ribbons: { first: number; last: number; top: number; bottom: number }[] = [];
 	let crossings: Crossing[] = [];
 	// First and last cross-section of the parts around the crossings
 	let under: [number, number][] = [];
@@ -258,7 +285,7 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]
 		]) gl.texParameteri(gl.TEXTURE_2D, name, value);
 		framebuffer = gl.createFramebuffer();
-		gl.enable(gl.BLEND);
+		gl.enable(merge ? gl.DEPTH_TEST : gl.BLEND);
 	}
 
 	function upload() {
@@ -281,6 +308,47 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 	canvas.addEventListener('webglcontextrestored', onRestored);
 	setup();
 
+	function addRibbon(data: number[], points: GlassPoint[], step: number) {
+		const last = points.length - 1;
+		const at = (i: number) => points[Math.max(0, Math.min(last, i))];
+		const add = (x: number, y: number, nx: number, ny: number, s: number, bend: number) => {
+			let near = 99;
+			for (const { over } of crossings) if (Math.abs(s - over) < Math.abs(near * radius)) near = (s - over) / radius;
+			for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near, bend);
+		};
+		// Tube radius compared to the one of the bend, positive if it turns towards the normal
+		const turn = (i: number) => {
+			const reach = Math.max(2, Math.round(radius / step));
+			const [a, b, c] = [at(i - reach), at(i), at(i + reach)];
+			const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
+			return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * radius) / (reach * step);
+		};
+		const bends = points.map((_, i) => turn(i));
+		for (let i = 0; i < last; i++) {
+			const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+			for (let k = 0; k < SUBDIVISION + Number(i === last - 1); k++) {
+				const t = k / SUBDIVISION;
+				const curve = (p: number, q: number, r: number, s: number) =>
+					q + 0.5 * t * (r - p + t * (2 * p - 5 * q + 4 * r - s + t * (3 * (q - r) + s - p)));
+				const slope = (p: number, q: number, r: number, s: number) =>
+					0.5 * (r - p + t * (2 * (2 * p - 5 * q + 4 * r - s) + 3 * t * (3 * (q - r) + s - p)));
+				const x = curve(a.x, b.x, c.x, d.x);
+				const y = curve(a.y, b.y, c.y, d.y);
+				const dx = slope(a.x, b.x, c.x, d.x);
+				const dy = slope(a.y, b.y, c.y, d.y);
+				const length = Math.hypot(dx, dy) || 1;
+				const [tx, ty] = [dx / length, dy / length];
+				const s = (i + t) * step;
+				const bend = bends[i] + (bends[i + 1] - bends[i]) * t;
+				const end = radius * SPARE;
+				// Room for the round ends
+				if (!i && !k) add(x - tx * end, y - ty * end, -ty, tx, -end, bend);
+				add(x, y, -ty, tx, s, bend);
+				if (i === last - 1 && k === SUBDIVISION) add(x + tx * end, y + ty * end, -ty, tx, s + end, bend);
+			}
+		}
+	}
+
 	const strip = ([first, last]: [number, number]) => gl.drawArrays(gl.TRIANGLE_STRIP, first * 2, (last - first + 1) * 2);
 
 	return {
@@ -294,55 +362,23 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			canvas.height = Math.round(h * dpr);
 			upload();
 		},
-		/** Points at equal distances along the line. */
-		setLine(points: GlassPoint[], step: number, lineWidth: number) {
+		setLines(lines: GlassPath[], lineWidth: number) {
 			radius = lineWidth / 2;
-			crossings = findCrossings(points, step);
-			const last = points.length - 1;
-			const at = (i: number) => points[Math.max(0, Math.min(last, i))];
+			crossings = merge ? [] : findCrossings(lines[0].points, lines[0].step);
 			const data: number[] = [];
-			const add = (x: number, y: number, nx: number, ny: number, s: number, bend: number) => {
-				let near = 99;
-				for (const { over } of crossings) if (Math.abs(s - over) < Math.abs(near * radius)) near = (s - over) / radius;
-				for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near, bend);
-			};
-			// Tube radius compared to the one of the bend, positive if it turns towards the normal
-			const turn = (i: number) => {
-				const reach = Math.max(2, Math.round(radius / step));
-				const [a, b, c] = [at(i - reach), at(i), at(i + reach)];
-				const [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y];
-				return (Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * radius) / (reach * step);
-			};
-			const bends = points.map((_, i) => turn(i));
-			for (let i = 0; i < last; i++) {
-				const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-				for (let k = 0; k < SUBDIVISION + Number(i === last - 1); k++) {
-					const t = k / SUBDIVISION;
-					const curve = (p: number, q: number, r: number, s: number) =>
-						q + 0.5 * t * (r - p + t * (2 * p - 5 * q + 4 * r - s + t * (3 * (q - r) + s - p)));
-					const slope = (p: number, q: number, r: number, s: number) =>
-						0.5 * (r - p + t * (2 * (2 * p - 5 * q + 4 * r - s) + 3 * t * (3 * (q - r) + s - p)));
-					const x = curve(a.x, b.x, c.x, d.x);
-					const y = curve(a.y, b.y, c.y, d.y);
-					const dx = slope(a.x, b.x, c.x, d.x);
-					const dy = slope(a.y, b.y, c.y, d.y);
-					const length = Math.hypot(dx, dy) || 1;
-					const [tx, ty] = [dx / length, dy / length];
-					const s = (i + t) * step;
-					const bend = bends[i] + (bends[i + 1] - bends[i]) * t;
-					const end = radius * SPARE;
-					// Room for the round ends
-					if (!i && !k) add(x - tx * end, y - ty * end, -ty, tx, -end, bend);
-					add(x, y, -ty, tx, s, bend);
-					if (i === last - 1 && k === SUBDIVISION) add(x + tx * end, y + ty * end, -ty, tx, s + end, bend);
-				}
-			}
+			ribbons = lines.map(({ points, step }) => {
+				const first = data.length / FLOATS / 2;
+				addRibbon(data, points, step);
+				const ys = points.map(({ y }) => y);
+				return { first, last: data.length / FLOATS / 2 - 1, top: Math.min(...ys), bottom: Math.max(...ys) };
+			});
 			vertices = new Float32Array(data);
-			count = data.length / FLOATS / 2;
 
+			const { step } = lines[0];
+			const { last } = ribbons[0];
 			const ranges = (key: 'under' | 'over') => {
 				const merged: [number, number][] = [];
-				const index = (s: number) => Math.max(0, Math.min(count - 1, Math.round((s / step) * SUBDIVISION) + 1));
+				const index = (s: number) => Math.max(0, Math.min(last, Math.round((s / step) * SUBDIVISION) + 1));
 				for (const crossing of [...crossings].sort((a, b) => a[key] - b[key])) {
 					// The lower part is needed a bit further, its image is bent. In small loops both parts must not touch
 					const wanted = (crossing.reach + (key === 'under' ? 2 : 0.5)) * radius;
@@ -367,17 +403,16 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			}
 			return part;
 		},
-		/** Draws the line up to the distance `tip`, `top` is the y of the upper canvas edge. */
-		draw(top: number, tip: number, dark: boolean) {
-			if (!count || gl.isContextLost()) return;
-			const look = dark ? LOOKS.dark : LOOKS.light;
+		/** Draws the lines between two distances from their start each, `top` is the y of the upper canvas edge. */
+		draw(top: number, parts: [number, number][], look: Look, wave = 0, phase = 0) {
+			if (!ribbons.length || gl.isContextLost()) return;
 			gl.viewport(0, 0, canvas.width, canvas.height);
 			gl.clearColor(0, 0, 0, 0);
 			gl.uniform2f(uniforms.size, width, height);
 			gl.uniform1f(uniforms.top, top);
 			gl.uniform1f(uniforms.yScale, yScale);
 			gl.uniform1f(uniforms.radius, radius);
-			gl.uniform1f(uniforms.tip, tip);
+			gl.uniform2f(uniforms.wave, wave, phase);
 			gl.uniform1f(uniforms.pixel, 0.75 / (radius * dpr));
 			gl.uniform2fv(uniforms.density, look.density);
 			gl.uniform1f(uniforms.spread, look.spread);
@@ -388,8 +423,25 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			gl.uniform3fv(uniforms.page, rgb(look.page));
 			gl.uniform3fv(uniforms.body, rgb(look.body));
 			gl.uniform3fv(uniforms.edge, rgb(look.edge));
+			gl.uniform3fv(uniforms.shadow, rgb(look.shadow));
 			gl.uniform1i(uniforms.crossing, 0);
 			gl.uniform1i(uniforms.knockout, 0);
+			const setPart = ([from, to]: [number, number]) => {
+				gl.uniform1f(uniforms.start, from);
+				gl.uniform1f(uniforms.tip, to);
+			};
+			if (merge) {
+				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				ribbons.forEach(({ first, last, top: upper, bottom }, i) => {
+					const part = parts[i];
+					if (!part || part[1] - part[0] < 1 || bottom + radius < top || upper - radius > top + height / yScale) return;
+					setPart(part);
+					strip([first, last]);
+				});
+				return;
+			}
+			setPart(parts[0]);
+
 			// In tight bends the ribbon folds over itself, those pixels must not add up
 			gl.blendEquation(gl.MAX);
 
@@ -408,7 +460,7 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 				strip([start, from]);
 				start = to;
 			}
-			strip([start, count - 1]);
+			strip([start, ribbons[0].last]);
 
 			// The upper parts replace what is below them with its bent image
 			gl.bindTexture(gl.TEXTURE_2D, texture);

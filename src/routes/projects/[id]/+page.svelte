@@ -8,6 +8,7 @@
 	import GrassGrowth from '$lib/components/GrassGrowth.svelte';
 	import { scrollReveal, revealCard } from '$lib/utils/scrollAnimation';
 	import { lazyAutoplay } from '$lib/utils/lazyVideo';
+	import { keytagColor } from '$lib/keytags/colors';
 	import { base } from '$app/paths';
 	import { largest, responsive } from '$lib/content';
 	import type { BlockText, ProjectBlock } from '$lib/types';
@@ -82,9 +83,9 @@
 
 <main class="relative overflow-x-clip pt-16">
 	{#if heroPath?.style === 'mycelium'}
-		<MyzelfusionHeroPath src={heroPath.src} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleY={heroPath.scaleY} />
+		<MyzelfusionHeroPath src={heroPath.src} color={keytagColor(project.id)} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleY={heroPath.scaleY} />
 	{:else if heroPath}
-		<ProjectHeroPath src={heroPath.src} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleX={heroPath.scaleX} revealSpeed={heroPath.speed} wave={heroPath.wave} />
+		<ProjectHeroPath src={heroPath.src} color={keytagColor(project.id)} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleX={heroPath.scaleX} revealSpeed={heroPath.speed} wave={heroPath.wave} />
 	{/if}
 	<!-- Hero + GIF: outside z-[2] so mix-blend-mode blends with body background -->
 	<div class="hero-gif-wrapper">

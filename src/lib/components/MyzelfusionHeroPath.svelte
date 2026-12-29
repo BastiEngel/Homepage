@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import GlassLines from '$lib/components/GlassLines.svelte';
 	import {
 		DESIGN_WIDTH,
 		END_GAP,
@@ -11,17 +12,19 @@
 		parseCubics,
 		revealTipY,
 		scaleSegs,
+		spacedPoints,
 		toPathD
 	} from '$lib/utils/fitPath';
 
 	interface Props {
 		src: string;
+		color: string;
 		topOffset?: number;
 		pathScale?: number;
 		pathScaleY?: number;
 	}
 
-	let { src, topOffset = 0, pathScale = 1, pathScaleY = 1 }: Props = $props();
+	let { src, color, topOffset = 0, pathScale = 1, pathScaleY = 1 }: Props = $props();
 
 	let svgW = $state(1909.03);
 	let svgH = $state(10543.49);
@@ -30,6 +33,9 @@
 
 	let svgEl: SVGSVGElement | undefined = $state();
 	let mainPathEl: SVGPathElement | undefined = $state();
+	let glass: ReturnType<typeof GlassLines> | undefined = $state();
+	// Without WebGL the lines are plain strokes
+	let plain = $state(false);
 	let mainTotalLength = $state(0);
 
 	let pageWidth = $state(1440);
@@ -69,6 +75,10 @@
 		narrow?.main ?? (rawMainD && pageWidth && pageHeight ? scalePath(rawMainD, sx, sy) : '')
 	);
 	let branchPathDs = $derived(narrow?.branches ?? rawBranchDs.map((d) => scalePath(d, sx, sy)));
+
+	let glassLines = $derived(
+		mainPathD ? [mainPathD, ...branchPathDs].map((d) => spacedPoints(measureSegs(parseCubics(d)), 8)) : []
+	);
 
 	let cachedScrollY = 0;
 	let cachedInnerH = 0;
@@ -291,7 +301,7 @@
 			const targetOffset = tl * (1 - revealed);
 			currentMainOffset += (targetOffset - currentMainOffset) * lerpT;
 			if (Math.abs(currentMainOffset - targetOffset) < 0.5) currentMainOffset = targetOffset;
-			if (mainPathEl) mainPathEl.setAttribute('stroke-dashoffset', currentMainOffset.toFixed(1));
+			if (plain && mainPathEl) mainPathEl.setAttribute('stroke-dashoffset', currentMainOffset.toFixed(1));
 
 			const revealedLength = tl - currentMainOffset;
 			const isScrollingUp = revealedLength < prevRevealedLength - 0.5;
@@ -330,6 +340,8 @@
 						}
 					}
 
+					if (!plain) continue;
+
 					// Update stroke — guard against near-zero flicker
 					const r = branchReveals[i];
 					if (r < 1) continue;
@@ -343,6 +355,12 @@
 				}
 			}
 
+			glass?.draw([
+				[0, revealedLength],
+				...branchReveals.map((r, i): [number, number] =>
+					branchReverse[i] ? [branchLengths[i] - r, branchLengths[i]] : [0, r]
+				)
+			], now);
 
 			rafId = requestAnimationFrame(loop);
 		}
@@ -390,6 +408,18 @@
 	});
 </script>
 
+<GlassLines
+	bind:this={glass}
+	bind:plain
+	lines={glassLines}
+	{color}
+	{strokeWidth}
+	top={svgTop}
+	width={pageWidth}
+	{pageHeight}
+	merge
+/>
+
 <svg
 	bind:this={svgEl}
 	class="pointer-events-none absolute left-0 z-0"
@@ -403,7 +433,7 @@
 			bind:this={mainPathEl}
 			d={mainPathD}
 			fill="none"
-			stroke="var(--color-line)"
+			stroke={plain ? color : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			stroke-dasharray={mainTotalLength > 0 ? mainTotalLength : '0 999999'}
@@ -413,7 +443,7 @@
 		<path
 			{d}
 			fill="none"
-			stroke="var(--color-line)"
+			stroke={plain ? color : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			visibility="hidden"

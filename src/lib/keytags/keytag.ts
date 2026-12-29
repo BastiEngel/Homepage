@@ -20,16 +20,6 @@ export interface KeytagOptions {
 /** Size of the plate in cells, `hole` is where it lies on the ring */
 export const TAG_SIZE = { width: 19, height: 51, hole: 3 };
 
-export const KEYTAG_COLORS: Record<string, string> = {
-	'kick-and-vote': '#12b76a',
-	binvisible: '#ff5a1f',
-	myzelfusion: '#e6399b',
-	peebee: '#ffb000',
-	pivot: '#1a6bff',
-	archive: '#e5293e',
-	about: '#726bff'
-};
-
 // All sizes in cells
 const COLUMNS = TAG_SIZE.width;
 const ROWS = TAG_SIZE.height;

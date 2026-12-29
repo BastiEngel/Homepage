@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { dev } from '$app/environment';
 import { base } from '$app/paths';
 import type { Project } from '$lib/types';
+import { keytagColor } from './colors';
 import { collide } from './collide';
 import { STEP } from './swing';
-import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, KEY_LAYER, REACH, TAG_SIZE } from './keytag';
+import { createKeytag, createKeyring, studioLight, KEY_LAYER, REACH, TAG_SIZE } from './keytag';
 
 // The camera is far away, so the tags look flat
 const FAR = 4000;
@@ -46,7 +47,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			light,
 			icon: emoji && base + emoji,
 			iconUpright: id === 'about',
-			color: KEYTAG_COLORS[id] ?? '#726bff'
+			color: keytagColor(id)
 		});
 		const mask = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(maskShape, maskMaterial);
 		mask.renderOrder = -1;

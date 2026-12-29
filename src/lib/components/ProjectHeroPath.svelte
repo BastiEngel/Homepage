@@ -1,21 +1,24 @@
 <script lang="ts">
-	import { tick, onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
+	import GlassLines from '$lib/components/GlassLines.svelte';
 	import {
 		DESIGN_WIDTH,
 		END_GAP,
 		fitSegs,
 		makeReveal,
+		measureSegs,
 		parseCubics,
 		revealTipY,
 		scaleSegs,
-		splitSeg,
+		spacedPoints,
 		toPathD,
 		type Seg
 	} from '$lib/utils/fitPath';
 
 	interface Props {
 		src: string;
+		color: string;
 		topOffset?: number;
 		pathScale?: number;
 		pathScaleX?: number;
@@ -23,7 +26,7 @@
 		wave?: boolean;
 	}
 
-	let { src, topOffset = 0, pathScale = 1, pathScaleX = 1, revealSpeed = 1, wave = false }: Props = $props();
+	let { src, color, topOffset = 0, pathScale = 1, pathScaleX = 1, revealSpeed = 1, wave = false }: Props = $props();
 
 	let svgW = $state(1920);
 	let svgH = $state(7737.26);
@@ -31,7 +34,10 @@
 
 	let pathEl: SVGPathElement | undefined = $state();
 
-	let totalLength = $state(0);
+	let glass: ReturnType<typeof GlassLines> | undefined = $state();
+	// Without WebGL the line is a plain stroke
+	let plain = $state(false);
+
 	let pageWidth   = $state(1440);
 	let pageHeight  = $state(0);
 
@@ -45,11 +51,11 @@
 	// extended so it ends END_GAP px above the page end, as it does on desktop.
 	let narrow = $derived(pageWidth < DESIGN_WIDTH);
 
-	function fit(segs: Seg[], splits?: number): Seg[] {
+	function fit(segs: Seg[]): Seg[] {
 		const sx = (pageWidth / svgW) * pathScale * pathScaleX;
 		const sy = (pageWidth / svgW) * pathScale * 1.002;
 		const scaled = scaleSegs(segs, sx, sy);
-		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6, splits).segs : scaled;
+		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6).segs : scaled;
 	}
 
 	let rawSegs = $derived(parseCubics(rawPathD));
@@ -57,67 +63,12 @@
 	let pathD = $derived(toPathD(pathSegs));
 	let revealAt = $derived(narrow && pathSegs.length ? makeReveal(pathSegs, pageWidth * 0.8) : null);
 
-	// ── Bezier subdivision (only used for the wave, in non-Safari) ───────────
-	let useSubdiv = $state(false);
-	let rawSubdiv = $derived(useSubdiv ? rawSegs.flatMap((seg) => subdivideAdaptive(seg, 15)) : []);
-	let subdivSegs = $derived(rawSubdiv.length && pageHeight ? fit(rawSubdiv, 0) : []);
-
-	function subdivideAdaptive(seg: Seg, maxLen: number, depth = 0): Seg[] {
-		const [p0, , , p3] = seg;
-		const dx = p3[0] - p0[0], dy = p3[1] - p0[1];
-		if (Math.sqrt(dx*dx + dy*dy) <= maxLen || depth >= 9) return [seg];
-		const [a, b] = splitSeg(seg);
-		return [...subdivideAdaptive(a, maxLen, depth+1), ...subdivideAdaptive(b, maxLen, depth+1)];
-	}
-
-	function buildWavedD(segs: Seg[], amp: number, freq: number, phase: number): string {
-		if (!segs.length) return '';
-		const parts: string[] = [];
-		for (let i = 0; i < segs.length; i++) {
-			const [p0, , , p3] = segs[i];
-			const w = Math.sin(i * freq - phase) * amp;
-			if (i === 0) parts.push(`M${(p0[0]+w).toFixed(2)},${p0[1].toFixed(2)}`);
-			parts.push(`L${(p3[0]+w).toFixed(2)},${p3[1].toFixed(2)}`);
-		}
-		return parts.join('');
-	}
-
-	const WAVE_FREQ = 1.8;
-	let waveAmp = $derived(strokeWidth * 0.09);
-
-	// The wave makes the line longer than the drawing — without this its end is cut off
-	function wavedLength(): number {
-		let len = 0;
-		subdivSegs.forEach(([, , , p], i) => {
-			if (i === 0) return;
-			const q = subdivSegs[i - 1][3];
-			const dw = (Math.sin(i * WAVE_FREQ) - Math.sin((i - 1) * WAVE_FREQ)) * waveAmp;
-			len += Math.hypot(p[0] - q[0] + dw, p[1] - q[1]);
-		});
-		return len;
-	}
-
-	$effect(() => {
-		if (!pathEl || !pathD) return;
-		const waved = narrow ? wavedLength() : 0;
-		tick().then(() => {
-			if (!pathEl) return;
-			const len = waved || pathEl.getTotalLength();
-			if (len > 0) totalLength = len;
-		});
-	});
-
-	// Once the hero has scrolled well out of view, the wave-morph string rebuild
-	// (every frame) and the dash-offset write are pure wasted CPU — pause both.
-	let heroVisible = $state(true);
-	$effect(() => {
-		if (!pathEl) return;
-		const io = new IntersectionObserver(
-			([entry]) => { heroVisible = entry.isIntersecting; },
-			{ rootMargin: '200px' }
-		);
-		io.observe(pathEl);
-		return () => io.disconnect();
+	let measured = $derived(measureSegs(pathSegs));
+	let totalLength = $derived(measured.length);
+	let glassLines = $derived.by(() => {
+		if (!totalLength) return [];
+		const { points, step } = spacedPoints(measured, 8);
+		return [{ points: points.map(({ x, y }) => ({ x: x + svgLeft, y })), step }];
 	});
 
 	let cachedScrollY = 0;
@@ -133,16 +84,13 @@
 	}
 
 	onMount(() => {
-		const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 		const speed = revealSpeed;
-		const useWave = wave; // snapshot prop — avoids reactive closure issues
 
 		let running = true;
 		let rafId: number;
 		let lastTime = 0;
 		let currentOffset = -1;
 		let prevTotalLength = 0;
-		let wavePhase = 0;
 		let lastWrittenOffset = '';
 
 		function loop(now: number) {
@@ -153,14 +101,6 @@
 
 			const tl = totalLength;
 			if (tl <= 0) { rafId = requestAnimationFrame(loop); return; }
-
-			// Once scrolled well out of view, the reveal has already settled and the
-			// wave morph is invisible — skip the per-frame string rebuild + DOM write.
-			// Safari-only: skip this gate entirely — WebKit's IntersectionObserver on this
-			// SVG <path> target gets stuck reporting isIntersecting: false, which silently
-			// froze the whole scroll reveal there. Safari never runs the wave rebuild below
-			// anyway, so there's no perf optimization being given up.
-			if (!isSafari && !heroVisible) { rafId = requestAnimationFrame(loop); return; }
 
 			if (tl !== prevTotalLength) {
 				currentOffset = prevTotalLength > 0 ? currentOffset * (tl / prevTotalLength) : tl;
@@ -178,13 +118,6 @@
 			currentOffset += (targetOffset - currentOffset) * lerpT;
 			if (Math.abs(currentOffset - targetOffset) < 0.5) currentOffset = targetOffset;
 
-			if (!isSafari && useWave) {
-				// Wave animation: update d first, then dashoffset
-				wavePhase = (wavePhase + 5 * dt * 0.001) % (Math.PI * 2);
-				if (pathEl && subdivSegs.length) {
-					pathEl.setAttribute('d', buildWavedD(subdivSegs, waveAmp, WAVE_FREQ, wavePhase));
-				}
-			}
 			// Skip the DOM write once settled and unchanged — avoids forcing a style/layout
 			// recalc every frame forever after the reveal has finished and scrolling stopped.
 			const offsetStr = currentOffset.toFixed(1);
@@ -192,6 +125,8 @@
 				pathEl.setAttribute('stroke-dashoffset', offsetStr);
 				lastWrittenOffset = offsetStr;
 			}
+
+			glass?.draw([[0, tl - currentOffset]], now);
 
 			rafId = requestAnimationFrame(loop);
 		}
@@ -209,10 +144,7 @@
 					if (w > 0 && h > 0) { svgW = w; svgH = h; }
 				}
 				const path = doc.querySelector('path');
-				if (path) {
-					rawPathD = path.getAttribute('d') ?? '';
-					useSubdiv = useWave && !isSafari;
-				}
+				if (path) rawPathD = path.getAttribute('d') ?? '';
 				recalc();
 				timers = [setTimeout(recalc, 300), setTimeout(recalc, 1000)];
 				window.addEventListener('resize', recalc, { passive: true });
@@ -237,6 +169,18 @@
 	});
 </script>
 
+<GlassLines
+	bind:this={glass}
+	bind:plain
+	lines={glassLines}
+	{color}
+	{strokeWidth}
+	top={svgTop}
+	width={pageWidth}
+	{pageHeight}
+	wave={wave ? 0.22 : 0}
+/>
+
 <svg
 	class="pointer-events-none absolute z-0"
 	style="top: {svgTop}px; left: {svgLeft}px; transform: scaleY(1); transform-origin: top center; overflow: visible;"
@@ -249,7 +193,7 @@
 			bind:this={pathEl}
 			d={pathD}
 			fill="none"
-			stroke="var(--color-line)"
+			stroke={plain ? color : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			stroke-linejoin="round"

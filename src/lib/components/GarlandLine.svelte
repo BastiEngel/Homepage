@@ -424,7 +424,7 @@
 
 	$effect(() => {
 		if (!glass || !currentLUT.length) return;
-		glass.setLine(currentLUT, pathLUTStep, strokeWidth);
+		glass.setLines([{ points: currentLUT, step: pathLUTStep }], strokeWidth);
 		glassOutdated = true;
 	});
 
@@ -544,7 +544,7 @@
 			}
 
 			if (glass && glassOutdated && pathLUTTotal > 0) {
-				glass.draw(bandTop, revealedLength, dark);
+				glass.draw(bandTop, [[0, revealedLength]], dark ? LOOKS.dark : LOOKS.light);
 				glassOutdated = false;
 			}
 

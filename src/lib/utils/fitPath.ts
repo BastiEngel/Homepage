@@ -110,6 +110,13 @@ export function measureSegs(segs: Seg[]): Measured {
 	};
 }
 
+/** Points at equal distances of about `gap` px, both ends included. */
+export function spacedPoints({ length, at }: Measured, gap: number) {
+	const count = Math.max(2, Math.ceil(length / gap));
+	const step = length / count;
+	return { points: Array.from({ length: count + 1 }, (_, i) => at(i * step)), step };
+}
+
 export function splitSeg([p0, p1, p2, p3]: Seg): [Seg, Seg] {
 	const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 	const q0 = mid(p0, p1), q1 = mid(p1, p2), q2 = mid(p2, p3);
