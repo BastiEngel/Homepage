@@ -96,7 +96,7 @@ const GLARE = `float windowLight(vec2 place, vec3 normal) {
 `;
 
 /** Clear plastic without a transmission pass, so the page behind the canvas shows through. */
-function acrylic(color: string, clear: number) {
+function acrylic(color: string, clear: number, dark: Dark) {
 	const material = new THREE.MeshPhysicalMaterial({
 		color,
 		roughness: 0.12,
@@ -107,11 +107,12 @@ function acrylic(color: string, clear: number) {
 	});
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.clear = { value: clear };
+		shader.uniforms.dark = dark;
 		shader.vertexShader = shader.vertexShader
 			.replace('void main() {', 'varying vec3 vBlock;\nvoid main() {')
 			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBlock = position;');
 		shader.fragmentShader = shader.fragmentShader
-			.replace('void main() {', `uniform float clear;\nvarying vec3 vBlock;\n${GLARE}void main() {`)
+			.replace('void main() {', `uniform float clear;\nuniform float dark;\nvarying vec3 vBlock;\n${GLARE}void main() {`)
 			.replace(
 				'#include <opaque_fragment>',
 				`float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
@@ -119,8 +120,11 @@ function acrylic(color: string, clear: number) {
 				vec3 shine = totalSpecular + clearcoatSpecularDirect + clearcoatSpecularIndirect;
 				// The face is a thin tint, in the edges the light travels through more plastic
 				vec3 deep = pow(diffuseColor.rgb, vec3(1.7)) * 0.62;
-				float glare = windowLight(vBlock.xy, normal) * (1.0 - rim) * float(gl_FrontFacing) * 0.2;
-				outgoingLight = mix(diffuseColor.rgb, deep, rim) + shine * 0.75 + glare;
+				// On a dark page the face gets deeper and the edges glow
+				vec3 face = mix(diffuseColor.rgb, pow(diffuseColor.rgb, vec3(1.25)) * 0.72, dark);
+				deep = mix(deep, diffuseColor.rgb * 1.1 + 0.03, dark);
+				float glare = windowLight(vBlock.xy, normal) * (1.0 - rim) * float(gl_FrontFacing) * mix(0.2, 0.09, dark);
+				outgoingLight = mix(face, deep, rim) + shine * mix(0.75, 0.5, dark) + glare;
 				diffuseColor.a = clamp(mix(1.0 - clear, 0.95, rim) + dot(shine, vec3(0.25)), 0.0, 1.0);
 				#include <opaque_fragment>`
 			);
@@ -136,10 +140,11 @@ const INSIDE = `float inside(vec2 place) {
 `;
 
 /** Polished metal. It reflects the studio and, from below, the color of its own tag. */
-function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns: number, rows: number) {
-	const material = new THREE.MeshStandardMaterial({ color: metal, metalness: 1, roughness: 0.04, envMap });
+function chrome(metal: string, tagColor: string, light: StudioLight, columns: number, rows: number) {
+	const material = new THREE.MeshStandardMaterial({ color: metal, metalness: 1, roughness: 0.04, envMap: light.chrome });
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.tagColor = { value: new THREE.Color(tagColor) };
+		shader.uniforms.dark = light.dark;
 		shader.vertexShader = shader.vertexShader
 			.replace('void main() {', 'varying vec2 vCell;\nvarying vec3 vSide;\nvoid main() {')
 			.replace(
@@ -151,7 +156,7 @@ function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns:
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'void main() {',
-				'uniform vec3 tagColor;\nuniform mat4 modelViewMatrix;\nvarying vec2 vCell;\nvarying vec3 vSide;\nvoid main() {'
+				'uniform vec3 tagColor;\nuniform float dark;\nuniform mat4 modelViewMatrix;\nvarying vec2 vCell;\nvarying vec3 vSide;\nvoid main() {'
 			)
 			.replace(
 				'#include <normal_fragment_maps>',
@@ -168,6 +173,8 @@ function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns:
 				'#include <opaque_fragment>',
 				`float below = smoothstep(0.05, -0.45, reflect(-normalize(vViewPosition), normal).y);
 				outgoingLight = mix(outgoingLight, tagColor * (0.2 + outgoingLight), below * 0.3);
+				// Black reflections would look like gaps on a dark page
+				outgoingLight += diffuseColor.rgb * 0.09 * dark;
 				#include <opaque_fragment>`
 			);
 	};
@@ -176,10 +183,11 @@ function chrome(metal: string, tagColor: string, envMap: THREE.Texture, columns:
 }
 
 /** The printed inlay. The frame throws a shadow on it that is tinted by the acrylic. */
-function paper(print: THREE.Texture, color: string) {
+function paper(print: THREE.Texture, color: string, dark: Dark) {
 	const material = new THREE.MeshBasicMaterial({ map: print });
 	material.onBeforeCompile = (shader) => {
 		shader.uniforms.tagColor = { value: new THREE.Color(color) };
+		shader.uniforms.dark = dark;
 		shader.vertexShader = shader.vertexShader
 			.replace('void main() {', 'varying vec2 vPlace;\nvarying vec3 vSun;\nvoid main() {')
 			.replace(
@@ -192,6 +200,7 @@ function paper(print: THREE.Texture, color: string) {
 			.replace(
 				'void main() {',
 				`uniform vec3 tagColor;
+				uniform float dark;
 				varying vec2 vPlace;
 				varying vec3 vSun;
 				${INSIDE}
@@ -206,6 +215,7 @@ function paper(print: THREE.Texture, color: string) {
 				outgoingLight *= mix(tint, vec3(1.0), lit) * mix(vec3(1.0), tint, corner * 0.25);
 				// The paper is not perfectly flat
 				outgoingLight *= 0.97 + 0.03 * sin(vPlace.x * 0.5 + vPlace.y * 0.12 + vSun.x);
+				outgoingLight *= mix(1.0, 0.68, dark);
 				#include <opaque_fragment>`
 			);
 	};
@@ -213,9 +223,10 @@ function paper(print: THREE.Texture, color: string) {
 }
 
 /** The thin clear sheet in front of the paper. Only its reflections are visible. */
-function clearSheet() {
+function clearSheet(dark: Dark) {
 	const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
 	material.onBeforeCompile = (shader) => {
+		shader.uniforms.dark = dark;
 		shader.vertexShader = shader.vertexShader
 			.replace('void main() {', 'varying vec2 vPlace;\nvarying vec3 vFace;\nvoid main() {')
 			.replace(
@@ -227,7 +238,8 @@ function clearSheet() {
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'void main() {',
-				`varying vec2 vPlace;
+				`uniform float dark;
+				varying vec2 vPlace;
 				varying vec3 vFace;
 				${GLARE}
 				void main() {`
@@ -238,7 +250,7 @@ function clearSheet() {
 				float sheen = 0.5 + 0.5 * sin(vPlace.y * 0.16 + face.y * 9.0 + face.x * 6.0);
 				float haze = 0.03 + 0.07 * sheen + 0.35 * pow(1.0 - abs(face.z), 1.5);
 				outgoingLight = vec3(1.0);
-				diffuseColor.a = clamp(haze + windowLight(vPlace, face) * 0.22, 0.0, 1.0);
+				diffuseColor.a = clamp((haze + windowLight(vPlace, face) * 0.22) * mix(1.0, 0.45, dark), 0.0, 1.0);
 				#include <opaque_fragment>`
 			);
 	};
@@ -319,8 +331,8 @@ function printPaper({ name, icon, iconUpright }: KeytagOptions) {
 }
 
 /** The big ring that holds several keytags, its center is the origin. */
-export function createKeyring(light: KeytagOptions['light']) {
-	const material = chrome('#d5d9e0', '#b4bac5', light.chrome, KEYRING, KEYRING);
+export function createKeyring(light: StudioLight) {
+	const material = chrome('#d5d9e0', '#b4bac5', light, KEYRING, KEYRING);
 	const geometry = blockPlate(ring(KEYRING), KEYRING, KEYRING, 1.1, 0.22).translate(0, 0, -0.55);
 	return {
 		mesh: new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(geometry, material),
@@ -339,13 +351,13 @@ export function createKeyring(light: KeytagOptions['light']) {
 export function createKeytag(options: KeytagOptions) {
 	const { color, key = 0, light } = options;
 	const parts = (shared ??= buildShared());
-	const plastic = acrylic(color, 0.38);
-	const metal = chrome('#f4f5f8', color, light.chrome, RING, RING);
+	const plastic = acrylic(color, 0.38, light.dark);
+	const metal = chrome('#f4f5f8', color, light, RING, RING);
 	const { shape, color: keyColor } = KEYS[key % KEYS.length];
-	const keyMetal = chrome(keyColor, color, light.chrome, KEY_COLUMNS, KEY_ROWS);
+	const keyMetal = chrome(keyColor, color, light, KEY_COLUMNS, KEY_ROWS);
 	const print = printPaper(options);
-	const inlay = paper(print, color);
-	const sheet = clearSheet();
+	const inlay = paper(print, color, light.dark);
+	const sheet = clearSheet(light.dark);
 
 	const group = new THREE.Group();
 	const ringMesh = new THREE.Mesh(parts.ring, metal);
@@ -403,6 +415,8 @@ export function createKeytag(options: KeytagOptions) {
 }
 
 export type StudioLight = ReturnType<typeof studioLight>;
+/** Shared by all materials, 1 on a dark page and 0 on a light one */
+type Dark = { value: number };
 
 /** Softboxes for the polished edges and a studio with hard contrasts for the metal. */
 export function studioLight(renderer: THREE.WebGLRenderer) {
@@ -451,6 +465,7 @@ export function studioLight(renderer: THREE.WebGLRenderer) {
 	return {
 		plastic,
 		chrome: metal,
+		dark: { value: 0 } as Dark,
 		dispose() {
 			plastic.dispose();
 			metal.dispose();

@@ -12,6 +12,10 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	renderer.autoClear = false;
 	const light = studioLight(renderer);
+	const darkMode = matchMedia('(prefers-color-scheme: dark)');
+	const updateDark = () => (light.dark.value = Number(darkMode.matches));
+	darkMode.addEventListener('change', updateDark);
+	updateDark();
 	const camera = new THREE.PerspectiveCamera();
 	const background = new THREE.Scene();
 	// Hides the back of a ring behind whatever it hangs on
@@ -98,6 +102,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			}
 		},
 		dispose() {
+			darkMode.removeEventListener('change', updateDark);
 			for (const tag of tags) tag.dispose();
 			keyring?.dispose();
 			maskShape.dispose();
