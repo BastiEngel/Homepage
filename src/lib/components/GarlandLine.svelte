@@ -2,6 +2,7 @@
 	import { tick, onMount } from 'svelte';
 	import { generateGarlandPath, lineWidth, sampleFanPoints, phoneScale } from '$lib/utils/garlandPath';
 	import { DESIGN_WIDTH, makeReveal, parseCubics, revealTipY } from '$lib/utils/fitPath';
+	import { createGlassLine, LOOKS } from '$lib/utils/glassLine';
 	import { site } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
 
@@ -36,6 +37,12 @@
 
 	let pathElement: SVGPathElement | undefined = $state();
 	let canvasEl: HTMLCanvasElement | undefined = $state();
+	let glassEl: HTMLCanvasElement | undefined = $state();
+	let glass: ReturnType<typeof createGlassLine> | undefined = $state.raw();
+	// Without WebGL the line is a plain stroke
+	let plain = $state(false);
+	let dark = false;
+	let glassOutdated = true;
 	let pathD = $state('');
 	let totalLength = $state(0);
 	let heroPathFraction = $state(0.15);
@@ -65,6 +72,8 @@
 	let pathLUT: LUTEntry[] = [];
 	let pathLUTStep = 2;
 	let pathLUTTotal = 0;
+	// The table once more, tells the glass line about a new path
+	let currentLUT: LUTEntry[] = $state.raw([]);
 
 	// Character layout in CSS pixels
 	let charCumWidths: number[] = [];
@@ -138,12 +147,14 @@
 	const ATLAS_SCALE = 2;
 	let atlas: HTMLCanvasElement | null = null;
 	let atlasKey = '';
+	let atlasOutdated = true;
 	const glyphs = new Map<string, { sx: number; width: number }>();
 	let glyphPad = 0;
 	let glyphHeight = 0;
 
 	function buildAtlas(dpr: number) {
-		const key = `${fontSize}|${dpr}`;
+		const color = plain ? '#ffffff' : (dark ? LOOKS.dark : LOOKS.light).text;
+		const key = `${fontSize}|${dpr}|${color}`;
 		if (atlas && atlasKey === key) return;
 		atlas ??= document.createElement('canvas');
 		const ctx = atlas.getContext('2d');
@@ -166,7 +177,7 @@
 		// Resizing a canvas resets its context
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		ctx.font = font;
-		ctx.fillStyle = '#ffffff';
+		ctx.fillStyle = color;
 		ctx.textBaseline = 'alphabetic';
 		for (const [ch, g] of glyphs) {
 			ctx.fillText(ch, g.sx / scale + glyphPad, glyphHeight / 2 + baselineOffset);
@@ -215,6 +226,8 @@
 		if (covered && !force) return false;
 		bandTop = Math.max(0, Math.min(maxTop, Math.round(top - BAND_MARGIN / yScale)));
 		canvasEl.style.transform = `translateY(${bandTop * yScale}px) scaleY(${yScale})`;
+		if (glassEl) glassEl.style.transform = `translateY(${bandTop * yScale}px)`;
+		glassOutdated = true;
 		return true;
 	}
 
@@ -308,6 +321,7 @@
 	$effect(() => {
 		if (!canvasEl || !pageWidth || !pageHeight) return;
 		cachedDpr = window.devicePixelRatio || 1;
+		atlasOutdated = true;
 		canvasEl.width = Math.round(pageWidth * cachedDpr);
 		canvasEl.height = Math.round(bandHeight * cachedDpr);
 		canvasEl.style.width = pageWidth + 'px';
@@ -315,6 +329,32 @@
 		placeBand(true);
 		cachedCtx = canvasEl.getContext('2d');
 		if (cachedCtx) buildCharWidths(cachedCtx);
+	});
+
+	onMount(() => {
+		const darkMode = matchMedia('(prefers-color-scheme: dark)');
+		const updateDark = () => {
+			dark = darkMode.matches;
+			glassOutdated = atlasOutdated = true;
+		};
+		darkMode.addEventListener('change', updateDark);
+		updateDark();
+		try {
+			glass = createGlassLine(glassEl!, () => (glassOutdated = true));
+		} catch (error) {
+			console.warn('The glass line is not available', error);
+			plain = true;
+		}
+		return () => {
+			darkMode.removeEventListener('change', updateDark);
+			glass?.dispose();
+		};
+	});
+
+	$effect(() => {
+		if (!glass || !pageWidth || !bandHeight) return;
+		glass.resize(pageWidth, bandHeight * yScale, yScale);
+		glassOutdated = true;
 	});
 
 	// Measure path, build LUT, compute fan points after DOM flush
@@ -332,6 +372,7 @@
 				const ctx = canvasEl.getContext('2d');
 				if (ctx) buildCharWidths(ctx);
 			}
+			currentLUT = pathLUT;
 			if (onpoints && featuredCount > 0) {
 				tick().then(() => {
 					if (!pathElement) return;
@@ -365,6 +406,7 @@
 			}
 
 			buildPathLUT(pathElement);
+			currentLUT = pathLUT;
 
 			if (canvasEl) {
 				const ctx = canvasEl.getContext('2d');
@@ -382,11 +424,18 @@
 		});
 	});
 
+	$effect(() => {
+		if (!glass || !currentLUT.length) return;
+		glass.setLine(currentLUT, pathLUTStep, strokeWidth);
+		glassOutdated = true;
+	});
+
 	// Text on a canvas doesn't wait for its font — measure again once it's there
 	onMount(() => {
 		document.fonts.load("700 20px 'Satoshi'").then(() => {
 			_cache.fontSize = 0;
 			atlasKey = '';
+			atlasOutdated = true;
 			if (cachedCtx) buildCharWidths(cachedCtx);
 		}, () => {});
 	});
@@ -443,6 +492,7 @@
 			if (pathElement && offsetStr !== lastWrittenOffset) {
 				pathElement.setAttribute('stroke-dashoffset', offsetStr);
 				lastWrittenOffset = offsetStr;
+				glassOutdated = true;
 			}
 
 			// Canvas text draw — skip entirely when path not yet visible
@@ -464,7 +514,8 @@
 				ctx.setTransform(1, 0, 0, 1, 0, 0);
 				ctx.clearRect(0, 0, canvasEl!.width, canvasEl!.height);
 
-				buildAtlas(dpr);
+				if (atlasOutdated) buildAtlas(dpr);
+				atlasOutdated = false;
 				const atlasScale = dpr * ATLAS_SCALE;
 
 				const charsPerRepeat = Math.round(chars.length / repeatCount);
@@ -479,6 +530,8 @@
 						if (!glyph) continue;
 						const { x, y, cos, sin } = lutPoint(pathDist);
 						if (y < viewTopY || y > viewBottomY) continue;
+						ctx.globalAlpha = glass?.visible(pathDist + glyph.width / 2 - glyphPad, revealedLength) ?? 1;
+						if (!ctx.globalAlpha) continue;
 						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, (y - bandTop) * dpr);
 						ctx.drawImage(
 							atlas!,
@@ -487,6 +540,11 @@
 						);
 					}
 				}
+			}
+
+			if (glass && glassOutdated && pathLUTTotal > 0) {
+				glass.draw(bandTop, revealedLength, dark);
+				glassOutdated = false;
 			}
 
 			rafId = requestAnimationFrame(loop);
@@ -505,6 +563,13 @@
 		};
 	});
 </script>
+
+<canvas
+	bind:this={glassEl}
+	class="pointer-events-none absolute left-0 z-[5]"
+	style="top: {yShift}px; width: {pageWidth}px; height: {bandHeight * yScale}px;"
+	aria-hidden="true"
+></canvas>
 
 <canvas
 	bind:this={canvasEl}
@@ -526,7 +591,7 @@
 		bind:this={pathElement}
 		d={pathD}
 		fill="none"
-		stroke="var(--color-line)"
+		stroke={plain ? 'var(--color-line)' : 'none'}
 		stroke-width={strokeWidth}
 		stroke-linecap="round"
 		stroke-dasharray={totalLength > 0 ? totalLength : '0 999999'}

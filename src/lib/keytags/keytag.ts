@@ -371,6 +371,22 @@ export function createKeytag(options: KeytagOptions) {
 	const keyGroup = new THREE.Group();
 	tag.rotation.order = 'ZYX';
 	ringPivot.add(ringMesh, tag, keyGroup);
+	// The line of the homepage is made of glass, so the back of the ring shines through
+	const faintMetal = together && chrome('#f4f5f8', color, light, RING, RING);
+	if (faintMetal) {
+		Object.assign(faintMetal, {
+			blending: THREE.CustomBlending,
+			blendSrc: THREE.ConstantAlphaFactor,
+			blendDst: THREE.OneMinusConstantAlphaFactor,
+			blendAlpha: 0.3,
+			depthFunc: THREE.GreaterDepth,
+			depthWrite: false
+		});
+		const back = new THREE.Mesh(parts.ring, faintMetal);
+		// Right after the mask of the line, before anything else can hide it
+		back.renderOrder = -0.5;
+		ringMesh.add(back);
+	}
 	group.add(ringPivot);
 
 	const add = (geometry: THREE.BufferGeometry, material: THREE.Material, z: number, order: number) => {
@@ -423,6 +439,7 @@ export function createKeytag(options: KeytagOptions) {
 		dispose() {
 			print.dispose();
 			for (const material of [plastic, metal, keyMetal, inlay, sheet]) material.dispose();
+			if (faintMetal) faintMetal.dispose();
 		}
 	};
 }
