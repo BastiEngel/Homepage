@@ -5,6 +5,9 @@ import { collide } from './collide';
 import { STEP } from './swing';
 import { createKeytag, createKeyring, studioLight, KEYTAG_COLORS, KEY_LAYER, REACH, TAG_SIZE } from './keytag';
 
+// How much bigger a tag gets when it is pulled towards the viewer
+const LIFT = 0.2;
+
 /**
  * Draws one keytag per project on a transparent canvas. One unit is one pixel, x and y start at its top left.
  * With `collisions` neighbours bump into and lean on each other, for that they have to hang from left to right.
@@ -43,7 +46,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		const scene = new THREE.Scene();
 		scene.environment = light.plastic;
 		scene.add(mask, keytag.group);
-		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1 };
+		return { ...keytag, scene, mask, x: 0, y: 0, fan: 0, cell: 1, lift: 0 };
 	});
 
 	let distance = TAG_SIZE.width;
@@ -56,6 +59,16 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			for (const tag of tags) tag.update(time / steps);
 			collide(tags, distance, time / steps);
 		}
+	}
+
+	// Pulls the front tag forward and lets the others glide back
+	function lift(seconds: number, front: number) {
+		tags.forEach((tag, i) => {
+			const target = i === front ? 1 : 0;
+			tag.lift += (target - tag.lift) * (1 - Math.exp(-seconds * 9));
+			if (!target && tag.lift < 0.005) tag.lift = 0;
+			tag.group.scale.setScalar(tag.cell * (1 + LIFT * tag.lift));
+		});
 	}
 
 	return {
@@ -112,9 +125,10 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 		push(index: number, speed: number, turn: number) {
 			tags[index].push(speed, turn);
 		},
-		/** The tag at index `front` is drawn above the others. */
+		/** The tag at index `front` is drawn above the others, with `collisions` it also comes closer. */
 		draw(seconds: number, front = -1) {
 			move(seconds);
+			if (collisions) lift(seconds, front);
 			renderer.clear();
 			renderer.render(background, camera);
 			if (collisions) {
@@ -127,7 +141,7 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 				camera.layers.set(0);
 			}
 			// One after the other, so neighbours overlap but never cut into each other
-			const order = tags.map((_, i) => i).sort((a, b) => Number(a === front) - Number(b === front));
+			const order = tags.map((_, i) => i).sort((a, b) => tags[a].lift - tags[b].lift || Number(a === front) - Number(b === front));
 			for (const i of order) {
 				renderer.clearDepth();
 				renderer.render(tags[i].scene, camera);

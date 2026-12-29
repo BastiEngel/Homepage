@@ -76,7 +76,10 @@
 	function draw(seconds: number) {
 		stage?.draw(seconds, hovered);
 		buttons.forEach((button, i) => {
-			if (button && stage) button.style.transform = stage.cover(i, area.left, area.top);
+			if (!button || !stage) return;
+			button.style.transform = stage.cover(i, area.left, area.top);
+			// The tag in front also gets the pointer where it overlaps its neighbours
+			button.style.zIndex = i === hovered ? '10' : '';
 		});
 	}
 
