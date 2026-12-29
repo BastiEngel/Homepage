@@ -68,7 +68,8 @@ export function createWarehouse(
 	renderer.shadowMap.type = THREE.PCFShadowMap;
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color('#ffffff');
+	const background = new THREE.Color('#ffffff');
+	scene.background = background;
 	const fog = new THREE.Fog('#ffffff', 6, 15);
 	scene.fog = fog;
 	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 40);
@@ -139,11 +140,9 @@ export function createWarehouse(
 		positions[i] = positions[i - 1] + (sizes[i - 1].width + sizes[i].width) / 2 + GAP;
 	}
 
-	// Only the shadows are visible, so the floor runs into the white background
-	const floor = new THREE.Mesh(
-		new THREE.PlaneGeometry(200, 200),
-		new THREE.ShadowMaterial({ opacity: 0.2 })
-	);
+	// Only the shadows are visible, so the floor runs into the background
+	const shadows = new THREE.ShadowMaterial({ opacity: 0.2 });
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), shadows);
 	floor.rotation.x = -Math.PI / 2;
 	floor.receiveShadow = true;
 	scene.add(floor);
@@ -495,6 +494,14 @@ export function createWarehouse(
 			fog.near = distance + 0.5;
 			fog.far = distance + 15;
 			renderer.setSize(width, height, false);
+			wake();
+		},
+		setBackground(color: string, dark: boolean) {
+			background.set(color);
+			fog.color.set(color);
+			sky.intensity = dark ? 1.1 : 2.1;
+			sun.intensity = dark ? 1.6 : 2.2;
+			shadows.opacity = dark ? 0.55 : 0.2;
 			wake();
 		},
 		redraw() {

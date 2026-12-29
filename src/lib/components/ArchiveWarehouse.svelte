@@ -93,6 +93,10 @@
 		window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
 		const redraw = () => warehouse?.redraw();
+		const darkMode = matchMedia('(prefers-color-scheme: dark)');
+		const updateColors = () =>
+			warehouse?.setBackground(getComputedStyle(document.body).backgroundColor, darkMode.matches);
+		darkMode.addEventListener('change', updateColors);
 		const observer = new ResizeObserver(() => {
 			warehouse?.resize(stageEl.clientWidth, stageEl.clientHeight);
 			updateScroll();
@@ -115,6 +119,7 @@
 						}
 					}
 				);
+				updateColors();
 				observer.observe(stageEl);
 				document.fonts.addEventListener('loadingdone', redraw);
 				// Text on a canvas doesn't load its fonts by itself
@@ -128,6 +133,7 @@
 		return () => {
 			destroyed = true;
 			observer.disconnect();
+			darkMode.removeEventListener('change', updateColors);
 			document.fonts.removeEventListener('loadingdone', redraw);
 			warehouse?.dispose();
 		};
