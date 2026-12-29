@@ -398,6 +398,14 @@
 		mix-blend-mode: multiply;
 	}
 
+	/* Black lines would disappear on the dark page, so turn them light and keep the hue */
+	@media (prefers-color-scheme: dark) {
+		.fullwidth-bg-img {
+			mix-blend-mode: normal;
+			filter: invert(1) hue-rotate(180deg);
+		}
+	}
+
 	.image-left-grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
