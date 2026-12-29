@@ -154,6 +154,12 @@ void main() {
 	line = mix(vec3(dot(line, vec3(1.0 / 3.0))), line, vivid);
 	dim = mix(vec3(dim.g), dim, vivid);
 
+	// Both sides meet in the round ends, only the outline goes around
+	float straight = 1.0 - smoothstep(0.0, 0.7, beyond);
+	line *= straight;
+	shine *= straight;
+	dim *= straight;
+
 	vec3 glass = mix(back, body, mix(density.x, density.y, r * r * r));
 	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
 	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));

@@ -489,7 +489,8 @@
 			// Skip the write once settled at the same value — avoids forcing a
 			// style/layout recalc every frame once the user stops scrolling.
 			const offsetStr = currentOffset.toFixed(1);
-			if (pathElement && offsetStr !== lastWrittenOffset) {
+			const tipMoved = offsetStr !== lastWrittenOffset;
+			if (pathElement && tipMoved) {
 				pathElement.setAttribute('stroke-dashoffset', offsetStr);
 				lastWrittenOffset = offsetStr;
 				glassOutdated = true;
@@ -498,8 +499,8 @@
 			// Canvas text draw — skip entirely when path not yet visible
 			const revealedLength = tl - currentOffset;
 			canvasAccum += dt;
-			// ~30fps like the GarlandTag ticker, no visible difference for a slow marquee
-			if (cachedCtx && revealedLength > 1 && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && (placeBand() || canvasAccum >= 33)) {
+			// ~30fps like the GarlandTag ticker, no visible difference for a slow marquee. Only a moving tip needs every frame
+			if (cachedCtx && revealedLength > 1 && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && (placeBand() || tipMoved || canvasAccum >= 33)) {
 				const speedPx = pathLUTTotal * 0.00005 * (canvasAccum / 16.667);
 				canvasAccum = 0;
 				textStart = ((textStart - speedPx) % oneRepeatPx + oneRepeatPx) % oneRepeatPx;
@@ -530,8 +531,10 @@
 						if (!glyph) continue;
 						const { x, y, cos, sin } = lutPoint(pathDist);
 						if (y < viewTopY || y > viewBottomY) continue;
-						ctx.globalAlpha = glass?.visible(pathDist + glyph.width / 2 - glyphPad, revealedLength) ?? 1;
-						if (!ctx.globalAlpha) continue;
+						// Letters fade in once the line surrounds them completely
+						const inside = (revealedLength - pathDist - glyph.width + 2 * glyphPad) / (fontSize * 0.6);
+						if (inside <= 0) continue;
+						ctx.globalAlpha = Math.min(1, inside, glass?.visible(pathDist + glyph.width / 2 - glyphPad, revealedLength) ?? 1);
 						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, (y - bandTop) * dpr);
 						ctx.drawImage(
 							atlas!,
