@@ -195,6 +195,7 @@ async function readEntry(folder, id, media) {
 		shortSubtitle: meta.short && String(meta.short),
 		subtitle: meta.subtitle?.trim(),
 		credits: meta.credits?.trim(),
+		place: meta.place && String(meta.place),
 		link: meta.link,
 		cover: cover.src,
 		coverType: cover.kind,
@@ -252,7 +253,9 @@ async function readBoxes(media) {
 				id: folderId(folder),
 				name: String(meta.name),
 				subtitle: meta.subtitle?.trim(),
-				tile: meta.tile && (await media(meta.tile, file)).src
+				place: meta.place && String(meta.place),
+				tile: meta.tile && (await media(meta.tile, file)).src,
+				emoji: existsSync(path.join(parent, folder, 'emoji.svg')) ? (await media('emoji.svg', file)).src : undefined
 			};
 		})
 	);

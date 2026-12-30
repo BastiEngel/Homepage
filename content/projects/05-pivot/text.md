@@ -11,6 +11,7 @@ credits: |
   Supported by: Knipex
   Folkwang Universität der Künste Essen
 
+place: Essen
 cover: images/video.mp4
 tile: images/pivot-08.jpg
 

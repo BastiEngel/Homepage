@@ -59,6 +59,8 @@ export interface Project {
 	shortSubtitle?: string;
 	subtitle?: string;
 	credits?: string;
+	/** The city where it was made, marked on the globe of its label. */
+	place?: string;
 	link?: string;
 	cover: string;
 	coverType: 'image' | 'video';
@@ -75,7 +77,9 @@ export interface Box {
 	id: string;
 	name: string;
 	subtitle?: string;
+	place?: string;
 	tile?: string;
+	emoji?: string;
 }
 
 export interface GarlandPoint {

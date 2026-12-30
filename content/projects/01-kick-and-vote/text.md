@@ -13,6 +13,7 @@ credits: |
   Funding: European Capital of Democracy Vienna 2025/26
   Social Design Project at the University of Applied Arts Vienna
 
+place: Vienna
 cover: images/tournament-video.mp4
 tile: images/kick-and-vote-26.webp
 ---

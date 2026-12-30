@@ -12,6 +12,7 @@ credits: |
   Supported by: Stadtreinigung Braunschweig | Trash-Tracker | CleanUpDay
   Bachelor Thesis — Hochschule für bildende Künste Braunschweig
 
+place: Braunschweig
 cover: images/binvisible-26.jpg
 tile: images/binvisible-26.jpg
 

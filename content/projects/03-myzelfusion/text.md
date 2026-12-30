@@ -11,6 +11,7 @@ credits: |
   Supported by: SBYD (Sustainability by Design) Bio Lab Residency · Fraunhofer UMSICHT
   Folkwang Universität der Künste Essen
 
+place: Essen
 cover: images/printer-video.mp4
 tile: images/myceliumfusion-03.jpg
 
