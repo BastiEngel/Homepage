@@ -4,13 +4,14 @@ import type { Project } from '$lib/types';
 import { yearText } from './label';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
-import { binvisibleItems } from './binvisible';
+import { binvisibleItems, type Neighbour } from './binvisible';
 import { pivotItems } from './pivot';
 
 // Trial of the box of a single project, not linked anywhere
-// From one box to the one on top of it and to the one beside it
+// From one box to the one on top of it
 const STEP = 430 * SCALE;
-const BESIDE = 622 * SCALE;
+// Someone put the last box down next to the others
+const BESIDE = { x: 2.85, z: 0.3, turn: -0.22 };
 const DAY = { room: '#c9cdd0', floor: '#a9aeb2', sky: 0.9, sun: 1.1, rim: 0.5, env: 0.4, glow: 0.4, shadow: 0.3 };
 const NIGHT = { room: '#0d0e10', floor: '#1c1e22', sky: 0.12, sun: 0.3, rim: 1.1, env: 0.1, glow: 5, shadow: 0.5 };
 const FOV = 30;
@@ -80,7 +81,7 @@ export async function createProbe(
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
 	scene.add(glow);
 
-	type Filling = Item[] | { items: Item[]; neighbours: THREE.Object3D[] };
+	type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
@@ -97,12 +98,13 @@ export async function createProbe(
 	// More closed boxes of the same project, the main box always stays on top of them
 	const base = new THREE.Group().add(floor);
 	scene.add(base);
-	const below = neighbours.map((content) => {
+	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
+	const below = neighbours.map(({ names, content }) => {
 		content.scale.setScalar(SCALE);
 		content.position.y = contents.position.y;
 		const light = glow.clone();
 		light.position.set(0, BOX.height * 0.9, 0.68);
-		const group = new THREE.Group().add(createEurobox().group, content, light);
+		const group = new THREE.Group().add(createEurobox().group, content, light, label(project, number, names));
 		base.add(group);
 		return { group, light };
 	});
@@ -110,23 +112,27 @@ export async function createProbe(
 	base.add(...shadows);
 	// The objects in the upper boxes would throw theirs far away from them
 	floor.receiveShadow = !below.length;
-	// The size of the whole pile and its middle
-	const pile = { width: 3.3, height: 0, middle: 0.8 };
-	// Two boxes carry the main box side by side, on narrow screens all of them make one stack
+	// The size of all boxes together and their middle
+	const pile = { width: 3.3, height: 0, x: 0, y: 0.8 };
+	// The main box stands on the first one, on narrow screens all of them make one stack
 	function pileUp(narrow: boolean) {
 		if (!below.length) return;
-		const levels = narrow ? below.length : 1;
-		const ground = -levels * STEP;
-		below.forEach(({ group }, i) => group.position.set(narrow ? 0 : (i - 0.5) * BESIDE, narrow ? -(i + 1) * STEP : -STEP, 0));
-		shadows.forEach((one, i) => {
-			one.visible = !narrow || !i;
-			one.position.set(narrow ? 0 : (i - 0.5) * BESIDE, ground + 0.004, 0);
+		const ground = narrow ? -below.length * STEP : -STEP;
+		below.forEach(({ group }, i) => {
+			const beside = !narrow && i > 0;
+			group.position.set(beside ? BESIDE.x : 0, narrow ? -(i + 1) * STEP : -STEP, beside ? BESIDE.z : 0);
+			group.rotation.y = beside ? BESIDE.turn : 0;
+			shadows[i].position.set(group.position.x, ground + 0.004, group.position.z);
+			shadows[i].rotation.z = group.rotation.y;
+			shadows[i].visible = !narrow || !i;
 		});
 		floor.position.y = ground;
-		pile.width = narrow ? 3.3 : 5.9;
-		pile.height = (levels + 1) * STEP + 1.4;
-		pile.middle = (BOX.height + ground) / 2;
+		pile.width = narrow ? 3.3 : 6.2;
+		pile.height = BOX.height - ground + 1.4;
+		pile.x = narrow ? 0 : BESIDE.x / 2;
+		pile.y = (BOX.height + ground) / 2;
 	}
+
 	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
 	// The first ones take their time, then they follow faster and faster
 	const starts = items.map((_, i) => START + items.length * GAP * (i / items.length) ** 0.7);
@@ -191,10 +197,7 @@ export async function createProbe(
 		);
 	}
 
-	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
-	const card = label(project, number);
-	card.position.set(-BOX.width / 2 + 0.64, 0.34, BOX.wall + 0.004);
-	scene.add(card);
+	scene.add(label(project, number, [project.name]));
 
 	let turn = -0.5;
 	let turnTarget = -0.5;
@@ -220,8 +223,8 @@ export async function createProbe(
 		const away = lerp(lerp(Math.hypot(1.6, distance), above, rise), picture.scale.x / 2 / half, dive);
 		const flat = Math.cos(down) * away;
 		camera.position.set(
-			Math.sin(around) * flat,
-			lerp(pile.middle * (1 - rise), picture.position.y, dive) + Math.sin(down) * away,
+			pile.x * (1 - rise) + Math.sin(around) * flat,
+			lerp(pile.y * (1 - rise), picture.position.y, dive) + Math.sin(down) * away,
 			Math.cos(around) * flat + end * dive
 		);
 		camera.rotation.set(-down, around, 0);
@@ -363,7 +366,7 @@ function createShadow() {
 	return shadow;
 }
 
-function label(project: Project, number: number) {
+function label(project: Project, number: number, names: string[]) {
 	const source = document.createElement('canvas');
 	source.width = 800;
 	source.height = 400;
@@ -376,12 +379,14 @@ function label(project: Project, number: number) {
 	ctx.textAlign = 'right';
 	ctx.fillText(yearText(project), 752, 96);
 	ctx.textAlign = 'left';
-	ctx.font = '700 112px Satoshi';
-	ctx.fillText(project.name, 44, 344, 712);
+	ctx.font = `700 ${names.length > 1 ? 92 : 112}px Satoshi`;
+	names.forEach((name, i) => ctx.fillText(name, 44, 344 - (names.length - 1 - i) * 100, 712));
 	const map = new THREE.CanvasTexture(source);
 	map.colorSpace = THREE.SRGBColorSpace;
 	map.anisotropy = 8;
 	// Transparent, because everything opaque shines through the plastic
 	const material = new THREE.MeshStandardMaterial({ map, roughness: 0.8, transparent: true });
-	return new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36), material);
+	const card = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36), material);
+	card.position.set(-BOX.width / 2 + 0.64, 0.34, BOX.wall + 0.004);
+	return card;
 }

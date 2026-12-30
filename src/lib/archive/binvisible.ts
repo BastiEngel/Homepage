@@ -5,19 +5,26 @@ import type { Item } from './contents';
 // Simplified from the CAD data in real millimeters, equal bins and concrete blocks share their geometry
 import modelUrl from './binvisible.glb?url';
 
+/** What is in another box of the project and on its label. */
+export interface Neighbour {
+	names: string[];
+	content: THREE.Object3D;
+}
+
 interface Place {
 	x: number;
 	z: number;
 	turn?: number;
 }
 
-// Each box has its own scale, as large as its models fit in
-const MAIN = { size: 0.2, places: { seesaw: { x: -70, z: -70 }, hopper: { x: 162, z: 26 } } };
-const NEIGHBOURS: { size: number; places: Record<string, Place> }[] = [
-	// Highpoint and Signature
-	{ size: 0.143, places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
-	// Trace
-	{ size: 0.236, places: { row: { x: 0, z: -20 } } }
+// All five in the same scale, Highpoint just fits under the lid
+const SIZE = 0.145;
+
+// The label covers the lower left of each box
+const MAIN: Record<string, Place> = { seesaw: { x: 112, z: 30 }, hopper: { x: -170, z: -100 } };
+const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
+	{ names: ['Highpoint', 'Signature'], places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
+	{ names: ['Trace'], places: { row: { x: 84, z: -10 } } }
 ];
 
 // The parts of Weigh and Echo in the order in which they leave the box
@@ -74,7 +81,7 @@ function project(mesh: THREE.Mesh) {
 }
 
 /** Weigh and Echo taken apart for the main box and the contents of the two boxes below it. */
-export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: THREE.Object3D[] }> {
+export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: Neighbour[] }> {
 	const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 	const materials: Record<string, THREE.Material> = {
 		orange: new THREE.MeshStandardMaterial({ color: '#ff7a1c', roughness: 0.38 }),
@@ -93,19 +100,20 @@ export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: TH
 		child.castShadow = child.receiveShadow = true;
 		if (name === 'concrete') project(child);
 	});
-	const place = (name: string, size: number, { x, z, turn = 0 }: Place) => {
+	const place = (name: string, { x, z, turn = 0 }: Place) => {
 		const model = scene.getObjectByName(name)!;
 		model.position.set(x, 0, z);
 		model.rotation.y = turn;
-		model.scale.setScalar(size);
+		model.scale.setScalar(SIZE);
 		model.updateMatrix();
 		return model;
 	};
-	const neighbours = NEIGHBOURS.map(({ size, places }) =>
-		new THREE.Group().add(...Object.entries(places).map(([name, at]) => place(name, size, at)))
-	);
-	for (const [name, at] of Object.entries(MAIN.places)) {
-		const model = place(name, MAIN.size, at);
+	const neighbours = NEIGHBOURS.map(({ names, places }) => ({
+		names,
+		content: new THREE.Group().add(...Object.entries(places).map(([name, at]) => place(name, at)))
+	}));
+	for (const [name, at] of Object.entries(MAIN)) {
+		const model = place(name, at);
 		for (const part of [...model.children]) {
 			part.applyMatrix4(model.matrix);
 			scene.add(part);
