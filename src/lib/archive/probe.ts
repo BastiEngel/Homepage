@@ -21,6 +21,7 @@ import { pneuItems } from './pneu';
 import { propertygunItems } from './propertygun';
 import { ruhsteinItems } from './ruhstein';
 import { coatItems, vestItems } from './skinned';
+import { sozoItems } from './sozo';
 
 // Trial of the box of a single project, not linked anywhere
 // From one box to the one on top of it
@@ -135,6 +136,7 @@ export async function createProbe(
 		corpusclimatis: corpusclimatisItems,
 		propertygun: propertygunItems,
 		ruhstein: ruhsteinItems,
+		sozo: sozoItems,
 		skinned: coatItems,
 		'skinned-2': vestItems,
 		blockkumpels: blockkumpelsItems
