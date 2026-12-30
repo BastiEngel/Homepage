@@ -1,4 +1,4 @@
 ---
-name: Teedose Ato
+name: ATO
 subtitle: WiSe 2023/24
 ---
