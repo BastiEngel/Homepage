@@ -164,7 +164,7 @@ export async function atoItems(): Promise<Item[]> {
 	canister.scale.setScalar(SIZE);
 	canister.rotation.y = 2.3;
 	const object = new THREE.Group().add(canister);
-	object.position.set(-60, (HEIGHT * SIZE) / 2, -40);
+	object.position.set(116, (HEIGHT * SIZE) / 2, -100);
 
 	const place = (thing: THREE.Object3D, x: number, z: number, turn: number, awayX: number, awayZ: number): Item => {
 		thing.position.set(x, 0, z);
@@ -173,8 +173,8 @@ export async function atoItems(): Promise<Item[]> {
 	};
 	return [
 		place(cup(5, '#c9c6a8'), 58, 116, 0.4, 0.2, 1),
-		place(cup(31, '#8fa08c'), 188, 118, 2.1, 0.9, 0.8),
-		place(teapot(), 136, -50, -0.5, 1, -0.4),
-		{ object, away: new THREE.Vector2(1, 0.3).normalize(), profile: true }
+		place(cup(31, '#8fa08c'), 158, 138, 2.1, 0.9, 0.8),
+		place(teapot(), 206, 12, 2.98, 1, 0.1),
+		{ object, away: new THREE.Vector2(0.4, 1).normalize(), profile: true }
 	];
 }
