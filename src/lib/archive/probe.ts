@@ -28,10 +28,11 @@ const FLIGHT = 1.15;
 const PROFILE_FLIGHT = 1.5;
 // Rises, unfolds, turns around once and leaves
 const UNFOLD_FLIGHT = 7.8;
-const UNFOLD_LEAVE = 6.7;
+const UNFOLD_LEAVE = 6.5;
 // So high above the floor of the box, in millimeters, and this much has to be in view up there
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
+const UNFOLD_CLOSER = 1700;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 // Starts slowly, gets faster and stops softly
@@ -287,14 +288,17 @@ export async function createProbe(
 				const since = Math.max(0, time - starts[i]);
 				const { at, turn } = rest[i];
 				const out = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE));
-				// Swings back a little before it's thrown away
+				// Swings back a little, then comes up to the camera and closely passes it while that dives into the box
 				const leave = out * out * (2.3 * out - 1.3);
-				const around = whirl(since) + Math.max(0, leave) * 2.6;
+				// The camera is higher above it on narrow screens
+				const closer = UNFOLD_CLOSER / Math.min(1, camera.aspect);
+				const aside = out ** 6 * 620;
+				const around = whirl(since) + Math.max(0, leave) * 1.2;
 				const lift = soar(since);
 				object.position.set(
-					at.x * (1 - lift) + away.x * leave * 1900,
-					at.y + lift * (UNFOLD_LIFT - at.y),
-					at.z + away.y * leave * 1900
+					at.x * (1 - lift) + away.x * aside,
+					at.y + lift * (UNFOLD_LIFT - at.y) + leave * closer,
+					at.z + away.y * aside
 				);
 				// Leans from side to side while it turns
 				const lean = phase(since, 0.8, 2.6);
