@@ -197,7 +197,7 @@ export function ruhsteinItems(): Item[] {
 		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize(), profile: true },
 		{ object: rising, away: new THREE.Vector2(-1, 0.2).normalize() },
 		{ object: lying, away: new THREE.Vector2(-0.3, 1).normalize() },
-		{ object: block, away: new THREE.Vector2(1, 0), wait: 0.15 },
+		{ object: block, away: new THREE.Vector2(1, 0), wait: 0.4 },
 		{ object: mat, away: new THREE.Vector2(-0.2, -1).normalize() }
 	];
 }

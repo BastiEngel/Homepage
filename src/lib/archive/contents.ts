@@ -242,7 +242,7 @@ export function workshopItems(): Item[] {
 		[cupPens[0], 1, 0.3],
 		[place(sprayCan(BLACK), [-72, 0, -132], [0, 0.3, 0]), -0.5, -1],
 		[note4, 0.1, 1],
-		[cupPens[4], 0.5, 1],
+		[cupPens[4], 1, 0.5],
 		[place(paperRoll(310, 23), [-172, 3, -148], [0.02, 0, -0.07]), -0.9, -0.7],
 		[note3, -1, 0.1],
 		[cupPens[2], 1, 0.9],

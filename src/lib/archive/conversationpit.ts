@@ -308,16 +308,16 @@ export async function conversationpitItems(): Promise<Item[]> {
 	};
 	const { halves, star, splash, branches, hand } = paintings;
 	// Whatever is on top goes first, the tools lie under the seats
-	const items: [THREE.Object3D, number, number][] = [
+	const items: [THREE.Object3D, number, number, number?][] = [
 		[stool(splash, [1, 0, 1], 93, [186, -84], [0, 2.95, 0]), 1, -0.4],
 		[stool(branches, [0, 0, 0], 71, [-186, -84], [0, 1.32, 0]), -1, -0.4],
 		[stool(halves, [1, 0, 0], 29, [0, -84], [0, 4.63, 0]), -0.1, -1],
 		[stool(hand, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
 		[stool(star, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
-		[tool(glue(), [-56, 1, 8]), -1, 0.1],
+		[tool(glue(), [-56, 1, 8]), -1, 0.1, 0.12],
 		[tool(foldingRule(), [176, 1.2, -96], Math.PI), 0, 1],
 		[tool(hammer(), [-128, 2.3, -32], Math.PI / 2), -0.6, 1],
 		[tool(handsaw(), [-88, 0.3, -96], Math.PI), 0.5, 1]
 	];
-	return items.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }));
+	return items.map(([object, x, z, wait]) => ({ object, away: new THREE.Vector2(x, z).normalize(), wait }));
 }

@@ -4,6 +4,7 @@ import type { Box, Project } from '$lib/types';
 import { CARD_RATIO, cardArt, drawCard, type CardArt } from './card';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
+import { FLIGHT, PROFILE_FLIGHT, fly, phase } from './flight';
 import { armadilloItems } from './armadillo';
 import { atoItems } from './ato';
 import { binvisibleItems, type Neighbour } from './binvisible';
@@ -31,8 +32,8 @@ const NAV = 80;
 // All in seconds. The lid opens first, then one object after the other leaves the box
 const START = 0.85;
 const GAP = 0.062;
-const FLIGHT = 1.15;
-const PROFILE_FLIGHT = 1.5;
+// Into the box at the end
+const DIVE = 1.35;
 // Rises, unfolds, turns around once and leaves
 const UNFOLD_FLIGHT = 7.8;
 const UNFOLD_LEAVE = 6.5;
@@ -42,11 +43,6 @@ const UNFOLD_VIEW = 1020;
 const UNFOLD_CLOSER = 1700;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
-// Starts slowly, gets faster and stops softly
-const phase = (time: number, from: number, to: number) => {
-	const t = clamp((time - from) / (to - from)) ** 1.4;
-	return t * t * (3 - 2 * t);
-};
 
 // Pulled out of the box with a jerk, a bit too high, and then it settles
 const soar = (time: number) => {
@@ -190,8 +186,8 @@ export async function createProbe(
 	const starts = items.map((item, i) => START + items.length * GAP * (i / items.length) ** 0.7 + (wait += item.wait ?? 0));
 	// The camera waits above the box until it's almost empty and arrives at the picture then
 	const unfolds = items.some(({ unfold }) => unfold);
-	const flight = unfolds ? UNFOLD_FLIGHT : FLIGHT;
-	const arrival = items.length ? START + items.length * GAP + wait + flight + 0.2 : 2.4;
+	const gone = Math.max(...items.map(({ profile, unfold }, i) => starts[i] + (unfold ? UNFOLD_FLIGHT : profile ? PROFILE_FLIGHT : FLIGHT)));
+	const arrival = items.length ? gone + (unfolds ? 0.2 : 0.7) : 2.4;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
 	const tilt = new THREE.Euler();
@@ -264,19 +260,25 @@ export async function createProbe(
 	let opening: { time: number; done: (video?: HTMLVideoElement) => void } | undefined;
 	camera.rotation.order = 'YXZ';
 
+	// How high the camera rises above the open box, further away from it when the objects fly past
+	function summit() {
+		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
+		return BOX.height + (BOX.width * (unfolds || !items.length ? 0.6 : 0.85)) / half;
+	}
+
 	// Circles around a point, which unlike lookAt also works straight from above
 	function placeCamera(time: number) {
 		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
-		const rise = phase(time, 0.3, unfolds ? 2.6 : arrival - 0.9);
-		const dive = stay ? 0 : phase(time, arrival - 1.15, arrival);
+		const rise = phase(time, 0.3, unfolds ? 2.6 : arrival - (items.length ? 1.6 : 0.9));
+		const dive = stay ? 0 : phase(time, arrival - (unfolds ? 1.15 : DIVE), arrival);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
 		const { lerp } = THREE.MathUtils;
 
 		const around = turn * (1 - rise);
 		const down = lerp(Math.atan2(1.6, distance), Math.PI / 2, rise);
-		let above = BOX.height + (BOX.width * 0.6) / half;
+		let above = summit();
 		if (unfolds) {
 			const view = Math.tan((FOV * Math.PI) / 360) * Math.min(1, camera.aspect);
 			const high = (UNFOLD_LIFT + UNFOLD_VIEW / 2 / view) * SCALE;
@@ -299,6 +301,7 @@ export async function createProbe(
 		const back = phase(time, 0.4, 1.4);
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
+		const height = (summit() - contents.position.y) / SCALE;
 		items.forEach(({ object, away, profile, unfold }, i) => {
 			if (unfold) {
 				const since = Math.max(0, time - starts[i]);
@@ -328,18 +331,7 @@ export async function createProbe(
 				glow.intensity = shine * (1 - phase(since, 0, 0.25) * (1 - phase(since, UNFOLD_LEAVE, UNFOLD_FLIGHT)));
 				return;
 			}
-			const t = clamp((time - starts[i]) / (profile ? PROFILE_FLIGHT : FLIGHT));
-			// Up over the edge first, then faster and faster away, otherwise it would go through the wall
-			const lift = phase(t, 0, profile ? 0.55 : 0.75);
-			const leave = clamp((t - 0.55) / 0.45) ** 2;
-			const { at, turn } = rest[i];
-			object.position.set(at.x + away.x * leave * 1700, at.y + lift * (480 + ((i * 83) % 170)), at.z + away.y * leave * 1700);
-			// Tumbles in the direction it flies, each at its own speed and only when it has room for that
-			const tumble = clamp((t - 0.35) / 0.65) ** 2;
-			spin.setFromAxisAngle(axis.set(away.y, 0, -away.x), tumble * (1.2 + ((i * 0.9) % 2)));
-			if (profile) object.quaternion.slerpQuaternions(turn, camera.quaternion, phase(t, 0.3, 0.65));
-			else object.quaternion.copy(turn).premultiply(spin);
-			object.visible = t < 1;
+			fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);
 		});
 		// Seen from above they would dazzle through the floor of the open box
 		for (const { light } of below) light.intensity = shine * (1 - phase(time, 0.4, 1.5));

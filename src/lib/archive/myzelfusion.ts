@@ -226,5 +226,7 @@ export function myzelfusionItems(): Item[] {
 	add(jar(), container, 3.6);
 	add(petriDish(sample(1.3, 0.3), 1.3), stack, 2.7);
 	add(dish(61, 15), shown, 1.1);
+	// The mushroom that turns to the camera is slower
+	items[items.length - 1].wait = 0.25;
 	return items;
 }
