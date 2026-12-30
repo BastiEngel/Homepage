@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { assemble } from './assemble';
 import { metal, plain, type Item } from './contents';
 
 // Measured in the photo of all parts next to one another, everything has the same scale
@@ -111,19 +112,6 @@ function materials() {
 type Materials = ReturnType<typeof materials>;
 type Name = keyof Materials;
 type Parts = [Name, THREE.BufferGeometry][];
-
-/** Draws all parts with the same material at once. */
-function assemble(all: Materials, parts: Parts) {
-	const result = new THREE.Group();
-	for (const name of new Set(parts.map(([name]) => name))) {
-		const geometries = parts.filter((part) => part[0] === name).map(([, geometry]) => (geometry.index ? geometry.toNonIndexed() : geometry));
-		if (!all[name].map) for (const geometry of geometries) geometry.deleteAttribute('uv');
-		const mesh = new THREE.Mesh(mergeGeometries(geometries), all[name]);
-		mesh.castShadow = mesh.receiveShadow = true;
-		result.add(mesh);
-	}
-	return result;
-}
 
 const move = (parts: Parts, matrix: THREE.Matrix4): Parts => parts.map(([name, geometry]) => [name, geometry.clone().applyMatrix4(matrix)]);
 
