@@ -257,7 +257,7 @@ function tubes() {
 		const middle = new THREE.Vector3(x, TUBE + 2.4, z);
 		const toward = (angle: number) => new THREE.Vector3(Math.cos(heading + angle), 0, Math.sin(heading + angle));
 		const arms = [toward(0), toward(Math.PI - SPREAD), toward(Math.PI + SPREAD)];
-		const pieces = arms.map((arm) => new THREE.CylinderGeometry(5.4, 5.4, REACH, 24).translate(0, REACH / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, arm)).translate(middle.x, middle.y, middle.z));
+		const pieces: THREE.BufferGeometry[] = arms.map((arm) => new THREE.CylinderGeometry(5.4, 5.4, REACH, 24).translate(0, REACH / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, arm)).translate(middle.x, middle.y, middle.z));
 		pieces.push(new THREE.SphereGeometry(5.4, 24, 16).translate(middle.x, middle.y, middle.z));
 		result.add(glass(mergeGeometries(pieces), '#f1efec', 0.6, 0.6));
 		// Where a tube is plugged in and the direction in which it leaves
