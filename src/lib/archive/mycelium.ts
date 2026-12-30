@@ -152,13 +152,3 @@ export function flatMushroom() {
 		crumbs(color, COFFEE, CRUMB, -0.15, x, y, z, seed)
 	);
 }
-
-/** Mycelium that crept over the bottom of a dish. */
-export function carpet(radius: number, seed: number) {
-	const shape: Shape = (x, y, z) => {
-		const edge = radius * (0.72 + noise.noise(x / 26 + seed, 0.5, z / 26) * 0.5 + noise.noise(x / 6, seed, z / 6) * 0.16);
-		return Math.max(Math.hypot(x, z) - edge, Math.abs(y) - 1.6 + noise.noise(x / 5, seed, z / 5) * 1.4);
-	};
-	const half = radius + 2;
-	return grow([[-half, -5, -half], [half, 5, half]], 1.8, shape, (color) => color.copy(WHITE));
-}

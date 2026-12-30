@@ -22,6 +22,7 @@ const NAV = 80;
 const START = 0.85;
 const GAP = 0.062;
 const FLIGHT = 1.15;
+const PROFILE_FLIGHT = 1.5;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 // Starts slowly, gets faster and stops softly
@@ -241,8 +242,8 @@ export async function createProbe(
 		const back = phase(time, 0.4, 1.4);
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
-		items.forEach(({ object, away }, i) => {
-			const t = clamp((time - starts[i]) / FLIGHT);
+		items.forEach(({ object, away, profile }, i) => {
+			const t = clamp((time - starts[i]) / (profile ? PROFILE_FLIGHT : FLIGHT));
 			// Up over the edge first, then faster and faster away
 			const lift = phase(t, 0, 0.75);
 			const leave = clamp((t - 0.42) / 0.58) ** 2;
@@ -250,7 +251,8 @@ export async function createProbe(
 			object.position.set(at.x + away.x * leave * 1700, at.y + lift * (480 + ((i * 83) % 170)), at.z + away.y * leave * 1700);
 			// Tumbles in the direction it flies, each at its own speed
 			spin.setFromAxisAngle(axis.set(away.y, 0, -away.x), t * t * (1.2 + ((i * 0.9) % 2)));
-			object.quaternion.copy(turn).premultiply(spin);
+			if (profile) object.quaternion.slerpQuaternions(turn, camera.quaternion, phase(t, 0.05, 0.4));
+			else object.quaternion.copy(turn).premultiply(spin);
 			object.visible = t < 1;
 		});
 		// Seen from above they would dazzle through the floor of the open box
@@ -268,8 +270,8 @@ export async function createProbe(
 		last = now;
 		turn += (turnTarget - turn) * (1 - Math.exp(-5 * dt));
 		if (opening) opening.time += dt;
-		moveItems(opening?.time ?? 0);
 		placeCamera(opening?.time ?? 0);
+		moveItems(opening?.time ?? 0);
 		renderer.render(scene, camera);
 		if (opening && opening.time > arrival + 0.15) return opening.done(film && video);
 		if (opening || Math.abs(turnTarget - turn) > 0.002) wake();

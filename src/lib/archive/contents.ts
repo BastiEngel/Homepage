@@ -10,6 +10,8 @@ export interface Item {
 	object: THREE.Object3D;
 	/** Where it flies when the box is emptied, seen from above. */
 	away: THREE.Vector2;
+	/** Turns its side to the camera on the way out instead of tumbling, and takes more time. */
+	profile?: boolean;
 }
 
 export const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });

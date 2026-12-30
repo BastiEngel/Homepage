@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { group, lathe, metal, plain, type Item } from './contents';
-import { carpet, flatMushroom, mushroom, sample } from './mycelium';
+import { flatMushroom, mushroom, sample } from './mycelium';
 
 // Everything a bit larger than in reality, because the objects are small
 const SIZE = 1.45;
@@ -208,11 +208,6 @@ export function myzelfusionItems(): Item[] {
 		items.push({ object, away: new THREE.Vector2(Math.cos(away), Math.sin(away)) });
 	}
 
-	const bowl = dish(61, 15);
-	const creeping = carpet(50, 5.2);
-	creeping.position.y = 2.5;
-	bowl.add(creeping);
-
 	const container = [-124, 0, -58];
 	const shown = [34, 0, 24];
 	const stack = [-138, 0, 62];
@@ -224,11 +219,12 @@ export function myzelfusionItems(): Item[] {
 	add(bell(), [shown[0], 2, shown[2]], 1.5);
 	add(bottle(96), [22, 0, -80], -1.3, [0, -0.5, 0]);
 	add(mushroom(11.3), [container[0], 21, container[2]], -2.6, [0, -0.6, 0]);
-	add(mushroom(3.7), [shown[0], 5, shown[2]], 1.2, [0, -0.3, 0]);
+	add(mushroom(3.7), [shown[0], 3, shown[2]], 1.2, [0, -0.3, 0]);
+	items[items.length - 1].profile = true;
 	add(bottle(78), [122, 0, -78], -0.5, [0, -0.7, 0]);
 	add(petriDish(sample(3.4, -0.1), 3.4), [stack[0] + 2, 20, stack[2] + 1], 1.9);
 	add(jar(), container, 3.6);
 	add(petriDish(sample(1.3, 0.3), 1.3), stack, 2.7);
-	add(bowl, shown, 1.1);
+	add(dish(61, 15), shown, 1.1);
 	return items;
 }
