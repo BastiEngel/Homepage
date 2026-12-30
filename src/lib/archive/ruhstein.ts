@@ -113,18 +113,6 @@ function cork({ x, y, z }: THREE.Vector3) {
 	return CHIPS[Math.floor(chip * CHIPS.length)].map((value) => value * shade);
 }
 
-function concrete({ x, y, z }: THREE.Vector3) {
-	const cloud = noise(x / 22, y / 22, z / 22) * 0.6 + noise(x / 8, y / 8, z / 8) * 0.3 + noise(x / 1.5, y / 1.5, z / 1.5) * 0.1;
-	const shade = 118 + cloud * 44;
-	return [shade, shade, shade * 0.99];
-}
-
-// Printed in two parts
-function printed({ y }: THREE.Vector3) {
-	const shade = Math.abs(y - 46) < 0.6 ? 0.86 : 1;
-	return [240 * shade, 225 * shade, 200 * shade];
-}
-
 function yogaBlock() {
 	const [x, z, radius] = [110, 70, 5];
 	const shape = new THREE.Shape();
@@ -179,11 +167,13 @@ function yogaMat() {
 	return { object: group([roll, rubber], [straps[0], fabric], [straps[1], fabric]), radius: 10 + turns * (thick + 0.7) + thick + 1.6 };
 }
 
-/** The stone in three materials and positions, with a mat and a block for the yoga exercises it times. */
+/** The stone made of cork in three positions, with a mat and a block for the yoga exercises it times. */
 export function ruhsteinItems(): Item[] {
 	const geometry = stoneGeometry();
-	const stone = (map: THREE.Texture, roughness: number, bumpScale: number, at: [number, number, number], turn: [number, number, number]) => {
-		const object = group([geometry, new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness })]);
+	const map = paint(cork);
+	const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.85 });
+	const stone = (at: [number, number, number], turn: [number, number, number]) => {
+		const object = group([geometry, material]);
 		object.rotation.set(...turn);
 		// Touches the ground with its belly
 		const { min } = new THREE.Box3().setFromObject(object, true);
@@ -198,10 +188,10 @@ export function ruhsteinItems(): Item[] {
 	mat.rotation.x = -0.9;
 
 	// Turns around its middle
-	const standing = new THREE.Group().add(stone(paint(cork), 0.85, 1.2, [0, -HEIGHT / 2, 0], [0, 0.35, 0]));
+	const standing = new THREE.Group().add(stone([0, -HEIGHT / 2, 0], [0, 0.35, 0]));
 	standing.position.set(144, 75 + HEIGHT / 2, 62);
-	const rising = stone(paint(concrete), 0.8, 0.8, [-182, 0, 8], [0, -0.35, -0.85]);
-	const lying = stone(paint(printed), 0.42, 0, [-170, 0, 124], [0, 0.12, -1.43]);
+	const rising = stone([-182, 0, 8], [0, -0.35, -0.85]);
+	const lying = stone([-170, 0, 124], [0, 0.12, -1.43]);
 	// The one on top goes first
 	return [
 		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize(), profile: true },
