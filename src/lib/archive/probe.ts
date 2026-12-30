@@ -32,8 +32,8 @@ const NAV = 80;
 // All in seconds. The lid opens first, then one object after the other leaves the box
 const START = 0.85;
 const GAP = 0.062;
-// Into the box at the end
-const DIVE = 1.35;
+// Into the box at the end, starts before the camera is all the way up so that it never stands still
+const DIVE = 2;
 // Rises, unfolds, turns around once and leaves
 const UNFOLD_FLIGHT = 7.8;
 const UNFOLD_LEAVE = 6.5;
@@ -187,7 +187,7 @@ export async function createProbe(
 	// The camera waits above the box until it's almost empty and arrives at the picture then
 	const unfolds = items.some(({ unfold }) => unfold);
 	const gone = Math.max(...items.map(({ profile, unfold }, i) => starts[i] + (unfold ? UNFOLD_FLIGHT : profile ? PROFILE_FLIGHT : FLIGHT)));
-	const arrival = items.length ? gone + (unfolds ? 0.2 : 0.7) : 2.4;
+	const arrival = items.length ? gone + (unfolds ? 0.2 : 0.9) : 2.4;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
 	const tilt = new THREE.Euler();
@@ -270,8 +270,8 @@ export async function createProbe(
 	function placeCamera(time: number) {
 		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
-		const rise = phase(time, 0.3, unfolds ? 2.6 : arrival - (items.length ? 1.6 : 0.9));
-		const dive = stay ? 0 : phase(time, arrival - (unfolds ? 1.15 : DIVE), arrival);
+		const rise = unfolds ? phase(time, 0.3, 2.6) : phase(time, 0.3, arrival - (stay ? 1.8 : 1.1), 1.1);
+		const dive = stay ? 0 : unfolds ? phase(time, arrival - 1.15, arrival) : phase(time, arrival - DIVE, arrival, 1.1);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
 		const { lerp } = THREE.MathUtils;

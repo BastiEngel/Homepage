@@ -216,7 +216,7 @@ export function myzelfusionItems(): Item[] {
 	// Lies in front, on the rim of its barrel
 	add(syringe(), [-20, 15, 107], 0.6, [0, 0.07, -Math.PI / 2 + 0.074]);
 	add(petriDish(flatMushroom(), 0.5), [stack[0] - 2, 40, stack[2]], 3);
-	add(bell(), [shown[0], 2, shown[2]], 1.5);
+	add(bell(), [shown[0], 2, shown[2]], -2.8);
 	add(bottle(96), [22, 0, -80], -1.3, [0, -0.5, 0]);
 	add(mushroom(11.3), [container[0], 21, container[2]], -2.6, [0, -0.6, 0]);
 	add(mushroom(3.7), [shown[0], 3, shown[2]], 1.2, [0, -0.3, 0]);

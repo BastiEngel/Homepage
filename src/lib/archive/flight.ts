@@ -8,8 +8,8 @@ const ASIDE = 300;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 // Starts slowly, gets faster and stops softly
-export const phase = (time: number, from: number, to: number) => {
-	const t = clamp((time - from) / (to - from)) ** 1.4;
+export const phase = (time: number, from: number, to: number, late = 1.4) => {
+	const t = clamp((time - from) / (to - from)) ** late;
 	return t * t * (3 - 2 * t);
 };
 
