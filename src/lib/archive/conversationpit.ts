@@ -40,6 +40,8 @@ function texture(width: number, height: number, draw: (ctx: CanvasRenderingConte
 // ── Seats ─────────────────────────────────────────────────────────────────
 
 const PIXELS = 1024;
+// The painted side is sharper
+const SHARP = 1280;
 
 interface Painting {
 	/** Its place in the picture with all of them. */
@@ -51,7 +53,7 @@ interface Painting {
 	pegs: [number, number][];
 }
 
-// Painted by hand in the workshops, cut out of a photo
+// Painted by hand in the workshops, redrawn from a photo, which is too small for its own pixels
 const paintings = {
 	halves: { index: 0, under: BLUE, pegs: [[-0.49, -0.45], [0.46, -0.27], [-0.09, 0.57]] },
 	star: { index: 1, edge: BLUE, under: RED, pegs: [[-0.63, 0.05], [0.26, -0.47], [0.3, 0.54]] },
@@ -117,16 +119,16 @@ function seat(sheet: HTMLImageElement, brush: THREE.Texture, { index, edge, unde
 	const relief = (ctx: CanvasRenderingContext2D, strength: number) => {
 		ctx.globalCompositeOperation = 'soft-light';
 		ctx.globalAlpha = strength;
-		ctx.drawImage(brush.image as HTMLCanvasElement, 0, 0);
+		ctx.drawImage(brush.image as HTMLCanvasElement, 0, 0, ctx.canvas.width, ctx.canvas.height);
 		ctx.globalCompositeOperation = 'source-over';
 		ctx.globalAlpha = 1;
 	};
 	let rim = new Uint8ClampedArray();
-	const top = texture(PIXELS, PIXELS, (ctx) => {
+	const top = texture(SHARP, SHARP, (ctx) => {
 		const size = sheet.height;
 		ctx.imageSmoothingQuality = 'high';
-		ctx.drawImage(sheet, index * size, 0, size, size, 0, 0, PIXELS, PIXELS);
-		rim = ctx.getImageData(0, 0, PIXELS, PIXELS).data;
+		ctx.drawImage(sheet, index * size, 0, size, size, 0, 0, SHARP, SHARP);
+		rim = ctx.getImageData(0, 0, SHARP, SHARP).data;
 		relief(ctx, 0.4);
 	});
 	const bottom = texture(PIXELS, PIXELS, (ctx) => {
@@ -161,8 +163,8 @@ function seat(sheet: HTMLImageElement, brush: THREE.Texture, { index, edge, unde
 		let bare = 0;
 		for (let x = 0; x < PIXELS; x += 2) {
 			const angle = (x / PIXELS) * Math.PI * 2;
-			const [px, py] = [Math.cos(angle), -Math.sin(angle)].map((at) => Math.round(middle + at * middle * 0.93));
-			const pixel = (py * PIXELS + px) * 4;
+			const [px, py] = [Math.cos(angle), -Math.sin(angle)].map((at) => Math.round((SHARP / 2) * (1 + at * 0.93)));
+			const pixel = (py * SHARP + px) * 4;
 			ctx.fillStyle = edge ?? `rgb(${rim[pixel]} ${rim[pixel + 1]} ${rim[pixel + 2]})`;
 			// The brush didn't get everywhere
 			bare = Math.max(0, Math.min(12, bare + (random() - 0.55) * 5));
@@ -277,7 +279,7 @@ function legs(materials: THREE.Material[], kinds: number[], pegs: THREE.Vector3[
 	return group(...parts);
 }
 
-/** Five stools of the workshops, their legs are branches and each seat is painted differently. The tools lie on top. */
+/** Five stools of the workshops, their legs are branches and each seat is painted differently. The tools lie between their legs. */
 export async function conversationpitItems(): Promise<Item[]> {
 	const sheet = await new THREE.ImageLoader().loadAsync(sheetUrl);
 	const brush = furrows();
@@ -305,18 +307,17 @@ export async function conversationpitItems(): Promise<Item[]> {
 		return object;
 	};
 	const { halves, star, splash, branches, hand } = paintings;
-	// On the seats of the stools at the back
-	const top = HEIGHT * SIZE + 4;
+	// Whatever is on top goes first, the tools lie under the seats
 	const items: [THREE.Object3D, number, number][] = [
-		[tool(hammer(), [200, top, -66], -0.4), 1, -0.5],
-		[tool(foldingRule(), [-182, top, -92], 0.12), -1, -0.6],
-		[tool(handsaw(), [0, top, -60], 0.12), 0.15, 1],
-		[tool(glue(), [-18, 0, 130], 0.5), 0, 1],
-		[stool(star, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
-		[stool(hand, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
 		[stool(splash, [1, 0, 1], 93, [186, -84], [0, 1.9, 0]), 1, -0.4],
 		[stool(branches, [0, 0, 0], 71, [-186, -84], [0, 0.3, 0]), -1, -0.4],
-		[stool(halves, [1, 0, 0], 29, [0, -84], [0, -0.35, 0]), -0.1, -1]
+		[stool(halves, [1, 0, 0], 29, [0, -84], [0, 0.96, 0]), -0.1, -1],
+		[stool(hand, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
+		[stool(star, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
+		[tool(glue(), [-248, 1, 16]), -1, 0.1],
+		[tool(foldingRule(), [-8, 1.2, 168], Math.PI), 0, 1],
+		[tool(hammer(), [-48, 3.7, 56], 3.491), -0.6, 1],
+		[tool(handsaw(), [16, 0.3, -16], 2.356), 0.5, 1]
 	];
 	return items.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }));
 }

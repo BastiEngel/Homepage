@@ -106,7 +106,7 @@ export function glue() {
 	);
 }
 
-/** A folding rule, the last parts are open. */
+/** A folding rule, completely folded. */
 export function foldingRule() {
 	const [length, wide, thick] = [232, 16, 3.3];
 	// From one joint to the next
@@ -131,22 +131,16 @@ export function foldingRule() {
 		});
 	const wood = plain('#e3b92f', 0.6);
 	const result = new THREE.Group();
-	const joint = new THREE.Vector3();
-	// How far each part is turned against the one before, folded is half a turn
-	const folds = [0, 1, 1, 1, 1, 1, 0.84, 0.72].map((turn) => turn * Math.PI);
-	let angle = 0;
-	folds.forEach((fold, i) => {
-		angle += fold;
+	// Every other part lies the other way around
+	for (let i = 0; i < 8; i++) {
 		const face = new THREE.MeshStandardMaterial({ map: scale(i), roughness: 0.5 });
 		const slat = new THREE.Mesh(new THREE.BoxGeometry(length, thick - 0.2, wide).translate(reach / 2, thick / 2, 0), [wood, wood, face, face, wood, wood]);
 		const rivet = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, thick + 0.5, 20).translate(0, thick / 2, 0), metal);
 		const part = new THREE.Group().add(slat, rivet);
 		slat.castShadow = slat.receiveShadow = true;
-		part.position.copy(joint).setY(i * thick);
-		part.rotation.y = angle;
+		part.position.set(i % 2 ? reach / 2 : -reach / 2, i * thick, 0);
+		part.rotation.y = i % 2 ? Math.PI : 0;
 		result.add(part);
-		joint.add(new THREE.Vector3(Math.cos(angle) * reach, 0, -Math.sin(angle) * reach));
-	});
-	for (const part of result.children) part.position.x -= reach / 2;
+	}
 	return result;
 }
