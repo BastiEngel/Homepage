@@ -12,6 +12,8 @@ export interface Item {
 	away: THREE.Vector2;
 	/** Turns its side to the camera on the way out instead of tumbling, and takes more time. */
 	profile?: boolean;
+	/** Shows itself above the box before it leaves: folded at 0, open at 1. */
+	unfold?: (open: number, time: number) => void;
 }
 
 export const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });

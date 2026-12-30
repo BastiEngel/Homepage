@@ -9,6 +9,7 @@ import { corpusclimatisItems } from './corpusclimatis';
 import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
 import { propertygunItems } from './propertygun';
+import { coatItems, vestItems } from './skinned';
 
 // Trial of the box of a single project, not linked anywhere
 // From one box to the one on top of it
@@ -25,6 +26,11 @@ const START = 0.85;
 const GAP = 0.062;
 const FLIGHT = 1.15;
 const PROFILE_FLIGHT = 1.5;
+// Rises, unfolds, turns around once and leaves
+const UNFOLD_FLIGHT = 7.2;
+// So high above the floor of the box, in millimeters, and this much has to be in view up there
+const UNFOLD_LIFT = 560;
+const UNFOLD_VIEW = 1020;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 // Starts slowly, gets faster and stops softly
@@ -96,7 +102,9 @@ export async function createProbe(
 		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems,
 		corpusclimatis: corpusclimatisItems,
-		propertygun: propertygunItems
+		propertygun: propertygunItems,
+		skinned: coatItems,
+		'skinned-2': vestItems
 	};
 	const art = await cardArt(project);
 	const filling = (await fill[project.id]?.()) ?? [];
@@ -148,7 +156,9 @@ export async function createProbe(
 	// The first ones take their time, then they follow faster and faster
 	const starts = items.map((_, i) => START + items.length * GAP * (i / items.length) ** 0.7);
 	// The camera waits above the box until it's almost empty and arrives at the picture then
-	const arrival = items.length ? START + items.length * GAP + FLIGHT + 0.2 : 2.4;
+	const unfolds = items.some(({ unfold }) => unfold);
+	const flight = unfolds ? UNFOLD_FLIGHT : FLIGHT;
+	const arrival = items.length ? START + items.length * GAP + flight + 0.2 : 2.4;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
 
@@ -223,7 +233,7 @@ export async function createProbe(
 	function placeCamera(time: number) {
 		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
-		const rise = phase(time, 0.3, arrival - 0.9);
+		const rise = phase(time, 0.3, unfolds ? 2.6 : arrival - 0.9);
 		const dive = stay ? 0 : phase(time, arrival - 1.15, arrival);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
@@ -231,7 +241,13 @@ export async function createProbe(
 
 		const around = turn * (1 - rise);
 		const down = lerp(Math.atan2(1.6, distance), Math.PI / 2, rise);
-		const above = BOX.height + (BOX.width * 0.6) / half;
+		let above = BOX.height + (BOX.width * 0.6) / half;
+		if (unfolds) {
+			const view = Math.tan((FOV * Math.PI) / 360) * Math.min(1, camera.aspect);
+			const high = (UNFOLD_LIFT + UNFOLD_VIEW / 2 / view) * SCALE;
+			// Comes closer again when the coat is gone
+			above = lerp(Math.max(above, high), above, phase(time, arrival - 1, arrival));
+		}
 		const away = lerp(lerp(Math.hypot(1.6, distance), above, rise), picture.scale.x / 2 / half, dive);
 		const flat = Math.cos(down) * away;
 		camera.position.set(
@@ -248,7 +264,25 @@ export async function createProbe(
 		const back = phase(time, 0.4, 1.4);
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
-		items.forEach(({ object, away, profile }, i) => {
+		items.forEach(({ object, away, profile, unfold }, i) => {
+			if (unfold) {
+				const since = Math.max(0, time - starts[i]);
+				const { at, turn } = rest[i];
+				const leave = clamp((since - 6.2) / (UNFOLD_FLIGHT - 6.2)) ** 2;
+				unfold(clamp((since - 0.9) / 1.9), since);
+				const lift = phase(since, 0, 1.3);
+				object.position.set(
+					at.x * (1 - lift) + away.x * leave * 1900,
+					at.y + lift * (UNFOLD_LIFT - at.y),
+					at.z + away.y * leave * 1900
+				);
+				// Stops halfway, its back is worth a look too
+				const around = phase(since, 3, 4.2) + phase(since, 4.8, 6);
+				spin.setFromAxisAngle(axis.set(0, 1, 0), around * Math.PI);
+				object.quaternion.copy(turn).multiply(spin);
+				object.visible = since < UNFOLD_FLIGHT;
+				return;
+			}
 			const t = clamp((time - starts[i]) / (profile ? PROFILE_FLIGHT : FLIGHT));
 			// Up over the edge first, then faster and faster away
 			const lift = phase(t, 0, 0.75);
