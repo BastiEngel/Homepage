@@ -22,6 +22,14 @@ const ASIDE = 1.75;
 const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
 // Every third box has a frame of light behind it
 const FRAME = { every: 3, height: 2.6 };
+// Stands next to the box before it instead of below, the two belong together
+const BESIDE = 'skinned';
+// More light far behind the boxes, each one winds down along the stair at its own distance
+const SNAKES = [
+	{ back: 7.5, x: [-7, -2.5, -5, -8, -3.5] },
+	{ back: 9, x: [6, 2, 7.5, 4] },
+	{ back: 11, x: [-1, 5, -6, 0.5, 9, -4] }
+];
 // Only what is close enough to be seen is drawn and filled
 const NEAR = 4;
 const FILLED = 3;
@@ -85,6 +93,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	// ── Way ───────────────────────────────────────────────────────────────
 
 	let path: LightPath | undefined;
+	let snakes: LightPath[] = [];
 	let narrow: boolean | undefined;
 	let look = DAY;
 
@@ -99,6 +108,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		let side = -1;
 		// The path runs below all boxes of a project
 		const carried = ({ below }: Entry) => below.length * STEP + PROFILE / 2;
+		const beside = (i: number) => !narrow && boxes[i]?.project.id === BESIDE;
 		boxes.forEach((box, i) => {
 			const x = narrow ? 0 : (i % 2 ? -1 : 1) * ASIDE;
 			box.at.set(x, y, z);
@@ -114,8 +124,20 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 				to(far, y + FRAME.height, z + EDGE.back);
 			}
 			to(far, ground, z + EDGE.back);
-			to(far, ground, z + EDGE.front);
-			corners.push(points.length);
+			if (beside(i)) {
+				// The front edge of the box before goes on here
+				points.splice(-2);
+				to(near, ground, z + EDGE.front);
+				corners.push(points.length);
+				to(far, ground, z + EDGE.front);
+			} else {
+				to(far, ground, z + EDGE.front);
+				corners.push(points.length);
+			}
+			if (beside(i + 1)) {
+				side = -side;
+				return;
+			}
 			if (i === boxes.length - 1) {
 				to(near, ground, z + EDGE.front);
 				return;
@@ -123,7 +145,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			const next = { y: ground + PROFILE / 2 - DOWN, z: z + FORWARD };
 			// Straight to where it has to be at the next box
 			const entry = narrow ? near : -x - side * EDGE.x;
-			to(entry, ground, z + EDGE.front);
+			if (beside(i)) to(far, next.y - carried(boxes[i + 1]), z + EDGE.front);
+			else to(entry, ground, z + EDGE.front);
 			to(entry, next.y - carried(boxes[i + 1]), z + EDGE.front);
 			y = next.y;
 			z = next.z;
@@ -137,6 +160,38 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		path.setLook(look);
 		boxes.forEach((box, i) => (box.lit = path!.lengths[corners[i] - 1]));
 		scene.add(path.group);
+		for (const snake of snakes) {
+			scene.remove(snake.group);
+			snake.dispose();
+		}
+		snakes = SNAKES.map(({ back, x }) => wind(back, x, -y + 8));
+		setSnakes();
+		scene.add(...snakes.map(({ group }) => group));
+	}
+
+	// Across, down and towards the viewer, over and over
+	function wind(back: number, across: number[], depth: number) {
+		const points: THREE.Vector3[] = [];
+		const slope = FORWARD / DOWN;
+		let [x, y] = [across[0], 9];
+		for (let i = 1; y > -depth; i++) {
+			const z = -y * slope - back;
+			points.push(new THREE.Vector3(x, y, z));
+			x = across[i % across.length] * (narrow ? 0.45 : 1);
+			points.push(new THREE.Vector3(x, y, z));
+			y -= 2.5 + (i % 3) * 1.3;
+			points.push(new THREE.Vector3(x, y, z));
+		}
+		const snake = createLightPath(points, environment);
+		snake.light(1e4);
+		return snake;
+	}
+
+	function setSnakes() {
+		for (const snake of snakes) {
+			snake.setLook({ ...look, air: look.air * 0.4 });
+			snake.setFog(fog.near, fog.far);
+		}
 	}
 
 	// ── Movement ──────────────────────────────────────────────────────────
@@ -211,7 +266,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		const length = lerp(boxes[index].lit, boxes[next].lit, t) + EDGE.x * 2;
 		path!.light(length);
 		const sink = SINK * rise;
-		path!.group.position.y = -sink;
+		for (const { group } of [path!, ...snakes]) group.position.y = -sink;
 
 		sun.target.position.copy(point);
 		sun.position.set(-4, 8, 3).add(point);
@@ -341,6 +396,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			fog.near = distance + 1.5;
 			fog.far = distance + 13;
 			path!.setFog(fog.near, fog.far);
+			setSnakes();
 			renderer.setSize(width, height, false);
 			wake();
 		},
@@ -353,6 +409,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
 			path?.setLook(look);
+			setSnakes();
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
 			wake();
@@ -389,6 +446,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			cancelAnimationFrame(frame);
 			frame = -1;
 			path?.dispose();
+			for (const snake of snakes) snake.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}
