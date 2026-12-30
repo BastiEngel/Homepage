@@ -5,6 +5,8 @@ const COLUMNS = 44;
 const ROWS = 34;
 // The drawn surface is this much finer than the one that is calculated
 const FINE = 3;
+// Its middle line is walked along in this many steps
+const LINE = 400;
 const STEP = 1 / 240;
 const GRAVITY = 6200;
 // Of the folds, the layers between them need their space
@@ -15,10 +17,17 @@ const FLAT = 0.2;
 const PLEAT = 15;
 // The part of the length that keeps its shape like on a hanger, below it gets loose
 const STIFF = 0.07;
-// How fast it returns to its cut, per second
-const CREEP = 1.6;
+// How fast it follows its pose, per second: closely while it unfolds, at the shoulders and at the hem
+const GUIDED = 45;
+const FIRM = 14;
+const LOOSE = 7;
 
 const { lerp, smoothstep } = THREE.MathUtils;
+// Falls open, swings a little too far and back, then comes to rest
+const drop = (value: number) => {
+	const past = Math.max(0, value - 1);
+	return 1 - smoothstep(value, 0, 1) - 0.3 * past * Math.exp(-2.6 * past) * Math.sin(past * 6);
+};
 const mod = (value: number) => ((value % 1) + 1) % 1;
 
 interface Link {
@@ -28,13 +37,11 @@ interface Link {
 	folded: number;
 	open: number;
 	give: number;
-	/** Runs around the body, not down. */
-	wide: boolean;
 }
 
 /**
  * Turns a garment, that is open at the front, into cloth that is folded twice like a letter at 0 seconds.
- * The matrix places it, so the cloth follows its movement and swings behind.
+ * It unfolds in a fixed way, the matrix places it, and once it hangs it swings behind the movement.
  */
 export function drape(geometry: THREE.BufferGeometry, size: number) {
 	const position = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -128,28 +135,36 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 		}
 	}
 
-	// Middle line of the folded cloth, its lower thirds lie on top of each other
+	// Middle line of the cloth when both folds are bent this far, folded its lower thirds lie on top of each other
 	const arc = Math.PI * RADIUS;
 	const panel = (length - arc * 2) / 3;
-	const line: number[][] = [];
-	for (let r = 0, y = 0, z = 0; r <= 400; r++) {
-		const at = (r / 400) * length;
-		const bend = (from: number) => Math.min(1, Math.max(0, (at - from) / arc)) * Math.PI;
-		const angle = bend(panel) - bend(panel * 2 + arc);
-		line.push([y, z, angle]);
-		y -= (Math.cos(angle) * length) / 400;
-		z -= (Math.sin(angle) * length) / 400;
+	const line = Array.from({ length: LINE + 1 }, () => [0, 0, 0]);
+	const middleOf = [0, 0];
+	function bendLine(first: number, second: number) {
+		const part = length / LINE;
+		middleOf.fill(0);
+		for (let r = 0, y = 0, z = 0; r <= LINE; r++) {
+			const bend = (from: number) => Math.min(1, Math.max(0, (r * part - from) / arc)) * Math.PI;
+			const angle = bend(panel) * first - bend(panel * 2 + arc) * second;
+			line[r][0] = y;
+			line[r][1] = z;
+			line[r][2] = angle;
+			middleOf[0] += y / (LINE + 1);
+			middleOf[1] += z / (LINE + 1);
+			y -= Math.cos(angle) * part;
+			z -= Math.sin(angle) * part;
+		}
 	}
-	const middleY = line.reduce((sum, [y]) => sum + y, 0) / line.length;
-	const middleZ = line.reduce((sum, [, z]) => sum + z, 0) / line.length;
-	const fold = (x: number, down: number, z: number, target: Float64Array, at: number) => {
-		const [y, depth, angle] = line[Math.round(Math.min(1, Math.max(0, down / length)) * 400)];
-		target[at] = x;
-		target[at + 1] = y - Math.sin(angle) * z * FLAT - middleY;
-		target[at + 2] = depth + Math.cos(angle) * z * FLAT - middleZ;
+	const place = (x: number, down: number, z: number, target: THREE.Vector3) => {
+		const [y, depth, angle] = line[Math.round(Math.min(1, Math.max(0, down / length)) * LINE)];
+		return target.set(x, y - Math.sin(angle) * z - middleOf[0], depth + Math.cos(angle) * z - middleOf[1]);
 	};
 	const folded = new Float64Array(nodes * 3);
-	for (let n = 0; n < nodes; n++) fold(hanging[n * 3], hanging[n * 3 + 1], hanging[n * 3 + 2], folded, n * 3);
+	bendLine(1, 1);
+	for (let n = 0; n < nodes; n++) {
+		const { x, y, z } = place(pleated[n * 3], pleated[n * 3 + 1], pleated[n * 3 + 2] * FLAT, new THREE.Vector3());
+		folded.set([x, y, z], n * 3);
+	}
 
 	const apart = (at: Float64Array, a: number, b: number) =>
 		Math.hypot(at[a * 3] - at[b * 3], at[a * 3 + 1] - at[b * 3 + 1], at[a * 3 + 2] - at[b * 3 + 2]);
@@ -158,7 +173,7 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 		if (r + down >= ROWS || c + right >= COLUMNS || c + right < 0) return;
 		const a = r * COLUMNS + c;
 		const b = (r + down) * COLUMNS + c + right;
-		links.push({ a, b, folded: apart(folded, a, b), open: apart(pleated, a, b), give, wide: !!right });
+		links.push({ a, b, folded: apart(folded, a, b), open: apart(pleated, a, b), give });
 	};
 	for (let r = 0; r < ROWS; r++) {
 		for (let c = 0; c < COLUMNS; c++) {
@@ -170,70 +185,66 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 			link(r, c, 0, 2, 0.12);
 		}
 	}
-	// The cut of each row seen from its middle, to the side and to the front
-	const cut = new Float64Array(nodes * 2);
-	for (let r = 0; r < ROWS; r++) {
-		let x = 0;
-		let z = 0;
-		for (let c = 0; c < COLUMNS; c++) {
-			x += pleated[(r * COLUMNS + c) * 3] / COLUMNS;
-			z += pleated[(r * COLUMNS + c) * 3 + 2] / COLUMNS;
-		}
-		for (let c = 0; c < COLUMNS; c++) {
-			const n = r * COLUMNS + c;
-			cut.set([pleated[n * 3] - x, pleated[n * 3 + 2] - z], n * 2);
-		}
-	}
 
 	// ── The movement ────────────────────────────────────────────────────────
 
 	const now = new Float64Array(nodes * 3);
 	const before = new Float64Array(nodes * 3);
 	const held = Math.ceil(STIFF * ROWS) + 1;
-	const from = new Float64Array(held * COLUMNS * 3);
-	const to = new Float64Array(held * COLUMNS * 3);
-	const middles = new Float64Array(ROWS * 3);
-	const side = new THREE.Vector3();
-	const up = new THREE.Vector3();
-	const front = new THREE.Vector3();
+	const from = new Float64Array(nodes * 3);
+	const to = new Float64Array(nodes * 3);
 	const at = new THREE.Vector3();
 	const inverse = new THREE.Matrix4();
-	const depthAt = (time: number) => lerp(FLAT, 1, smoothstep(time, 0.35, 1.2));
-	// From the middle of the package to the middle of the hanging cloth
-	const topAt = (time: number) => lerp(-middleY, length / 2, smoothstep(time, 0.2, 1.3));
-	const topZAt = (time: number) => -middleZ * (1 - smoothstep(time, 0.2, 1.3));
+	const depthAt = (time: number) => lerp(FLAT, 1, smoothstep(time, 1.05, 2));
+	// 0 while it unfolds, 1 when it hangs
+	const freeAt = (time: number) => smoothstep(time, 1.5, 2.6);
 
-	function hold(time: number, matrix: THREE.Matrix4) {
-		const [depth, top, z] = [depthAt(time), topAt(time), topZAt(time)];
+	// Where the cloth would be if it was stiff
+	function pose(time: number, matrix: THREE.Matrix4) {
+		const open = Math.max(0, time - 0.45) / 1.4;
+		// The upper fold opens first, the lower part follows
+		bendLine(drop(open / 0.7), drop((open - 0.25) / 0.75));
+		const depth = depthAt(time);
 		for (let i = 0; i < to.length; i += 3) {
-			at.set(hanging[i], top - hanging[i + 1], hanging[i + 2] * depth + z).applyMatrix4(matrix);
+			const shape = i < held * COLUMNS * 3 ? hanging : pleated;
+			place(shape[i], shape[i + 1], shape[i + 2] * depth, at).applyMatrix4(matrix);
 			to[i] = at.x;
 			to[i + 1] = at.y;
 			to[i + 2] = at.z;
 		}
-		side.setFromMatrixColumn(matrix, 0);
 	}
 
 	function step(time: number, part: number) {
-		// It is lifted out of the box first, then its lower end drops towards the viewer
-		const turned = smoothstep(time, 0.25, 0.75);
-		const pull = GRAVITY * STEP * STEP;
-		const keep = Math.exp(-1.5 * STEP);
+		const free = freeAt(time);
+		const pull = GRAVITY * STEP * STEP * free;
+		const keep = Math.exp(-lerp(12, 2.2, free) * STEP);
 		for (let i = held * COLUMNS * 3; i < now.length; i += 3) {
 			const gust = Math.sin(now[i] * 0.011 + time * 2.1) * Math.sin(now[i + 2] * 0.008 - time * 1.7);
-			const push = [gust * 0.05, -(1 - turned) - 0.06 + gust * 0.14, turned];
+			// Seen from above, so down is towards the viewer
+			const push = [gust * 0.05, gust * 0.12 - 0.06, 1];
 			for (let axis = 0; axis < 3; axis++) {
 				const value = now[i + axis];
 				now[i + axis] += (value - before[i + axis]) * keep + push[axis] * pull;
 				before[i + axis] = value;
 			}
 		}
-		for (let i = 0; i < to.length; i++) now[i] = before[i] = from[i] + (to[i] - from[i]) * part;
+		// Without speed it doesn't bounce like rubber
+		for (let r = 0; r < ROWS; r++) {
+			const rate = lerp(GUIDED, lerp(FIRM, LOOSE, r / (ROWS - 1)), free) * STEP;
+			for (let i = r * COLUMNS * 3; i < (r + 1) * COLUMNS * 3; i++) {
+				const goal = from[i] + (to[i] - from[i]) * part;
+				if (r < held) {
+					now[i] = before[i] = goal;
+					continue;
+				}
+				const move = (goal - now[i]) * rate;
+				now[i] += move;
+				before[i] += move;
+			}
+		}
 
-		const open = smoothstep(time, 0.1, 1.1);
+		const open = smoothstep(time, 0.45, 1.8);
 		const fixed = held * COLUMNS;
-		// Loose to the sides until the layers have found their place
-		const firm = lerp(0.12, 1, smoothstep(time, 1.2, 2.2));
 		const pullTogether = (a: number, b: number, target: number, give: number, only = 0) => {
 			const x = now[b * 3] - now[a * 3];
 			const y = now[b * 3 + 1] - now[a * 3 + 1];
@@ -251,44 +262,12 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 			now[b * 3 + 2] -= z * move * wb;
 		};
 		for (let round = 0; round < 2; round++) {
-			for (const { a, b, folded, open: hangs, give, wide } of links) {
-				pullTogether(a, b, folded + (hangs - folded) * open, wide ? give * firm : give);
-			}
-		}
-		// Each row creeps back to its cut, so the layers don't slip through each other and the edges don't
-		// roll in. Up and down it stays free, and without speed it doesn't bounce like rubber
-		const depth = depthAt(time);
-		for (let r = 0; r < ROWS; r++) {
-			for (let axis = 0; axis < 3; axis++) {
-				let sum = 0;
-				for (let c = 0; c < COLUMNS; c++) sum += now[(r * COLUMNS + c) * 3 + axis];
-				middles[r * 3 + axis] = sum / COLUMNS;
-			}
-		}
-		const creep = lerp(CREEP * 12, CREEP, smoothstep(time, 1, 2.4)) * STEP;
-		for (let r = held; r < ROWS; r++) {
-			// The front looks away from the row at a right angle to its way up
-			const above = (r - 1) * 3;
-			const below = Math.min(ROWS - 1, r + 1) * 3;
-			up.set(middles[above] - middles[below], middles[above + 1] - middles[below + 1], middles[above + 2] - middles[below + 2]);
-			front.crossVectors(side, up).normalize();
-			for (let c = 0; c < COLUMNS; c++) {
-				const n = r * COLUMNS + c;
-				const i = n * 3;
-				const x = now[i] - middles[r * 3];
-				const y = now[i + 1] - middles[r * 3 + 1];
-				const z = now[i + 2] - middles[r * 3 + 2];
-				const across = (cut[n * 2] - x * side.x - y * side.y - z * side.z) * creep;
-				const along = (cut[n * 2 + 1] * depth - x * front.x - y * front.y - z * front.z) * creep;
-				for (let axis = 0; axis < 3; axis++) {
-					const move = side.getComponent(axis) * across + front.getComponent(axis) * along;
-					now[i + axis] += move;
-					before[i + axis] += move;
-				}
+			for (const { a, b, folded, open: hangs, give } of links) {
+				pullTogether(a, b, folded + (hangs - folded) * open, give * lerp(0.1, 1, free));
 			}
 		}
 		// Fabric doesn't stretch: nothing gets further from the shoulders than its length
-		for (let r = held; r < ROWS; r++) {
+		for (let r = held; r < ROWS && free; r++) {
 			const far = ((r - held + 1) / (ROWS - 1)) * length * 1.01;
 			for (let c = 0; c < COLUMNS; c++) pullTogether((held - 1) * COLUMNS + c, r * COLUMNS + c, far, 1, 1);
 		}
@@ -431,9 +410,10 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 			local[i + 2] = at.z;
 		}
 		surface();
-		const [depth, top, shift] = [depthAt(time), topAt(time), topZAt(time)];
+		// The pose is still the one of this moment
+		const [depth, top, shift] = [depthAt(time), -middleOf[0], -middleOf[1]];
 		// Pressed flat in the box
-		const puff = lerp(0.35, 1, smoothstep(time, 0.2, 1.3));
+		const puff = lerp(0.35, 1, smoothstep(time, 1, 2));
 		for (let i = 0; i < points; i++) {
 			const o = i * 3;
 			const [sx, sy, sz] = [mix(sides, i, 3, 0), mix(sides, i, 3, 1), mix(sides, i, 3, 2)];
@@ -481,14 +461,9 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 	}
 
 	function lay(matrix: THREE.Matrix4) {
-		for (let i = 0; i < now.length; i += 3) {
-			at.set(folded[i], folded[i + 1], folded[i + 2]).applyMatrix4(matrix);
-			now[i] = at.x;
-			now[i + 1] = at.y;
-			now[i + 2] = at.z;
-		}
-		before.set(now);
-		hold(0, matrix);
+		pose(0, matrix);
+		now.set(to);
+		before.set(to);
 	}
 
 	let clock = -1;
@@ -504,7 +479,7 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 		const steps = Math.floor((time - clock) / STEP);
 		if (!steps) return;
 		from.set(to);
-		hold(time, matrix);
+		pose(time, matrix);
 		// After a long break it catches up only a part
 		const taken = Math.min(steps, 24);
 		for (let i = 1; i <= taken; i++) step(time - (taken - i) * STEP, i / taken);
