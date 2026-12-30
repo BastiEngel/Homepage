@@ -48,6 +48,7 @@ function materials() {
 		steel: new THREE.MeshStandardMaterial({ color: '#c4c7cb', roughness: 0.3, metalness: 0.7 }),
 		pole: plain('#4b4c50', 0.6),
 		paint: plain('#d9d6cf', 0.35),
+		bag: plain('#d8641a', 0.8),
 		fabric,
 		tent
 	};
@@ -80,6 +81,8 @@ function builder(all: Materials) {
 	const build = () => {
 		const result = new THREE.Group();
 		for (const [name, geometries] of parts) {
+			// Only the weave needs them, not every shape has them
+			if (name !== 'carbon') for (const geometry of geometries) geometry.deleteAttribute('uv');
 			const mesh = new THREE.Mesh(mergeGeometries(geometries.map((geometry) => (geometry.index ? geometry.toNonIndexed() : geometry))), all[name]);
 			mesh.castShadow = mesh.receiveShadow = true;
 			result.add(mesh);
@@ -134,7 +137,7 @@ function sideTube({ rod }: Builder, end: number, z: number, sleeves: number[][])
 }
 
 /** The half with the head end, it has its hinge at the origin and extends to the left. */
-function headHalf(all: Materials) {
+function headHalf(all: Materials, sag = 26) {
 	const b = builder(all);
 	const { rod } = b;
 	const [end, post] = [-920, -730];
@@ -151,7 +154,7 @@ function headHalf(all: Materials) {
 	}
 	for (const y of [-300, -190, -80]) rod('black', [post, y, -SIDE], [post, y, SIDE], 12);
 	rod('fabric', [end + 30, 0, -SIDE], [end + 30, 0, SIDE], TUBE - 3);
-	bed(b, end + 30, -92, 6, 26);
+	bed(b, end + 30, -92, 6, sag);
 	return b.build();
 }
 
@@ -346,6 +349,113 @@ function foldedTent(all: Materials) {
 	return build();
 }
 
+// ── Duffel bag ────────────────────────────────────────────────────────────
+
+const BAG = { long: 272, wide: 150, high: 138, middle: 88, round: 46 };
+
+/** A position on the bag, x along it, the angle starts at the top and grow is the distance to the fabric. */
+function onBag(x: number, angle: number, grow = 0, share = 1) {
+	const round = (v: number, power: number) => Math.sign(v) * Math.abs(v) ** power;
+	const over = Math.max(0, Math.abs(x) - (BAG.long - BAG.round));
+	const corner = BAG.round - Math.sqrt(Math.max(0, BAG.round ** 2 - over ** 2));
+	// Full in the middle, gathered towards the ends
+	const full = 1 - 0.07 * (x / BAG.long) ** 2;
+	const fold = 2.5 * Math.sin(x * 0.045 + angle * 2) + 3.5 * Math.sin(angle * 9 + x * 0.012) * (x / BAG.long) ** 2;
+	const out = grow + fold - corner;
+	const y = (round(Math.cos(angle), 0.85) * (BAG.high * full + out)) * share;
+	const z = (round(Math.sin(angle), 0.85) * (BAG.wide * full + out)) * share;
+	// Lies flat on the fabric of the bed
+	return new THREE.Vector3(x, BAG.middle + Math.max(y, -108 + y * 0.02), z);
+}
+
+function bagSkin() {
+	// From the middle of one end to the middle of the other one
+	const rings: [number, number][] = [];
+	for (let i = 0; i < 6; i++) rings.push([-BAG.long, i / 6]);
+	for (let i = 0; i <= 8; i++) rings.push([-BAG.long + BAG.round * (1 - Math.cos((i / 8) * (Math.PI / 2))), 1]);
+	for (let i = 1; i < 40; i++) rings.push([THREE.MathUtils.lerp(BAG.round - BAG.long, 0, i / 40), 1]);
+	const all = [...rings, [0, 1] as [number, number], ...rings.toReversed().map(([x, share]): [number, number] => [-x, share])];
+	const around = 72;
+	const positions: number[] = [];
+	const index: number[] = [];
+	all.forEach(([x, share], i) => {
+		for (let j = 0; j < around; j++) {
+			positions.push(...onBag(x, (j / around) * Math.PI * 2, 0, share).toArray());
+			if (i === all.length - 1) continue;
+			const [a, b] = [i * around + j, i * around + ((j + 1) % around)];
+			index.push(a, b, a + around, b, b + around, a + around);
+		}
+	});
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	geometry.setIndex(index);
+	geometry.computeVertexNormals();
+	return geometry;
+}
+
+/** A flat strap through the given points, across is the direction of its width. */
+function webbing(points: THREE.Vector3[], across: THREE.Vector3, wide: number, thick = 5) {
+	const positions: number[] = [];
+	const index: number[] = [];
+	points.forEach((point, i) => {
+		const along = points[Math.min(i + 1, points.length - 1)].clone().sub(points[Math.max(i - 1, 0)]);
+		const out = along.cross(across).normalize();
+		for (const [w, h] of [[-1, 0], [-1, thick], [1, thick], [1, 0]]) {
+			positions.push(...point.clone().addScaledVector(across, (w * wide) / 2).addScaledVector(out, h).toArray());
+		}
+		if (i === points.length - 1) return;
+		for (let k = 0; k < 4; k++) {
+			const [a, b] = [i * 4 + k, i * 4 + ((k + 1) % 4)];
+			index.push(a, a + 4, b, b, a + 4, b + 4);
+		}
+	});
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	geometry.setIndex(index);
+	// Keeps the edges sharp
+	const flat = geometry.toNonIndexed();
+	flat.computeVertexNormals();
+	return flat;
+}
+
+/** Lies on the folded trailer and is lashed to its tubes, the origin is between them. */
+function duffel(all: Materials) {
+	const { add, rod, bent, build } = builder(all);
+	const lengthwise = new THREE.Vector3(1, 0, 0);
+	const arc = (x: number, from: number, to: number, grow: number) =>
+		Array.from({ length: 49 }, (_, i) => onBag(x, THREE.MathUtils.lerp(from, to, i / 48), grow));
+	add('bag', bagSkin());
+	// The zipper
+	add('rubber', webbing(Array.from({ length: 41 }, (_, i) => onBag((i - 20) * 10.5, 0, 0.5)), new THREE.Vector3(0, 0, -1), 14, 3));
+	for (const side of [-1, 1]) {
+		for (const x of [-90, 90]) {
+			const path = arc(x, side * 0.5, side * 2.2, 0.5);
+			add('rubber', webbing(side > 0 ? path : path.reverse(), lengthwise, 26));
+		}
+		// Both handles meet above the zipper
+		const [a, b] = [onBag(-90, side * 0.52, 5), onBag(90, side * 0.52, 5)];
+		const top = BAG.middle + BAG.high + 44;
+		bent('rubber', [a.toArray(), [-74, top - 26, side * 42], [-40, top, side * 10], [40, top, side * 10], [74, top - 26, side * 42], b.toArray()], 7);
+	}
+	rod('black', [-36, BAG.middle + BAG.high + 44, 0], [36, BAG.middle + BAG.high + 44, 0], 21);
+	// Straps go straight from the tubes to where they touch the bag
+	for (const x of [-180, 180]) {
+		const tight: THREE.Vector3[] = [];
+		const ends = [-1, 1].map((side) => new THREE.Vector3(x, 26, side * (SIDE + 16)));
+		for (const point of [ends[0], ...arc(x, -Math.PI / 2, Math.PI / 2, 4), ends[1]]) {
+			while (tight.length > 1) {
+				const [before, last] = tight.slice(-2);
+				if ((last.z - before.z) * (point.y - before.y) < (last.y - before.y) * (point.z - before.z)) break;
+				tight.pop();
+			}
+			tight.push(point);
+		}
+		add('rubber', webbing(tight, lengthwise, 24));
+		for (const side of [-1, 1]) rod('rubber', [x - 13, 0, side * SIDE], [x + 13, 0, side * SIDE], TUBE + 8, 24);
+	}
+	return build();
+}
+
 // ── Coupling and bike ─────────────────────────────────────────────────────
 
 // Where the rear axle of the bike is, seen from the hinge of the folded trailer
@@ -468,7 +578,8 @@ function open(all: Materials) {
 function closed(all: Materials) {
 	const result = new THREE.Group();
 	const middle = BED + HINGE;
-	const head = headHalf(all);
+	// Upside down, but the fabric still hangs down
+	const head = headHalf(all, -22);
 	head.position.y = BED + HINGE * 2;
 	head.rotation.z = Math.PI;
 	const wheels = wheelHalf(all);
@@ -483,9 +594,11 @@ function closed(all: Materials) {
 	fabric.position.set(410, middle + 2, 0);
 	const coupling = drawbar(all, middle);
 	coupling.position.set(-GRIP, middle, 0);
+	const luggage = duffel(all);
+	luggage.position.set(388, BED + HINGE * 2, 0);
 	const pulling = bike(all);
 	pulling.position.x = REAR;
-	return result.add(head, wheels, joint, grip, fabric, coupling, pulling);
+	return result.add(head, wheels, joint, grip, fabric, luggage, coupling, pulling);
 }
 
 /** The box of Enjo: the shelter unfolded and another one folded behind a bike. */
