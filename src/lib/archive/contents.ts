@@ -12,11 +12,8 @@ export interface Item {
 	away: THREE.Vector2;
 	/** Turns its side to the camera on the way out instead of tumbling, and takes more time. */
 	profile?: boolean;
-	/**
-	 * Shows itself above the box before it leaves: folded at 0, open at 1, beyond that it swings out.
-	 * The trail is the angle by which its lower end lags behind while it turns.
-	 */
-	unfold?: (open: number, time: number, trail: number) => void;
+	/** Shows itself above the box before it leaves, folded at 0 seconds. The matrix is where it is by then. */
+	unfold?: (time: number, matrix: THREE.Matrix4) => void;
 }
 
 export const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });

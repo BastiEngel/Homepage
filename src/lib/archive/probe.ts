@@ -40,6 +40,13 @@ const phase = (time: number, from: number, to: number) => {
 	return t * t * (3 - 2 * t);
 };
 
+// Pulled out of the box with a jerk, a bit too high, and then it settles
+const soar = (time: number) => {
+	const t = clamp(time / 1.15);
+	const back = 1 - t;
+	return phase(t, 0, 0.35) * (1 - back * back * (3.1 * back - 2.1));
+};
+
 // The angle of a coat: gets going softly, slows down at its back and at its front but never stops
 const whirl = (time: number) => {
 	const t = Math.max(0, time - 1.2) / 4.8;
@@ -101,6 +108,7 @@ export async function createProbe(
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
 	// The white mushroom would fly right through it
 	if (project.id === 'myzelfusion') glow.position.set(-0.32, BOX.height * 0.88, 0.2);
+	let shine = 1;
 	scene.add(glow);
 
 	type Filling = Item[] | { items: Item[]; names: string[]; neighbours: Neighbour[] };
@@ -278,10 +286,11 @@ export async function createProbe(
 			if (unfold) {
 				const since = Math.max(0, time - starts[i]);
 				const { at, turn } = rest[i];
-				const leave = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE)) ** 2;
-				const around = whirl(since);
-				unfold(Math.max(0, since - 0.75) / 2, since, whirl(since - 0.3) - around);
-				const lift = phase(since, 0, 1.5);
+				const out = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE));
+				// Swings back a little before it's thrown away
+				const leave = out * out * (2.3 * out - 1.3);
+				const around = whirl(since) + Math.max(0, leave) * 2.6;
+				const lift = soar(since);
 				object.position.set(
 					at.x * (1 - lift) + away.x * leave * 1900,
 					at.y + lift * (UNFOLD_LIFT - at.y),
@@ -289,10 +298,14 @@ export async function createProbe(
 				);
 				// Leans from side to side while it turns
 				const lean = phase(since, 0.8, 2.6);
-				tilt.set(Math.sin(since * 0.9) * 0.1 * lean, 0, Math.sin(since * 1.25 - 0.6) * 0.15 * lean);
+				tilt.set(Math.sin(since * 0.9) * 0.1 * lean - leave * 0.5, 0, Math.sin(since * 1.25 - 0.6) * 0.15 * lean);
 				spin.setFromAxisAngle(axis.set(0, 1, 0), around);
 				object.quaternion.copy(turn).multiply(leaning.setFromEuler(tilt)).multiply(spin);
 				object.visible = since < UNFOLD_FLIGHT;
+				object.updateMatrix();
+				if (object.visible) unfold(since, object.matrix);
+				// The coat comes so close to the lamp in the box that it would be dazzling
+				glow.intensity = shine * (1 - phase(since, 0, 0.25) * (1 - phase(since, UNFOLD_LEAVE, UNFOLD_FLIGHT)));
 				return;
 			}
 			const t = clamp((time - starts[i]) / (profile ? PROFILE_FLIGHT : FLIGHT));
@@ -308,7 +321,7 @@ export async function createProbe(
 			object.visible = t < 1;
 		});
 		// Seen from above they would dazzle through the floor of the open box
-		for (const { light } of below) light.intensity = glow.intensity * (1 - phase(time, 0.4, 1.5));
+		for (const { light } of below) light.intensity = shine * (1 - phase(time, 0.4, 1.5));
 		paper.visible = !stay && time > arrival - 0.55;
 		page.opacity = phase(time, arrival - 0.4, arrival);
 		// On top of everything while the box around it disappears
@@ -373,7 +386,7 @@ export async function createProbe(
 			sun.intensity = look.sun;
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
-			glow.intensity = look.glow;
+			glow.intensity = shine = look.glow;
 			shadow.material.opacity = look.shadow;
 			page.color.set(getComputedStyle(document.body).backgroundColor);
 			wake();
