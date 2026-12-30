@@ -25,15 +25,14 @@ const SIZE = 0.145;
 const MAIN: Record<string, Place> = { seesaw: { x: 112, z: 30 }, hopper: { x: -170, z: -100 } };
 const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
 	{ names: ['Highpoint', 'Signature'], places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
-	{ names: ['Trace'], places: { row: { x: -98, z: -40 } } }
+	{ names: ['Trace'], places: { row: { x: 90, z: -10 } } }
 ];
 
-// Put away next to Trace, all in one line and turned the same way
+// Put away on the left of Trace, one behind the other
 function people() {
-	const figures = [person(1830), person(1690, true), person(1760)];
+	const figures = [person(1830), person(1760), person(1690, true)];
 	figures.forEach((figure, i) => {
-		figure.position.set(112 + i * 65, 0, 0);
-		figure.rotation.y = -0.85;
+		figure.position.set(-222, 0, -130 + i * 105);
 		figure.scale.setScalar(SIZE);
 	});
 	return figures;

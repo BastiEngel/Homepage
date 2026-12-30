@@ -11,7 +11,7 @@ import { pivotItems } from './pivot';
 // From one box to the one on top of it
 const STEP = 430 * SCALE;
 // Someone put the last box down next to the others
-const BESIDE = { x: 2.85, z: 0.3, turn: -0.22 };
+const BESIDE = { x: 3.05, z: 0.3, turn: -0.22 };
 const DAY = { room: '#c9cdd0', floor: '#a9aeb2', sky: 0.9, sun: 1.1, rim: 0.5, env: 0.4, glow: 0.4, shadow: 0.3 };
 const NIGHT = { room: '#0d0e10', floor: '#1c1e22', sky: 0.12, sun: 0.3, rim: 1.1, env: 0.1, glow: 5, shadow: 0.5 };
 const FOV = 30;
@@ -127,7 +127,7 @@ export async function createProbe(
 			shadows[i].visible = !narrow || !i;
 		});
 		floor.position.y = ground;
-		pile.width = narrow ? 3.3 : 6.2;
+		pile.width = narrow ? 3.3 : 6.4;
 		pile.height = BOX.height - ground + 1.4;
 		pile.x = narrow ? 0 : BESIDE.x / 2;
 		pile.y = (BOX.height + ground) / 2;
@@ -248,8 +248,8 @@ export async function createProbe(
 			object.quaternion.copy(turn).premultiply(spin);
 			object.visible = t < 1;
 		});
-		// Everything below stays behind like when the box is lifted, otherwise it shines through the walls
-		if (below.length) base.position.y = -14 * phase(time, 0.9, arrival - 0.5);
+		// Seen from above they would dazzle through the floor of the open box
+		for (const { light } of below) light.intensity = glow.intensity * (1 - phase(time, 0.4, 1.5));
 		paper.visible = time > arrival - 0.55;
 		page.opacity = phase(time, arrival - 0.4, arrival);
 		// On top of everything while the box around it disappears
@@ -314,7 +314,7 @@ export async function createProbe(
 			sun.intensity = look.sun;
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
-			for (const light of [glow, ...below.map(({ light }) => light)]) light.intensity = look.glow;
+			glow.intensity = look.glow;
 			shadow.material.opacity = look.shadow;
 			page.color.set(getComputedStyle(document.body).backgroundColor);
 			wake();
