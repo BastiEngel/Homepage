@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { group, type Item } from './contents';
+import { foldingRule, glue, hammer, handsaw } from './tools';
+import sheetUrl from './conversationpit.webp?url';
 
 // Modeled after photos, half as big as the real ones, so that five of them fit
 const SIZE = 0.53;
@@ -12,6 +14,8 @@ const YELLOW = '#f4cb1f';
 const BLUE = '#c6d8ea';
 const WOOD = '#dcb47c';
 const INK = '#1d1d20';
+// The tools would hide the stools in their real size
+const TOOLS = 0.7;
 
 // The same stools every time
 function dice(seed: number) {
@@ -35,172 +39,145 @@ function texture(width: number, height: number, draw: (ctx: CanvasRenderingConte
 
 // ── Seats ─────────────────────────────────────────────────────────────────
 
-// Everything on them is drawn around the middle, the edge is at 256
-type Draw = (ctx: CanvasRenderingContext2D, random: () => number) => void;
+const PIXELS = 1024;
 
-function blob(ctx: CanvasRenderingContext2D, color: string, points: number[][]) {
-	ctx.fillStyle = color;
-	ctx.beginPath();
-	points.forEach(([x, y], i) => {
-		const [nx, ny] = points[(i + 1) % points.length];
-		if (!i) ctx.moveTo((x + nx) / 2, (y + ny) / 2);
-		const [ax, ay] = points[(i + 2) % points.length];
-		ctx.quadraticCurveTo(nx, ny, (nx + ax) / 2, (ny + ay) / 2);
-	});
-	ctx.fill();
+interface Painting {
+	/** Its place in the picture with all of them. */
+	index: number;
+	/** The edge has the color of the seat next to it, when it isn't given. */
+	edge?: string;
+	under: string;
+	/** Where the ends of the legs are in the picture, from -1 to 1. */
+	pegs: [number, number][];
 }
 
-function star(ctx: CanvasRenderingContext2D, color: string, outer: number, inner: number, line = 0) {
-	ctx.beginPath();
-	for (let i = 0; i < 16; i++) {
-		const angle = (i / 16) * Math.PI * 2 + 0.2;
-		const reach = i % 2 ? inner : outer;
-		ctx.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
-	}
-	ctx.closePath();
-	ctx.lineWidth = line;
-	ctx.strokeStyle = ctx.fillStyle = color;
-	if (line) ctx.stroke();
-	else ctx.fill();
-}
+// Painted by hand in the workshops, cut out of a photo
+const paintings = {
+	halves: { index: 0, under: BLUE, pegs: [[-0.49, -0.45], [0.46, -0.27], [-0.09, 0.57]] },
+	star: { index: 1, edge: BLUE, under: RED, pegs: [[-0.63, 0.05], [0.26, -0.47], [0.3, 0.54]] },
+	splash: { index: 2, edge: RED, under: RED, pegs: [[-0.47, -0.55], [0.57, -0.34], [-0.1, 0.41]] },
+	branches: { index: 3, under: YELLOW, pegs: [[-0.38, -0.58], [0.46, 0.01], [-0.49, 0.39]] },
+	hand: { index: 4, edge: YELLOW, under: YELLOW, pegs: [[-0.71, -0.02], [0.35, -0.57], [0.24, 0.57]] }
+} satisfies Record<string, Painting>;
 
-// Paint that was dripped from above
-function drip(ctx: CanvasRenderingContext2D, random: () => number, color: string, count: number, spread: number) {
-	ctx.strokeStyle = ctx.fillStyle = color;
-	ctx.lineCap = 'round';
-	for (let i = 0; i < count; i++) {
-		const angle = random() * Math.PI * 2;
-		const away = Math.sqrt(random()) * spread;
-		let [x, y] = [Math.cos(angle) * away, Math.sin(angle) * away];
-		let turn = random() * Math.PI * 2;
-		ctx.lineWidth = 0.8 + random() * 2.2;
-		ctx.beginPath();
-		ctx.moveTo(x, y);
-		for (let s = 0; s < 5; s++) {
-			turn += (random() - 0.5) * 0.9;
-			x += Math.cos(turn) * (8 + random() * 16);
-			y += Math.sin(turn) * (8 + random() * 16);
-			ctx.lineTo(x, y);
+// The picture is turned by a quarter on the top of a cylinder
+const place = ([x, y]: [number, number]) => new THREE.Vector3(-y, 0, x);
+
+// The furrows of a brush, gray where the paint is flat
+function furrows() {
+	return texture(PIXELS, PIXELS, (ctx) => {
+		const random = dice(5);
+		ctx.fillStyle = '#808080';
+		ctx.fillRect(0, 0, PIXELS, PIXELS);
+		ctx.lineCap = 'round';
+		for (let i = 0; i < 420; i++) {
+			const length = 160 + random() * 380;
+			const width = 26 + random() * 30;
+			const bend = (random() - 0.5) * 60;
+			ctx.save();
+			ctx.translate(random() * PIXELS, random() * PIXELS);
+			ctx.rotate(-0.35 + (random() - 0.5) * 1.5);
+			for (let y = -width / 2; y < width / 2; y += 1.5 + random() * 2.5) {
+				ctx.strokeStyle = `rgb(${random() > 0.5 ? '255 255 255' : '0 0 0'} / ${0.05 + random() * 0.2})`;
+				ctx.lineWidth = 0.7 + random() * 1.6;
+				// The bristles don't leave the wood at the same time
+				ctx.beginPath();
+				ctx.moveTo(-length / 2 + random() * 40, y);
+				ctx.quadraticCurveTo(0, y + bend, length / 2 - random() * 60, y);
+				ctx.stroke();
+			}
+			ctx.restore();
 		}
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.arc(x, y, 1 + random() * 3, 0, Math.PI * 2);
-		ctx.fill();
-	}
+	});
 }
 
-const stencil: Draw = (ctx) => {
-	ctx.fillStyle = INK;
+// Sprayed through a stencil, so its edges are soft and there is some dust around them
+function stencil(ctx: CanvasRenderingContext2D, random: () => number) {
 	ctx.textAlign = 'left';
-	const lines: [string, number][] = [['CONVERSATION PIT 2026', 13], ['A SOCIAL DESIGN', 19], ['STUDIO PROJECT', 20], ['THIS STOOL WAS', 20], ['MADE BY:', 34]];
-	let y = -48;
+	ctx.fillStyle = ctx.shadowColor = INK;
+	const lines: [string, number][] = [['CONVERSATION PIT 2026', 26], ['A SOCIAL DESIGN', 38], ['STUDIO PROJECT', 40], ['THIS STOOL WAS', 40], ['MADE BY:', 68]];
+	let y = -96;
 	for (const [text, size] of lines) {
 		ctx.font = `900 ${size}px "Arial Black", Arial, sans-serif`;
 		y += size * 1.08;
-		ctx.fillText(text, -84, y, 168);
+		ctx.shadowBlur = 7;
+		ctx.globalAlpha = 0.82;
+		ctx.fillText(text, -168, y, 336);
 	}
-};
+	ctx.shadowBlur = 0;
+	for (let i = 0; i < 1500; i++) {
+		ctx.globalAlpha = random() * 0.35;
+		ctx.fillRect((random() + random() - 1) * 250, (random() + random() - 1) * 190, 1.5, 1.5);
+	}
+	ctx.globalAlpha = 1;
+}
 
-const starry: Draw = (ctx) => {
-	star(ctx, YELLOW, 170, 104, 10);
-	star(ctx, YELLOW, 112, 54);
-};
-
-const halves: Draw = (ctx) => {
-	ctx.fillStyle = RED;
-	ctx.beginPath();
-	ctx.arc(0, 0, 260, Math.PI + 0.12, 0.12);
-	ctx.fill();
-	ctx.lineWidth = 34;
-	ctx.strokeStyle = BLUE;
-	ctx.beginPath();
-	ctx.arc(20, -108, 48, -1.2, 2.5);
-	ctx.stroke();
-	ctx.fillStyle = RED;
-	for (let i = 0; i <= 8; i++) {
-		const angle = (i / 8) * Math.PI * 2;
+function seat(sheet: HTMLImageElement, brush: THREE.Texture, { index, edge, under, pegs }: Painting, seed: number) {
+	const middle = PIXELS / 2;
+	const relief = (ctx: CanvasRenderingContext2D, strength: number) => {
+		ctx.globalCompositeOperation = 'soft-light';
+		ctx.globalAlpha = strength;
+		ctx.drawImage(brush.image as HTMLCanvasElement, 0, 0);
+		ctx.globalCompositeOperation = 'source-over';
+		ctx.globalAlpha = 1;
+	};
+	let rim = new Uint8ClampedArray();
+	const top = texture(PIXELS, PIXELS, (ctx) => {
+		const size = sheet.height;
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(sheet, index * size, 0, size, size, 0, 0, PIXELS, PIXELS);
+		rim = ctx.getImageData(0, 0, PIXELS, PIXELS).data;
+		relief(ctx, 0.4);
+	});
+	const bottom = texture(PIXELS, PIXELS, (ctx) => {
+		const random = dice(seed);
+		ctx.fillStyle = WOOD;
+		ctx.fillRect(0, 0, PIXELS, PIXELS);
+		// Wide strokes, the wood stays visible between them at the edge
+		ctx.strokeStyle = under;
 		ctx.beginPath();
-		if (i === 8) ctx.arc(20, 116, 34, 0, Math.PI * 2);
-		else ctx.ellipse(20 + Math.cos(angle) * 72, 116 + Math.sin(angle) * 72, 19, 11, angle, 0, Math.PI * 2);
+		ctx.arc(middle, middle, middle * 0.9, 0, Math.PI * 2);
+		ctx.fillStyle = under;
 		ctx.fill();
-	}
-};
-
-const branches: Draw = (ctx) => {
-	blob(ctx, BLUE, [[-210, -40], [-120, -100], [-30, -60], [-50, 20], [-130, 60], [-200, 40]]);
-	blob(ctx, BLUE, [[60, 50], [150, 20], [220, 70], [160, 150], [70, 140]]);
-	blob(ctx, WOOD, [[20, -200], [120, -180], [150, -110], [70, -90], [10, -130]]);
-	ctx.strokeStyle = RED;
-	ctx.lineCap = 'round';
-	ctx.lineWidth = 38;
-	for (const [x, y, bx, by, ex, ey] of [[-20, 10, 40, 120, -30, 270], [-20, 10, -120, -110, -260, -90], [-20, 10, 90, -60, 260, -70], [90, -48, 90, -140, 0, -260]]) {
-		ctx.beginPath();
-		ctx.moveTo(x, y);
-		ctx.quadraticCurveTo(bx, by, ex, ey);
-		ctx.stroke();
-	}
-};
-
-const splashed: Draw = (ctx, random) => {
-	drip(ctx, random, YELLOW, 190, 165);
-	drip(ctx, random, BLUE, 26, 120);
-};
-
-const pegsAt = [0, 1, 2].map((i) => (i / 3) * Math.PI * 2 + 0.5);
-// So far from the middle the legs are put through the seat
-const PEG = 112;
-
-function seat(color: string, edge: string | undefined, draw: Draw, seed: number) {
-	const face = (paint: string, art: Draw, side: number) =>
-		texture(512, 512, (ctx) => {
-			const random = dice(seed);
-			ctx.fillStyle = paint;
-			ctx.fillRect(0, 0, 512, 512);
-			ctx.translate(256, 256);
-			art(ctx, random);
-			// The wedged ends of the legs
-			for (const angle of side > 0 ? pegsAt : []) {
-				ctx.save();
-				ctx.translate((Math.cos(angle) * PEG * 256) / RADIUS, (Math.sin(angle) * PEG * 256) / RADIUS);
-				ctx.rotate(angle * 3);
-				ctx.fillStyle = '#b98d55';
-				ctx.beginPath();
-				ctx.arc(0, 0, 17, 0, Math.PI * 2);
-				ctx.fill();
-				ctx.fillStyle = '#e6c793';
-				ctx.beginPath();
-				ctx.arc(0, 0, 15, 0, Math.PI * 2);
-				ctx.fill();
-				ctx.fillStyle = '#8d6535';
-				ctx.fillRect(-15, -2, 30, 4);
-				ctx.restore();
-			}
-			// Worn paint and dust
-			for (let i = 0; i < 500; i++) {
-				ctx.fillStyle = `rgb(${random() > 0.5 ? '255 255 255' : '60 40 20'} / ${random() * 0.12})`;
-				ctx.fillRect(random() * 512 - 256, random() * 512 - 256, 1 + random() * 3, 1 + random() * 3);
-			}
-		});
-	const layers = texture(512, 32, (ctx) => {
+		for (let i = 0; i < 70; i++) {
+			const angle = random() * Math.PI * 2;
+			ctx.globalAlpha = 0.75;
+			ctx.lineWidth = 18 + random() * 34;
+			ctx.beginPath();
+			ctx.arc(middle, middle, middle * (0.86 + random() * 0.1), angle, angle + 0.2 + random() * 0.5);
+			ctx.stroke();
+		}
+		ctx.globalAlpha = 1;
+		relief(ctx, 0.85);
+		ctx.translate(middle, middle);
+		stencil(ctx, random);
+	});
+	const layers = texture(PIXELS, 32, (ctx) => {
 		const random = dice(seed + 7);
 		for (let i = 0; i < 9; i++) {
 			ctx.fillStyle = i % 2 ? '#a87a45' : '#e0bd88';
-			ctx.fillRect(0, i * 3.6, 512, 3.6);
+			ctx.fillRect(0, i * 3.6, PIXELS, 3.6);
 		}
-		if (!edge) return;
-		ctx.fillStyle = edge;
-		// Not painted everywhere
-		for (let x = 0; x < 512; x += 4) ctx.fillRect(x, 0, 4, 32 - (random() > 0.86 ? random() * 12 : 0));
+		let bare = 0;
+		for (let x = 0; x < PIXELS; x += 2) {
+			const angle = (x / PIXELS) * Math.PI * 2;
+			const [px, py] = [Math.cos(angle), -Math.sin(angle)].map((at) => Math.round(middle + at * middle * 0.93));
+			const pixel = (py * PIXELS + px) * 4;
+			ctx.fillStyle = edge ?? `rgb(${rim[pixel]} ${rim[pixel + 1]} ${rim[pixel + 2]})`;
+			// The brush didn't get everywhere
+			bare = Math.max(0, Math.min(12, bare + (random() - 0.55) * 5));
+			ctx.fillRect(x, 0, 2, 32 - bare);
+		}
 	});
-	const material = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: 0.62 });
+	const paint = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, bumpMap: brush, bumpScale: 1.6, roughness: 0.58 });
 	const mesh = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, THICK, 96), [
-		material(layers),
-		material(face(color, draw, 1)),
-		material(face(edge ?? YELLOW, stencil, -1))
+		new THREE.MeshStandardMaterial({ map: layers, roughness: 0.65 }),
+		paint(top),
+		paint(bottom)
 	]);
 	mesh.position.y = HEIGHT - THICK / 2;
 	mesh.castShadow = mesh.receiveShadow = true;
-	return mesh;
+	return { mesh, pegs: pegs.map((peg) => place(peg).multiplyScalar(RADIUS)) };
 }
 
 // ── Legs ──────────────────────────────────────────────────────────────────
@@ -272,39 +249,45 @@ function branch(points: THREE.Vector3[], from: number, to: number, random: () =>
 	return [geometry, end];
 }
 
-function legs(materials: THREE.Material[], kinds: number[], seed: number) {
+function legs(materials: THREE.Material[], kinds: number[], pegs: THREE.Vector3[], seed: number) {
 	const random = dice(seed);
 	const parts: [THREE.BufferGeometry, THREE.Material][] = [];
-	pegsAt.forEach((angle, i) => {
-		const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+	pegs.forEach((hole, i) => {
+		const out = hole.clone().normalize();
+		const from = hole.length();
 		const off = () => (random() - 0.5) * 34;
 		const spread = 130 + random() * 18;
 		const top = HEIGHT - THICK;
-		const at = (down: number) => out.clone().multiplyScalar(THREE.MathUtils.lerp(PEG, spread, down)).setY(top * (1 - down));
+		const at = (down: number) => out.clone().multiplyScalar(THREE.MathUtils.lerp(from, spread, down)).setY(top * (1 - down));
 		const points = [at(0.045), at(0.3), at(0.55), at(0.8), at(1)];
 		for (const point of points.slice(1, 4)) point.add(new THREE.Vector3(off(), 0, off()));
 		const thick = 16 + random() * 4;
 		const [wood, foot] = branch(points, thick, thick * (0.8 + random() * 0.35), random);
 		// Carved to fit into the hole
-		const peg = new THREE.CylinderGeometry(12, 12, 26, 20).translate(out.x * PEG, top - 11, out.z * PEG);
+		const peg = new THREE.CylinderGeometry(12, 12, 26, 20).translate(hole.x, top - 11, hole.z);
 		parts.push([wood, materials[kinds[i]]], [foot, cut], [peg, cut]);
 		if (random() < 0.45) return;
 		// Where a twig was cut off
-		const from = points[2];
+		const knot = points[2];
 		const side = new THREE.Vector3(off(), 24 + random() * 20, off()).add(out.clone().multiplyScalar(20)).normalize();
-		const tip = from.clone().addScaledVector(side, 44 + random() * 26);
-		const [twig, end] = branch([from, from.clone().lerp(tip, 0.5).add(new THREE.Vector3(3, 0, 3)), tip], thick * 0.62, thick * 0.45, random);
+		const tip = knot.clone().addScaledVector(side, 44 + random() * 26);
+		const [twig, end] = branch([knot, knot.clone().lerp(tip, 0.5).add(new THREE.Vector3(3, 0, 3)), tip], thick * 0.62, thick * 0.45, random);
 		parts.push([twig, materials[kinds[i]]], [end, cut]);
 	});
 	return group(...parts);
 }
 
-/** Five stools of the workshops, their legs are branches and each seat is painted differently. */
-export function conversationpitItems(): Item[] {
+/** Five stools of the workshops, their legs are branches and each seat is painted differently. The tools lie on top. */
+export async function conversationpitItems(): Promise<Item[]> {
+	const sheet = await new THREE.ImageLoader().loadAsync(sheetUrl);
+	const brush = furrows();
+	// It is a height, not a color
+	brush.colorSpace = THREE.NoColorSpace;
 	const materials = barks();
-	const stool = (color: string, edge: string | undefined, draw: Draw, kinds: number[], seed: number, at: [number, number], turn: [number, number, number]) => {
-		const object = legs(materials, kinds, seed);
-		object.add(seat(color, edge, draw, seed));
+	const stool = (painting: Painting, kinds: number[], seed: number, at: [number, number], turn: [number, number, number]) => {
+		const { mesh, pegs } = seat(sheet, brush, painting, seed);
+		const object = legs(materials, kinds, pegs, seed);
+		object.add(mesh);
 		object.scale.setScalar(SIZE);
 		object.rotation.set(...turn);
 		// Turns around its middle, otherwise the seat would swing through the wall
@@ -315,12 +298,25 @@ export function conversationpitItems(): Item[] {
 		whole.position.set(at[0], middle.y - bounds.min.y, at[1]);
 		return whole;
 	};
+	const tool = (object: THREE.Object3D, at: [number, number, number], turn = 0) => {
+		object.scale.setScalar(TOOLS);
+		object.position.set(...at);
+		object.rotation.y = turn;
+		return object;
+	};
+	const { halves, star, splash, branches, hand } = paintings;
+	// On the seats of the stools at the back
+	const top = HEIGHT * SIZE + 4;
 	const items: [THREE.Object3D, number, number][] = [
-		[stool(RED, BLUE, starry, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
-		[stool(YELLOW, undefined, splashed, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
-		[stool(RED, undefined, splashed, [1, 0, 1], 93, [186, -84], [0, 1.9, 0]), 1, -0.4],
-		[stool(YELLOW, YELLOW, branches, [0, 0, 0], 71, [-186, -84], [0, 0.3, 0]), -1, -0.4],
-		[stool(BLUE, BLUE, halves, [1, 0, 0], 29, [0, -84], [0, -0.35, 0]), -0.1, -1]
+		[tool(hammer(), [200, top, -66], -0.4), 1, -0.5],
+		[tool(foldingRule(), [-182, top, -92], 0.12), -1, -0.6],
+		[tool(handsaw(), [0, top, -60], 0.12), 0.15, 1],
+		[tool(glue(), [-18, 0, 130], 0.5), 0, 1],
+		[stool(star, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
+		[stool(hand, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
+		[stool(splash, [1, 0, 1], 93, [186, -84], [0, 1.9, 0]), 1, -0.4],
+		[stool(branches, [0, 0, 0], 71, [-186, -84], [0, 0.3, 0]), -1, -0.4],
+		[stool(halves, [1, 0, 0], 29, [0, -84], [0, -0.35, 0]), -0.1, -1]
 	];
 	return items.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }));
 }
