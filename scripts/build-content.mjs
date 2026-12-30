@@ -252,6 +252,8 @@ async function readBoxes(media) {
 			return {
 				id: folderId(folder),
 				name: String(meta.name),
+				description: meta.description && String(meta.description),
+				shortSubtitle: meta.short && String(meta.short),
 				subtitle: meta.subtitle?.trim(),
 				place: meta.place && String(meta.place),
 				tile: meta.tile && (await media(meta.tile, file)).src,

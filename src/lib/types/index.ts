@@ -76,6 +76,8 @@ export interface Project {
 export interface Box {
 	id: string;
 	name: string;
+	description?: string;
+	shortSubtitle?: string;
 	subtitle?: string;
 	place?: string;
 	tile?: string;
