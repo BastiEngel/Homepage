@@ -22,7 +22,7 @@ The brief was to design a service or a product for the topic of interaction desi
 
 ## BACKGROUND
 
-Many people are afraid of being drugged and assaulted while partying. Studies show that around 10 percent of partygoers become victims, with an upward trend [BELEG FEHLT]. Protecting yourself is difficult and requires constant attention. Existing products have to be used actively and watched all the time, and they offer no protection against injections with a syringe. The fear keeps some people from going out regularly.
+Many people are afraid of being drugged and assaulted while partying. Protecting yourself is difficult and requires constant attention. Existing products have to be used actively and watched all the time, and they offer no protection against injections with a syringe. The fear keeps some people from going out regularly.
 
 ---
 

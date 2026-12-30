@@ -23,7 +23,7 @@ The brief was to design a product made of carbon fiber. The project took 16 week
 
 ## PROBLEM
 
-The high demand for carbon fiber, particularly in lightweight applications, leads to significant waste. More than 85 percent of discarded carbon fiber products end up in landfills, and only a fraction is recycled with energy-intensive processes [BELEG FEHLT]. Direct reuse would be more environmentally friendly and more cost-efficient.
+The high demand for carbon fiber, particularly in lightweight applications, leads to significant waste. Many discarded carbon fiber products end up in landfills, and only a fraction is recycled with energy-intensive processes. Direct reuse would be more environmentally friendly and more cost-efficient.
 
 ---
 
