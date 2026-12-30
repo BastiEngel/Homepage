@@ -3,6 +3,7 @@ import { base } from '$app/paths';
 import { boxes, projects, site } from '$lib/content';
 import { loadIcon } from '$lib/keytags/keytag';
 import type { Box, Project } from '$lib/types';
+import { ICONS } from './icons';
 import { yearText } from './label';
 import { LAND } from './land';
 import { barcode, pixelText, textWidth } from './pixels';
@@ -32,8 +33,8 @@ const PLACES: Record<string, { country: string; north: number; east: number }> =
 export type CardArt = Awaited<ReturnType<typeof cardArt>>;
 
 /** The drawings on the label, they have to be loaded before it is printed. */
-export async function cardArt({ emoji }: Project | Box) {
-	const [logo, icon] = await Promise.all([loadIcon(`${base}/images/logo.svg`), emoji && loadIcon(base + emoji)]);
+export async function cardArt({ id, emoji }: Project | Box) {
+	const [logo, icon] = await Promise.all([loadIcon(`${base}/images/logo.svg`), emoji && !ICONS[id] ? loadIcon(base + emoji) : undefined]);
 	return { logo, icon };
 }
 
@@ -57,20 +58,16 @@ const isLand = (north: number, east: number) => {
 	return !!(parseInt(LAND[row][column >> 2], 16) & (8 >> (column & 3)));
 };
 
-// The same in the blocks of the globe
-function drawPixels(ctx: CanvasRenderingContext2D, icon: HTMLImageElement, x: number, y: number, size: number, color: string) {
-	const cell = CELL / 2;
-	const count = Math.round(size / cell);
-	const small = document.createElement('canvas');
-	small.width = small.height = count;
-	const ink = small.getContext('2d', { willReadFrequently: true })!;
-	drawIcon(ink, icon, count / 2, count / 2, count, color);
-	const { data } = ink.getImageData(0, 0, count, count);
-	const [left, top] = [x, y].map((middle) => Math.round((middle - size / 2) / cell) * cell);
+// Every square of the drawing is seven pixels wide, so its lines stay even
+function drawPixels(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: number, color: string) {
+	const cell = 7;
+	const [left, top] = [x - (rows[0].length * cell) / 2, y - (rows.length * cell) / 2].map(Math.floor);
 	ctx.fillStyle = color;
-	for (let i = 0; i < count * count; i++) {
-		if (data[i * 4 + 3] > 115) ctx.fillRect(left + (i % count) * cell, top + Math.floor(i / count) * cell, cell, cell);
-	}
+	rows.forEach((row, down) =>
+		[...row].forEach((square, right) => {
+			if (square === '#') ctx.fillRect(left + right * cell, top + down * cell, cell, cell);
+		})
+	);
 	ctx.fillStyle = INK;
 }
 
@@ -191,7 +188,10 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	const top = 40.8;
 	const bottom = 73;
 	fill(LEFT, top, 34, bottom - top);
-	if (icon) drawPixels(ctx, icon, 19 * CELL, ((top + bottom) / 2) * CELL, 22 * CELL, PAPER);
+	const middle = ((top + bottom) / 2) * CELL;
+	const pixels = ICONS[project.id];
+	if (pixels) drawPixels(ctx, pixels, 19 * CELL, middle, PAPER);
+	else if (icon) drawIcon(ctx, icon, 19 * CELL, middle, 22 * CELL, PAPER);
 	if (place) {
 		const dot = globe(ctx, 38 * CELL, 42.4 * CELL, 29 * CELL, place);
 		// Two lines across the whole field aim at the place
