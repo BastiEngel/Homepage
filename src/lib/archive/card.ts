@@ -57,23 +57,6 @@ const isLand = (north: number, east: number) => {
 	return !!(parseInt(LAND[row][column >> 2], 16) & (8 >> (column & 3)));
 };
 
-// The same in the blocks of the globe
-function drawPixels(ctx: CanvasRenderingContext2D, icon: HTMLImageElement, x: number, y: number, size: number, color: string) {
-	const cell = CELL / 2;
-	const count = Math.round(size / cell);
-	const small = document.createElement('canvas');
-	small.width = small.height = count;
-	const ink = small.getContext('2d', { willReadFrequently: true })!;
-	drawIcon(ink, icon, count / 2, count / 2, count, color);
-	const { data } = ink.getImageData(0, 0, count, count);
-	const [left, top] = [x, y].map((middle) => Math.round((middle - size / 2) / cell) * cell);
-	ctx.fillStyle = color;
-	for (let i = 0; i < count * count; i++) {
-		if (data[i * 4 + 3] > 115) ctx.fillRect(left + (i % count) * cell, top + Math.floor(i / count) * cell, cell, cell);
-	}
-	ctx.fillStyle = INK;
-}
-
 // The side of the earth where the project was made, with a dot on the place
 function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, place: { north: number; east: number }) {
 	const cell = CELL / 2;
@@ -115,12 +98,8 @@ function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number
 	return dot;
 }
 
-// Winter terms span two years, everything else only names the year
-function term(project: Project | Box) {
-	const year = yearText(project).replace(/20(\d\d\/)/, '$1');
-	if (year.includes('/')) return `WS ${year}`;
-	return /\b(SoSe|SS)\b/.test(project.subtitle ?? '') ? `SS ${year}` : year;
-}
+// Winter terms span two years, the label names the one in which they end
+const year = (project: Project | Box) => yearText(project).replace(/\d\d\/(?=\d\d$)/, '');
 
 const degreesText = (value: number, directions: string) =>
 	`${Math.abs(value).toFixed(2)} ${directions[value < 0 ? 1 : 0]}`;
@@ -154,8 +133,8 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	const count = String(number).padStart(2, '0');
 	const total = projects.length + boxes.length;
 	const place = project.place ? PLACES[project.place] : undefined;
-	// Term and number of the box
-	const code = `${term(project).replace(/ (20)?|^20|\//g, '')}-${count}`;
+	// Year and number of the box
+	const code = `${year(project)}-${count}`;
 
 	fill(0, 0, COLUMNS, ROWS, PAPER);
 	across(TOP);
@@ -163,14 +142,14 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	down(LEFT, TOP, BOTTOM);
 	down(RIGHT - 0.4, TOP, BOTTOM);
 
-	// Sender, term and which side is up
+	// Sender, year and which side is up
 	drawIcon(ctx, logo, 8.2 * CELL, 7.7 * CELL, 9 * CELL, INK);
 	down(14, TOP, 13);
 	text(site.name, 16, 4.2, 4);
 	across(7.6, 0.2, 14, 56);
 	text(`Archive box ${count}/${total}`, 16, 9, 3);
 	down(56, TOP, 13);
-	text(term(project), 104, 4.6, 9, 'right');
+	text(year(project), 104, 4.6, 9, 'right');
 	down(106, TOP, 13);
 	text('↑↑', 107.4, 4.6, 8);
 
@@ -191,7 +170,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	const top = 40.8;
 	const bottom = 73;
 	fill(LEFT, top, 34, bottom - top);
-	if (icon) drawPixels(ctx, icon, 19 * CELL, ((top + bottom) / 2) * CELL, 22 * CELL, PAPER);
+	if (icon) drawIcon(ctx, icon, 19 * CELL, ((top + bottom) / 2) * CELL, 22 * CELL, PAPER);
 	if (place) {
 		const dot = globe(ctx, 38 * CELL, 42.4 * CELL, 29 * CELL, place);
 		// Two lines across the whole field aim at the place
@@ -230,7 +209,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	if (lines.length > 4) wrap(about, 43).forEach((line, i) => text(line, 38, 74.4 + i * 2.1, 2.5));
 	else lines.forEach((line, i) => text(line, 38, 74.6 + i * 2.6, 3));
 
-	// The place is in the upright barcode, term and number are in the lying one
+	// The place is in the upright barcode, year and number are in the lying one
 	down(104, top, 85, 0.6);
 	if (place) {
 		ctx.save();
@@ -248,7 +227,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 
 	// All boxes of the archive with this one marked
 	for (let i = 0; i < total; i++) {
-		const [x, y] = [76 + (i % 6) * 3.5, 87.6 + Math.floor(i / 6) * 3.3];
+		const [x, y] = [75.4 + (i % 7) * 3.2, 87.6 + Math.floor(i / 7) * 3.3];
 		fill(x, y, 2.7, 2.7);
 		if (i !== number - 1) fill(x + 0.3, y + 0.3, 2.1, 2.1, PAPER);
 	}
