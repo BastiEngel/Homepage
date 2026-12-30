@@ -6,8 +6,8 @@ import { drawApp, SCREEN } from './gado-app';
 // Modeled after the renderings and photos, the device measures 44 x 44 x 12 mm and its front looks along z.
 // Bigger than in real life, otherwise everything would get lost in the box. The phone a bit more,
 // at the same scale the device looks too big next to it
-const SIZE = 1.6;
-const PHONE = 2.1;
+const SIZE = 1.15;
+const PHONE = 1.45;
 
 const GREEN = '#07905a';
 const VIOLET = '#a426c4';
@@ -147,9 +147,11 @@ function device(color: string) {
 	const lights = [0, 1, 2, 3].map((i) => disc(1.1, 1.36, Math.cos(i * 1.57) * 4.6, Math.sin(i * 1.57) * 4.6));
 	// The button that releases it from the frame
 	const release = new THREE.BoxGeometry(15, 0.3, 1.5).translate(0, -21.3, 2.4);
+	// Soft touch paint, matt but not so much that the edge disappears
+	const soft = new THREE.MeshPhysicalMaterial({ color, roughness: 0.68, specularIntensity: 0.75 });
 	return group(
-		[shell(DEVICE), plain(color, 0.42)],
-		[release, plain(color, 0.6)],
+		[shell(DEVICE), soft],
+		[release, soft],
 		[disc(13.4, 0.8), steel],
 		[disc(12, 1.3), new THREE.MeshStandardMaterial({ color: '#0b0b0d', roughness: 0.12 })],
 		[mergeGeometries(holes), plain('#0d2018')],
@@ -360,19 +362,30 @@ function eye(from: number, to: number, wire: number) {
 
 // The strap goes around the bar at the end
 function sleeve() {
-	const geometry = new THREE.CylinderGeometry(1.4, 1.4, WIDE, 20);
+	const geometry = new THREE.CylinderGeometry(1.7, 1.7, WIDE, 20);
 	// The same weave as on the strap
 	const { uv } = geometry.attributes;
 	for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * WIDE) / 8);
 	return geometry;
 }
 
-const loop = (fabric: THREE.Material) => group([eye(0, 7, 0.95), chrome], [sleeve(), fabric]);
+// The end of the strap, folded back and sewn
+function loop(fabric: THREE.Material) {
+	const path = [[-1, 0.55], [0.5, 0.65], [3, 1.5], [5, 1.9], [6.4, 1.3], [6.9, 0], [6.4, -1.3], [5, -1.9], [3, -1.5], [0.5, -0.65], [-1, -0.55]];
+	return group([band(path, WIDE, 90), fabric]);
+}
 
+// Bent out of a single piece of wire: around the end of the strap, along its edge and back through the loop
 function hook(fabric: THREE.Material) {
-	// Around the bar of its own ring, forward and back around the loop on the other side
-	const path = [[5, -1.35], [3.4, -1.3], [2.7, 0], [3.4, 1.35], [5, 1.5], [8.6, 1.5], [10.4, 1.1], [10.8, 0], [10.2, -1.2], [8.6, -1.6], [6.9, -2]];
-	return group([eye(0, 4, 0.85), chrome], [band(path, 15, 80), chrome], [sleeve(), fabric]);
+	const wire = 1.2;
+	const [near, far, edge] = [0, 9, WIDE / 2 + 2.6];
+	const path = [
+		[near, edge - 0.6], [near, 6], [near, -6], [near, 2 - edge], [0.7, 0.6 - edge], [2.2, -edge], [far - 2.2, -edge],
+		[far - 0.7, 0.6 - edge], [far, 2 - edge], [far, -6], [far, 6], [far, edge - 1.6], [far - 0.6, edge - 0.3], [far - 2.2, edge]
+	].map(([x, y]) => new THREE.Vector3(x, y, 0));
+	const ends = [path[0], path[path.length - 1]].map(({ x, y }) => new THREE.SphereGeometry(wire, 14, 10).translate(x, y, 0));
+	const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+	return group([mergeGeometries([new THREE.TubeGeometry(curve, 160, wire, 14), ...ends]), chrome], [sleeve(), fabric]);
 }
 
 // Changes the length
@@ -520,13 +533,13 @@ export function gadoItems(): Item[] {
 	// Stands there closed to a ring, as it's worn around the chest
 	const green = wearable(GREEN, '#0f7d55', {
 		// Both ends meet in the middle of the back, there the hook holds the loop
-		left: [-0.7, -1.5428, -2.75, -Math.PI, -Math.PI],
-		right: [-0.7, -1.5428, -2.75, -Math.PI, -Math.PI],
+		left: [-0.7, -1.5793, -2.75, -Math.PI, -Math.PI],
+		right: [-0.7, -1.5793, -2.75, -Math.PI, -Math.PI],
 		sink: 7.2
 	});
 	green.object.scale.setScalar(SIZE);
 	const ring = new THREE.Group().add(green.object);
-	ring.position.set(112, 23.6 * SIZE, 4);
+	ring.position.set(104, 23.6 * SIZE, 14);
 	ring.rotation.y = -0.14;
 
 	// Lies on its front, so that the sensors on the back can be seen
@@ -539,13 +552,13 @@ export function gadoItems(): Item[] {
 	violet.object.scale.setScalar(SIZE);
 	violet.object.rotation.y = Math.PI;
 	const back = new THREE.Group().add(violet.object);
-	back.position.set(48, 14 * SIZE, 128);
+	back.position.set(36, 14 * SIZE, 122);
 	back.rotation.set(-Math.PI / 2, 0, 0.03);
 
 	const app = phone();
 	app.scale.setScalar(PHONE);
 	const screen = new THREE.Group().add(app);
-	screen.position.set(-176, 154, -120);
+	screen.position.set(-150, 107, -96);
 	screen.rotation.set(-0.16, 0.1, 0);
 
 	const lay = (object: THREE.Object3D, x: number, z: number, turn: number) => {
@@ -554,8 +567,8 @@ export function gadoItems(): Item[] {
 		return object;
 	};
 	const pad: Shape = { width: 22, height: 22, radius: 9 };
-	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -198, 40, 0.1);
-	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -96, 14, -0.1);
+	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -196, 42, 0.1);
+	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -112, 34, -0.25);
 	return [
 		{ object: dents, away: new THREE.Vector2(-1, 0.6).normalize() },
 		{ object: layers, away: new THREE.Vector2(-0.5, 1).normalize() },
