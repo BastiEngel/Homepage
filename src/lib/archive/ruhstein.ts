@@ -3,7 +3,7 @@ import { group, plain, type Item } from './contents';
 
 // Modeled after photos of the stone and its prototype, its real size is estimated
 const HEIGHT = 190;
-const RINGS = 200;
+const RINGS = 360;
 const AROUND = 192;
 // The flat faces around the upper part
 const FACES = 6;
@@ -72,8 +72,8 @@ function stoneGeometry() {
 
 // Colors each point by its place in space, so the pattern isn't stretched at the ends
 function paint(color: (at: THREE.Vector3) => number[]) {
-	const width = 512;
-	const height = 400;
+	const width = 720;
+	const height = 540;
 	const source = document.createElement('canvas');
 	source.width = width;
 	source.height = height;
@@ -94,10 +94,10 @@ function paint(color: (at: THREE.Vector3) => number[]) {
 }
 
 // Pressed together from chips, each point belongs to the nearest one
-const CHIPS = [[222, 184, 136], [214, 172, 122], [228, 192, 146], [205, 164, 112], [219, 176, 134], [168, 128, 78], [184, 143, 92]];
+const CHIPS = [[214, 181, 140], [207, 172, 128], [218, 187, 147], [201, 166, 121], [211, 175, 136], [180, 143, 98], [190, 154, 109]];
 function cork({ x, y, z }: THREE.Vector3) {
-	const size = 5.2;
-	const [px, py, pz] = [x, y, z].map((value, i) => (value + (noise(x / 3 + i * 9, y / 3, z / 3) - 0.5) * 6) / size);
+	const size = 3.4;
+	const [px, py, pz] = [x, y, z].map((value, i) => (value + (noise(x / 3 + i * 9, y / 3, z / 3) - 0.5) * 4) / size);
 	const [i, j, k] = [Math.floor(px), Math.floor(py), Math.floor(pz)];
 	let nearest = Infinity;
 	let chip = 0;
@@ -108,7 +108,9 @@ function cork({ x, y, z }: THREE.Vector3) {
 		nearest = away;
 		chip = random(a + 0.5, b, c);
 	}
-	return CHIPS[Math.floor(chip * CHIPS.length)];
+	// No two chips are the same, some of them are bark
+	const shade = (0.93 + ((chip * 97) % 1) * 0.1) * (chip > 0.975 ? 0.74 : 1);
+	return CHIPS[Math.floor(chip * CHIPS.length)].map((value) => value * shade);
 }
 
 function concrete({ x, y, z }: THREE.Vector3) {
@@ -180,8 +182,8 @@ function yogaMat() {
 /** The stone in three materials and positions, with a mat and a block for the yoga exercises it times. */
 export function ruhsteinItems(): Item[] {
 	const geometry = stoneGeometry();
-	const stone = (map: THREE.Texture, roughness: number, at: [number, number, number], turn: [number, number, number]) => {
-		const object = group([geometry, new THREE.MeshStandardMaterial({ map, roughness })]);
+	const stone = (map: THREE.Texture, roughness: number, bumpScale: number, at: [number, number, number], turn: [number, number, number]) => {
+		const object = group([geometry, new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale, roughness })]);
 		object.rotation.set(...turn);
 		// Touches the ground with its belly
 		const { min } = new THREE.Box3().setFromObject(object, true);
@@ -195,14 +197,16 @@ export function ruhsteinItems(): Item[] {
 	mat.position.set(0, radius, -108);
 	mat.rotation.x = -0.9;
 
-	const standing = stone(paint(cork), 0.85, [144, 75, 62], [0, 0.35, 0]);
-	const rising = stone(paint(concrete), 0.8, [-182, 0, 8], [0, -0.35, -0.85]);
-	const lying = stone(paint(printed), 0.42, [-170, 0, 124], [0, 0.12, -1.43]);
+	// Turns around its middle
+	const standing = new THREE.Group().add(stone(paint(cork), 0.85, 1.2, [0, -HEIGHT / 2, 0], [0, 0.35, 0]));
+	standing.position.set(144, 75 + HEIGHT / 2, 62);
+	const rising = stone(paint(concrete), 0.8, 0.8, [-182, 0, 8], [0, -0.35, -0.85]);
+	const lying = stone(paint(printed), 0.42, 0, [-170, 0, 124], [0, 0.12, -1.43]);
 	return [
-		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize() },
 		{ object: lying, away: new THREE.Vector2(-0.3, 1).normalize() },
 		{ object: rising, away: new THREE.Vector2(-1, 0.2).normalize() },
 		{ object: block, away: new THREE.Vector2(1, 0.4).normalize() },
-		{ object: mat, away: new THREE.Vector2(-0.2, -1).normalize() }
+		{ object: mat, away: new THREE.Vector2(-0.2, -1).normalize() },
+		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize(), focus: true }
 	];
 }
