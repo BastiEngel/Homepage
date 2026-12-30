@@ -33,7 +33,7 @@ function maple() {
 	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 	for (let i = 0; i < 90; i++) {
 		const [x, wide, bend] = [random() * 512, 1 + random() * 9, (random() - 0.5) * 26];
-		ctx.strokeStyle = i % 3 ? `rgb(150 96 52 / ${0.05 + random() * 0.12})` : 'rgb(255 255 255 / 0.25)';
+		ctx.strokeStyle = i % 3 ? `rgb(170 120 74 / ${0.03 + random() * 0.09})` : 'rgb(255 255 255 / 0.25)';
 		ctx.lineWidth = wide;
 		ctx.beginPath();
 		ctx.moveTo(x, 0);
@@ -92,11 +92,10 @@ function materials() {
 	const wood = (color: string) => new THREE.MeshStandardMaterial({ color, map, roughness: 0.6 });
 	const cotton = ribs();
 	return {
-		node: wood('#dcb58c'),
-		dark: wood('#a96f49'),
-		rod: wood('#e0aa66'),
+		node: wood('#e9cfa8'),
+		rod: wood('#eacb96'),
 		// One looks into the holes from outside
-		hole: new THREE.MeshStandardMaterial({ color: '#8a5c3a', roughness: 0.8, side: THREE.BackSide }),
+		hole: new THREE.MeshStandardMaterial({ color: '#b8936a', roughness: 0.8, side: THREE.BackSide }),
 		ply: wood('#ecd2a6'),
 		edge: new THREE.MeshStandardMaterial({ map: layers(), roughness: 0.8 }),
 		strap: new THREE.MeshStandardMaterial({ color: '#137058', map: cotton, bumpMap: cotton, bumpScale: 0.6, roughness: 0.95, side: THREE.DoubleSide }),
@@ -418,7 +417,7 @@ export function sozoItems(): Item[] {
 		return object;
 	};
 	const loose = (color: Name, corner: [number, number, number], shift: number) => {
-		const parts = move(node('dark', color, shift), towards(...corner));
+		const parts = move(node('node', color, shift), towards(...corner));
 		return assemble(all, parts).translateY(HALF);
 	};
 	// The origin of the nodes is in their middle
