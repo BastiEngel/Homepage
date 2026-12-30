@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { group, lathe, metal, plain, type Item } from './contents';
-import { carpet, mushroom, sample } from './mycelium';
+import { carpet, flatMushroom, mushroom, sample } from './mycelium';
 
 // Everything a bit larger than in reality, because the objects are small
 const SIZE = 1.45;
@@ -16,7 +16,7 @@ const DOTS = `
  * Only opaque objects shine through the plastic of the box, so there the glass is made of fine
  * dots. Everywhere else it is really transparent.
  */
-function glass(geometry: THREE.BufferGeometry, color = '#dcebea', opacity = 0.1) {
+function glass(geometry: THREE.BufferGeometry, color = '#dcebea', opacity = 0.1, blurredOpacity = opacity) {
 	const look = { color, opacity, side: THREE.DoubleSide };
 	const clear = new THREE.MeshStandardMaterial({ ...look, roughness: 0.08, transparent: true, depthWrite: false });
 	const dotted = new THREE.MeshStandardMaterial({ ...look, roughness: 0.5 });
@@ -35,9 +35,23 @@ function glass(geometry: THREE.BufferGeometry, color = '#dcebea', opacity = 0.1)
 	}
 	const blurred = new THREE.Mesh(geometry, dotted);
 	blurred.onBeforeRender = (renderer) => {
-		dotted.opacity = renderer.getRenderTarget() ? opacity : 0;
+		dotted.opacity = renderer.getRenderTarget() ? blurredOpacity : 0;
 	};
 	return new THREE.Group().add(new THREE.Mesh(geometry, clear), blurred);
+}
+
+// Colors what is behind it and stays clear
+function liquid(geometry: THREE.BufferGeometry, color: string) {
+	const tint = new THREE.MeshBasicMaterial({
+		color,
+		blending: THREE.MultiplyBlending,
+		premultipliedAlpha: true,
+		transparent: true,
+		depthWrite: false,
+		toneMapped: false,
+		fog: false
+	});
+	return glass(geometry, '#f0b429', 0.06, 0.5).add(new THREE.Mesh(geometry, tint));
 }
 
 const ring = (radius: number, y: number, color: string, tube = 0.8) =>
@@ -69,14 +83,18 @@ function dish(radius: number, height: number) {
 	);
 }
 
-function petriDish(seed: number, white: number) {
-	const strip = sample(seed, white);
-	strip.position.y = 4;
-	strip.rotation.y = seed;
+function petriDish(content: THREE.Object3D, turn: number) {
+	content.position.y = 4;
+	content.rotation.y = turn;
 	const cover = dish(51.5, 13);
 	cover.rotation.x = Math.PI;
 	cover.position.y = 19;
-	return new THREE.Group().add(dish(49, 16), cover, strip);
+	return new THREE.Group().add(dish(49, 16), cover, content);
+}
+
+function bell() {
+	const wall = [[54, 0], [54, 74], [52, 86], [46, 97], [36, 105], [22, 110], [5, 112], [4.5, 115], [8, 119], [9, 124], [6, 129], [0, 131]];
+	return new THREE.Group().add(glass(lathe(wall, 72), '#cfe8e4', 0.16, 0.25), ring(54, 0.8, EDGE));
 }
 
 function bottle(level: number) {
@@ -96,10 +114,12 @@ function bottle(level: number) {
 		ctx.fillText('500 mL', 12, 56, 150);
 		for (let i = 0; i < 9; i++) ctx.fillRect(188, 20 + i * 27, i % 2 ? 34 : 56, 7);
 		ctx.fillRect(188, 20, 7, 223);
-		ctx.fillRect(12, 84, 140, 90);
+		ctx.strokeStyle = '#ffffff';
+		ctx.lineWidth = 7;
+		ctx.strokeRect(16, 88, 132, 86);
 	});
 	return new THREE.Group().add(
-		glass(lathe([[0, 3], [37, 3], [41, 9], [41, level], [0, level]]), '#e0a81c', 0.72),
+		liquid(lathe([[0, 3], [37, 3], [41, 9], [41, level], [0, level]]), '#ffd75e'),
 		glass(lathe(body, 64)),
 		group(
 			[cap.translate(0, 168, 0), blue],
@@ -110,7 +130,7 @@ function bottle(level: number) {
 	);
 }
 
-// Stands on its needle
+// Upright with the needle down
 function syringe() {
 	const barrel = [[3, 32], [4.5, 38], [15, 43], [18.5, 49], [18.5, 160], [21, 162], [27, 163], [27, 166], [18.5, 167]];
 	const scale = print(18.8, 104, 50, 1.7, (ctx) => {
@@ -118,7 +138,7 @@ function syringe() {
 		for (let i = 0; i < 21; i++) ctx.fillRect(40, 6 + i * 12, i % 5 ? 60 : 110, 4);
 	});
 	return new THREE.Group().add(
-		glass(lathe([[0, 42], [14, 45], [17, 50], [17, 104], [0, 104]]), '#e8cf86', 0.6),
+		liquid(lathe([[0, 42], [14, 45], [17, 50], [17, 104], [0, 104]]), '#ffe08a'),
 		glass(lathe(barrel, 48)),
 		group(
 			// The ground glass of the plunger is milky
@@ -188,26 +208,27 @@ export function myzelfusionItems(): Item[] {
 		items.push({ object, away: new THREE.Vector2(Math.cos(away), Math.sin(away)) });
 	}
 
-	const bowl = dish(72, 17);
-	const creeping = carpet(66, 5.2);
+	const bowl = dish(61, 15);
+	const creeping = carpet(50, 5.2);
 	creeping.position.y = 2.5;
 	bowl.add(creeping);
 
 	const container = [-124, 0, -58];
-	const stack = [-136, 0, 68];
-	const petri = (i: number) => petriDish(1.3 + i * 2.1, [0.3, -0.1, 0.2][i]);
+	const shown = [34, 0, 24];
+	const stack = [-138, 0, 62];
 
 	add(jarLid(), container, -2);
-	add(syringe(), [140, 2, 40], 0.3, [0.1, -0.4, -0.24]);
-	// Leans to the side like in the incubator
-	add(mushroom('overgrown'), [22, 16, 48], 1.5, [0, -0.3, -0.55]);
-	add(bottle(96), [22, 0, -78], -1.3, [0, -0.5, 0]);
-	add(petri(2), [stack[0] - 2, 40, stack[2]], 3);
-	add(mushroom('coffee'), [container[0], 23, container[2]], -2.6, [0, -0.6, 0]);
-	add(bottle(78), [122, 0, -74], -0.5, [0, -0.7, 0]);
-	add(petri(1), [stack[0] + 2, 20, stack[2] + 1], 1.9);
+	// Lies in front, on the rim of its barrel
+	add(syringe(), [-20, 15, 107], 0.6, [0, 0.07, -Math.PI / 2 + 0.074]);
+	add(petriDish(flatMushroom(), 0.5), [stack[0] - 2, 40, stack[2]], 3);
+	add(bell(), [shown[0], 2, shown[2]], 1.5);
+	add(bottle(96), [22, 0, -80], -1.3, [0, -0.5, 0]);
+	add(mushroom(11.3), [container[0], 21, container[2]], -2.6, [0, -0.6, 0]);
+	add(mushroom(3.7), [shown[0], 5, shown[2]], 1.2, [0, -0.3, 0]);
+	add(bottle(78), [122, 0, -78], -0.5, [0, -0.7, 0]);
+	add(petriDish(sample(3.4, -0.1), 3.4), [stack[0] + 2, 20, stack[2] + 1], 1.9);
 	add(jar(), container, 3.6);
-	add(petri(0), stack, 2.7);
-	add(bowl, [34, 0, 46], 1.1);
+	add(petriDish(sample(1.3, 0.3), 1.3), stack, 2.7);
+	add(bowl, shown, 1.1);
 	return items;
 }

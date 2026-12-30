@@ -104,10 +104,8 @@ function crumbs(color: THREE.Color, dark: THREE.Color, light: THREE.Color, white
 	color.lerp(WHITE, mix(thick + white, -0.1, 0.35));
 }
 
-/** The printed mushroom, 9 cm wide like its print file and standing upright. */
-export function mushroom(kind: 'overgrown' | 'coffee') {
-	const overgrown = kind === 'overgrown';
-	const seed = overgrown ? 3.7 : 11.3;
+/** The printed mushroom overgrown with mycelium, 9 cm wide like its print file and standing upright. */
+export function mushroom(seed: number) {
 	// The cap sits a bit askew
 	const [sin, cos] = [Math.sin(0.17), Math.cos(0.17)];
 	const shape: Shape = (x, y, z) => {
@@ -122,10 +120,9 @@ export function mushroom(kind: 'overgrown' | 'coffee') {
 		// Both grow together
 		const blend = Math.max(0, 1 - Math.abs(cap - stem) / 9);
 		const distance = Math.min(cap, stem) - blend * blend * 2.2;
-		return Math.abs(distance) > 12 ? distance : distance + lumps(x, y, z, seed) * (overgrown ? 0.85 : 1.15);
+		return Math.abs(distance) > 12 ? distance : distance + lumps(x, y, z, seed) * 0.85;
 	};
 	return grow([[-58, -9, -56], [58, 94, 56]], 1.9, shape, (color, x, y, z) => {
-		if (!overgrown) return crumbs(color, COFFEE, CRUMB, y > 62 ? 0.12 : -0.12, x, y, z, seed);
 		const spot = noise.noise(x / 13, y / 13 + seed, z / 13);
 		color.copy(WHITE).lerp(y > 44 ? GREY : CREAM, mix(spot, 0, 0.5) * 0.8);
 	});
@@ -140,6 +137,19 @@ export function sample(seed: number, white: number) {
 	};
 	return grow([[-43, -5, -16], [43, 15, 16]], 1.6, shape, (color, x, y, z) =>
 		crumbs(color, TAN, WHITE, white, x, y, z, seed)
+	);
+}
+
+/** A test print of coffee grounds, the outline of a mushroom lying flat with the cap pointing away. */
+export function flatMushroom() {
+	const seed = 8.4;
+	const shape: Shape = (x, y, z) => {
+		const cap = Math.max(Math.hypot(x, z) - 32, z);
+		const stem = Math.max(Math.abs(x) - 9.5, Math.abs(z - 12) - 17);
+		return Math.max(Math.min(cap, stem), Math.abs(y - 4) - 3.5) + lumps(x, y, z, seed) * 0.5;
+	};
+	return grow([[-40, -4, -40], [40, 13, 36]], 1.5, shape, (color, x, y, z) =>
+		crumbs(color, COFFEE, CRUMB, -0.15, x, y, z, seed)
 	);
 }
 
