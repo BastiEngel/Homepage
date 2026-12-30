@@ -11,7 +11,6 @@ const SIZE = 0.58;
 // The little ones of the city model
 const SMALL = 0.1;
 const BLUE = '#2036e0';
-const WAIST = 250;
 
 type Point = [number, number, number];
 type Part = [THREE.BufferGeometry, THREE.Material];
@@ -95,7 +94,7 @@ const both = (make: (side: number) => THREE.BufferGeometry) => [make(1), make(-1
 
 const FRONT = 232;
 const roof = curve([[-60, 550], [0, 553], [60, 548], [120, 538], [170, 520], [205, 495], [222, 474], [FRONT, 446]]);
-const sill = curve([[-60, 178], [60, 172], [120, 158], [170, 132], [205, 108], [FRONT, 92]]);
+const sill = curve([[-60, 178], [60, 172], [120, 156], [165, 130], [195, 100], [215, 74], [FRONT, 58]]);
 const half = curve([[-60, 128], [60, 127], [150, 125], [FRONT, 121]]);
 
 // Points along the straight edges too, at most so far apart
@@ -109,7 +108,7 @@ const dense = (points: THREE.Vector2[], gap: number) =>
 // In front of a slanted line the sides turn towards the door
 function bevel(x: number, y: number) {
 	const beyond = x - 172 - (y - 196) * 0.113;
-	const soft = 7;
+	const soft = 4;
 	const run = beyond < -soft ? 0 : beyond < soft ? (beyond + soft) ** 2 / (4 * soft) : beyond;
 	return 1 - (run * 0.42) / half(x);
 }
@@ -117,12 +116,13 @@ function bevel(x: number, y: number) {
 /** The outline of the cabin at x, z and y of each point. */
 function section(x: number) {
 	const [top, low] = [roof(x), sill(x)];
-	const right: [number, number, number][] = [[half(x) * 0.88, low, 22], [half(x), WAIST, 60], [half(x) * 0.86, top, 40]];
+	// The sides are flat and lean in a little
+	const right: [number, number, number][] = [[half(x), low, 12], [half(x) * 0.94, top, 30]];
 	const left = right.map(([z, y, radius]) => [-z, y, radius] as [number, number, number]).reverse();
 	const ring = rounded([...right, ...left]).flatMap((at, i, all) => {
 		const next = all[(i + 1) % all.length];
 		// The same number everywhere, so that the sections fit together
-		return i % 9 === 8 ? Array.from({ length: 16 }, (_, k) => at.clone().lerp(next, k / 16)) : [at];
+		return i % 9 === 8 ? Array.from({ length: 24 }, (_, k) => at.clone().lerp(next, k / 24)) : [at];
 	});
 	for (const at of ring) at.x *= bevel(x, at.y);
 	return ring;
@@ -184,7 +184,9 @@ function cabin() {
 	}
 	// Both ends
 	for (const [s, flip] of [[0, 1], [sections.length - 1, 0]]) {
-		const from = s * count;
+		// Points of their own, so that the edge stays sharp
+		const from = positions.length / 3;
+		positions.push(...positions.slice(s * count * 3, (s + 1) * count * 3));
 		const middle = positions.length / 3;
 		positions.push(sections[s], (roof(sections[s]) + sill(sections[s])) / 2, 0);
 		for (let i = 0; i < count; i++) {
@@ -263,7 +265,7 @@ function cabinParts(): Part[] {
 	const chamfers = both((side) => around(side, [[0, 1, 0], [width, 1, -depth]]));
 	const lips = both((side) => around(side, [[-4, 1, 0.25], [0, 1, 0]]));
 	const panes = both((side) => around(side, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [width, scale, -depth])));
-	const base = new RoundedBoxGeometry(196, 128, 188, 4, 14).translate(FRONT - 98 - 1, 118, 0);
+	const base = new RoundedBoxGeometry(187, 128, 176, 4, 5).translate(128.5, 118, 0);
 	return [
 		[cabin(), pierced],
 		[base, silver],
@@ -279,7 +281,10 @@ function cabinParts(): Part[] {
 
 // ── Frame at the back ─────────────────────────────────────────────────────
 
+const bumper = (side: number, y: number, shorter = 0): Point[] => [[-66 - shorter, y, side * 122], [-236, y, side * 118], [-238, y, side * (84 + shorter)]];
+
 function frame() {
+	const plates: THREE.BufferGeometry[] = [];
 	const pieces = both((side) =>
 		pipe([[-68, 34, side * 112], [-68, 552, side * 112], [-228, 536, side * 102], [-228, 46, side * 102], [-196, 40, side * 92]], 7, false, 30)
 	);
@@ -290,13 +295,17 @@ function frame() {
 	for (const side of [1, -1]) {
 		for (const y of [508, 344]) pieces.push(pipe([[-68, y, side * 112], [-228, y, side * 102]], 4.5));
 		// The bumper around the corner with the light in between
-		for (const y of [158, 190]) pieces.push(pipe([[-66, y, side * 122], [-236, y, side * 118], [-238, y, side * 84]], 9, false, 22));
+		for (const y of [158, 190]) pieces.push(pipe(bumper(side, y), 9, false, 22));
+		// Which sits in a plate between both pipes
+		const plate = rounded([[-66, 126, 1], [-240, 122, 20], [-242, 84, 1], [-234, 84, 1], [-232, 114, 13], [-66, 118, 1]]);
+		const band = new THREE.Shape(plate.map(({ x, y }) => new THREE.Vector2(x, side * y)));
+		plates.push(new THREE.ExtrudeGeometry(band, { depth: 30, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 189, 0));
 		// Rails below the floor
 		pieces.push(pipe([[-200, 40, side * 78], [225, 40, side * 78]], 7));
 	}
 	// Around the front of the cabin
 	pieces.push(pipe([[60, 52, 97], [FRONT + 5, 52, 97], [FRONT + 5, 52, -97], [60, 52, -97]], 7.5, false, 20));
-	return mergeGeometries(pieces);
+	return mergeGeometries([...pieces.map((piece) => piece.toNonIndexed()), ...plates]);
 }
 
 // The folded arms that spread the fertiliser
@@ -455,6 +464,21 @@ function tanks() {
 	return result.add(tubes());
 }
 
+// The underside of the toilet, it hangs below the cabin and stands on the drawer
+function toilet() {
+	const bowl = lathe([[33, 184], [32, 152], [30, 138], [26, 126], [26, 113]], 48).scale(1, 1, 1.2);
+	const ceramic = [bowl, pipe([[-46, 184, 14], [-46, 150, 14], [-14, 122, 14]], 7.5, false, 18), pipe([[40, 122, 45], [2, 122, 45]], 7.5)];
+	ceramic.push(new THREE.CylinderGeometry(7.5, 5, 18, 16).rotateZ(-Math.PI / 2).translate(-7, 122, 45));
+	// Leads the urine to the bioreactor
+	const drain: Point[] = [[-20, 122, 45], [-64, 122, 45], [-64, 150, -6], [-127, 150, -31]];
+	const coupling = new THREE.CylinderGeometry(7, 7, 8, 20).rotateZ(Math.PI / 2).translate(-18, 122, 45);
+	return group(
+		[mergeGeometries(ceramic), new THREE.MeshStandardMaterial({ color: '#d6d6d4', roughness: 0.55, side: THREE.DoubleSide })],
+		[coupling, plain('#1b1c1f', 0.5)],
+		[pipe(drain, 2.4, false, 14), plain('#d9a21c', 0.25)]
+	).add(glass(pipe(drain, 4, false, 14), '#e6edf0', 0.2, 0.4));
+}
+
 // Pump, hoses and the drawer for the solids between the wheels
 function machinery() {
 	const hoses = [
@@ -539,11 +563,12 @@ function wheels() {
 }
 
 function vehicle() {
-	const light = both((side) => pipe([[-72, 174, side * 126], [-218, 174, side * 123]], 5));
+	const light = both((side) => pipe(bumper(side, 174, 9), 5.3, false, 22));
 	return new THREE.Group().add(
 		group(...cabinParts(), [frame(), plain(BLUE, 0.38)], [mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#ff3320', emissive: '#ff2410', emissiveIntensity: 0.5 })], ...sprayer()),
 		tanks(),
 		machinery(),
+		toilet(),
 		wheels()
 	);
 }
