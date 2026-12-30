@@ -1,0 +1,562 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { group, lathe, plain, type Item } from './contents';
+import { glass } from './myzelfusion';
+import { person } from './people';
+
+// Modeled after the photos of the model. The vehicle is 555 units high, it drives along x and
+// stands on y = 0, the cabin is in front and the tanks are at the back.
+const SIZE = 0.58;
+// The little ones of the city model
+const SMALL = 0.1;
+const BLUE = '#2036e0';
+const WAIST = 250;
+
+type Point = [number, number, number];
+type Part = [THREE.BufferGeometry, THREE.Material];
+
+// The same on every visit
+const dice = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const { lerp, clamp } = THREE.MathUtils;
+
+function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+	const source = document.createElement('canvas');
+	source.width = width;
+	source.height = height;
+	draw(source.getContext('2d')!);
+	const map = new THREE.CanvasTexture(source);
+	map.colorSpace = THREE.SRGBColorSpace;
+	map.wrapS = map.wrapT = THREE.RepeatWrapping;
+	map.anisotropy = 8;
+	return map;
+}
+
+// Softly through all points
+function curve(points: [number, number][]) {
+	return (x: number) => {
+		let i = 0;
+		while (i < points.length - 2 && x > points[i + 1][0]) i++;
+		const slope = (k: number) => {
+			const [a, b] = [points[Math.max(0, k - 1)], points[Math.min(points.length - 1, k + 1)]];
+			return (b[1] - a[1]) / (b[0] - a[0]);
+		};
+		const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]];
+		const d = x1 - x0;
+		const t = clamp((x - x0) / d, 0, 1);
+		const u = 1 - t;
+		return y0 * (1 + 2 * t) * u * u + slope(i) * d * t * u * u + y1 * t * t * (3 - 2 * t) - slope(i + 1) * d * t * t * u;
+	};
+}
+
+function rounded(corners: [number, number, number][], steps = 8) {
+	return corners.flatMap(([x, y, radius], i) => {
+		const at = new THREE.Vector2(x, y);
+		const ends = [corners.at(i - 1)!, corners[(i + 1) % corners.length]].map(([a, b]) => {
+			const way = new THREE.Vector2(a, b).sub(at);
+			return at.clone().add(way.setLength(Math.min(radius, way.length() * 0.48)));
+		});
+		return new THREE.QuadraticBezierCurve(ends[0], at, ends[1]).getPoints(steps);
+	});
+}
+
+function pipe(points: Point[], radius: number, closed = false, round = 24) {
+	const path = new THREE.CurvePath<THREE.Vector3>();
+	const all = points.map((point) => new THREE.Vector3(...point));
+	// Straight pieces with bent corners
+	const bend = (i: number) => {
+		const at = all[(i + all.length) % all.length];
+		return [-1, 1].map((step) => {
+			const way = all[(i + step + all.length) % all.length].clone().sub(at);
+			return at.clone().add(way.setLength(Math.min(round, way.length() * 0.48)));
+		});
+	};
+	const last = closed ? all.length : all.length - 1;
+	let from = closed ? bend(0)[1] : all[0];
+	for (let i = 1; i <= last; i++) {
+		if (!closed && i === last) {
+			path.add(new THREE.LineCurve3(from, all[i]));
+			break;
+		}
+		const [start, end] = bend(i);
+		path.add(new THREE.LineCurve3(from, start));
+		path.add(new THREE.QuadraticBezierCurve3(start, all[i % all.length], end));
+		from = end;
+	}
+	const pieces = path.curves.map((part) => new THREE.TubeGeometry(part, part instanceof THREE.LineCurve3 ? 1 : 8, radius, 12));
+	// Closes the ends
+	if (!closed) for (const at of [all[0], all[last]]) pieces.push(new THREE.SphereGeometry(radius, 12, 8).translate(at.x, at.y, at.z) as never);
+	return mergeGeometries(pieces as THREE.BufferGeometry[]);
+}
+
+const both = (make: (side: number) => THREE.BufferGeometry) => [make(1), make(-1)];
+
+// ── Cabin ─────────────────────────────────────────────────────────────────
+
+const FRONT = 232;
+const roof = curve([[-60, 550], [0, 553], [60, 548], [120, 538], [170, 520], [205, 495], [222, 474], [FRONT, 446]]);
+const sill = curve([[-60, 178], [60, 172], [120, 158], [170, 132], [205, 108], [FRONT, 92]]);
+const half = curve([[-60, 128], [60, 127], [150, 121], [200, 114], [224, 107], [FRONT, 99]]);
+
+/** How far the wall is from the middle. */
+function wall(x: number, y: number) {
+	const up = y > WAIST ? (0.15 * (y - WAIST)) / (roof(x) - WAIST) : (0.13 * (WAIST - y)) / (WAIST - sill(x));
+	return half(x) * (1 - up);
+}
+
+function cabin() {
+	const sections: number[] = [];
+	for (let x = -60; x < 200; x += 10) sections.push(x);
+	for (let i = 0; i <= 10; i++) sections.push(200 + (FRONT - 200) * Math.sin((i / 10) * Math.PI * 0.5));
+	const positions: number[] = [];
+	const index: number[] = [];
+	let count = 0;
+	for (const x of sections) {
+		const [top, low] = [roof(x), sill(x)];
+		const right: [number, number, number][] = [[wall(x, low), low, 26], [half(x), WAIST, 40], [wall(x, top), top, 46]];
+		const ring = rounded([...right, ...right.map(([z, y, r]) => [-z, y, r] as [number, number, number]).reverse()]);
+		count = ring.length;
+		for (const { x: z, y } of ring) positions.push(x, y, z);
+	}
+	for (let s = 0; s < sections.length - 1; s++) {
+		for (let i = 0; i < count; i++) {
+			const [a, b] = [s * count + i, s * count + ((i + 1) % count)];
+			index.push(a, a + count, b, b, a + count, b + count);
+		}
+	}
+	// Both ends
+	for (const [s, flip] of [[0, 1], [sections.length - 1, 0]]) {
+		const from = s * count;
+		const middle = positions.length / 3;
+		positions.push(sections[s], (roof(sections[s]) + sill(sections[s])) / 2, 0);
+		for (let i = 0; i < count; i++) {
+			const [a, b] = [from + i, from + ((i + 1) % count)];
+			index.push(...(flip ? [middle, a, b] : [middle, b, a]));
+		}
+	}
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	geometry.setIndex(index);
+	geometry.computeVertexNormals();
+	return geometry;
+}
+
+// Lies on the wall, each ring is a scale of the outline and a distance from the wall
+function onWall(side: number, corners: [number, number, number][], rings: [number, number][]) {
+	// Enough points to follow the bend of the wall along the straight edges
+	const outline = rounded(corners).flatMap((at, i, all) => {
+		const next = all[(i + 1) % all.length];
+		const steps = Math.max(1, Math.round(at.distanceTo(next) / 12));
+		return Array.from({ length: steps }, (_, k) => at.clone().lerp(next, k / steps));
+	});
+	const middle = new THREE.Box2().setFromPoints(outline).getCenter(new THREE.Vector2());
+	const positions: number[] = [];
+	const index: number[] = [];
+	for (const [scale, out] of rings) {
+		for (const at of outline) {
+			const x = lerp(middle.x, at.x, scale);
+			const y = lerp(middle.y, at.y, scale);
+			positions.push(x, y, side * (wall(x, y) + out));
+		}
+	}
+	const count = outline.length;
+	for (let s = 0; s < rings.length - 1; s++) {
+		for (let i = 0; i < count; i++) {
+			const [a, b] = [s * count + i, s * count + ((i + 1) % count)];
+			index.push(...(side > 0 ? [a, b, a + count, b, b + count, a + count] : [a, a + count, b, b, a + count, b + count]));
+		}
+	}
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	geometry.setIndex(index);
+	geometry.computeVertexNormals();
+	return geometry;
+}
+
+// A plate with round corners in front of the door
+function plate(width: number, low: number, high: number, radius: number, out: number, z = 0) {
+	const shape = new THREE.Shape(
+		rounded([[-width / 2, low, radius], [width / 2, low, radius], [width / 2, high, radius], [-width / 2, high, radius]])
+	);
+	return new THREE.ExtrudeGeometry(shape, { depth: out + 8, bevelEnabled: true, bevelSize: 1.2, bevelThickness: 1.2, bevelSegments: 2 })
+		.rotateY(Math.PI / 2)
+		.translate(FRONT - 9, 0, z);
+}
+
+function cabinParts(): Part[] {
+	const silver = new THREE.MeshStandardMaterial({ color: '#bcbbba', roughness: 0.36, metalness: 0.5 });
+	const door = new THREE.MeshStandardMaterial({ color: '#c3c1bf', roughness: 0.42, metalness: 0.4 });
+	const frosted = new THREE.MeshStandardMaterial({ color: '#d9dcde', roughness: 0.55, metalness: 0.15 });
+	const lamp = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.7 });
+	const pane: [number, number, number][] = [[-38, 200, 22], [132, 200, 26], [186, 478, 44], [-38, 520, 26]];
+	const base = new RoundedBoxGeometry(196, 128, 188, 4, 14).translate(FRONT - 98 - 1, 118, 0);
+	return [
+		[cabin(), silver],
+		[mergeGeometries([base, ...both((side) => onWall(side, pane, [[1.1, -1], [1.06, 7], [1.01, 7], [0.98, 3.5]]))].map((g) => (g.index ? g.toNonIndexed() : g)).map(bare)), silver],
+		[mergeGeometries(both((side) => onWall(side, pane, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [scale * 0.99, 4])))), frosted],
+		[plate(172, 62, 436, 26, 1.5), door],
+		[plate(134, 206, 420, 16, 3), new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.16 })],
+		[mergeGeometries(both((side) => new RoundedBoxGeometry(6, 104, 5, 3, 2.4).translate(FRONT - 2, 178, side * 93))), lamp]
+	];
+}
+
+// Only what all geometries have in common can be merged
+function bare(geometry: THREE.BufferGeometry) {
+	geometry.deleteAttribute('uv');
+	return geometry;
+}
+
+// ── Frame at the back ─────────────────────────────────────────────────────
+
+function frame() {
+	const pieces = both((side) =>
+		pipe([[-68, 34, side * 112], [-68, 552, side * 112], [-228, 536, side * 102], [-228, 46, side * 102], [-196, 40, side * 92]], 7, false, 30)
+	);
+	// Across the back, the upper ones are bent a bit
+	for (const [x, y, z, rise] of [[-222, 533, 100, 11], [-80, 550, 110, 9], [-228, 508, 102, 0], [-228, 190, 102, 0], [-224, 46, 98, 0], [-68, 40, 112, 0]]) {
+		pieces.push(pipe([[x, y, -z], [x, y + rise, -z * 0.4], [x, y + rise, z * 0.4], [x, y, z]], 6.5));
+	}
+	for (const side of [1, -1]) {
+		for (const y of [508, 344]) pieces.push(pipe([[-68, y, side * 112], [-228, y, side * 102]], 4.5));
+		// The bumper around the corner with the light in between
+		for (const y of [158, 190]) pieces.push(pipe([[-66, y, side * 122], [-236, y, side * 118], [-238, y, side * 84]], 9, false, 22));
+		// Rails below the floor
+		pieces.push(pipe([[-200, 40, side * 78], [225, 40, side * 78]], 7));
+	}
+	// Around the front of the cabin
+	pieces.push(pipe([[60, 52, 97], [FRONT + 5, 52, 97], [FRONT + 5, 52, -97], [60, 52, -97]], 7.5, false, 20));
+	return mergeGeometries(pieces);
+}
+
+// The folded arms that spread the fertiliser
+function sprayer(): Part[] {
+	const blue: THREE.BufferGeometry[] = [pipe([[-254, 246, -118], [-254, 246, 118]], 7)];
+	const thin: THREE.BufferGeometry[] = [pipe([[-254, 280, -118], [-254, 280, 118]], 2.6)];
+	const holders: THREE.BufferGeometry[] = [];
+	const tips: THREE.BufferGeometry[] = [];
+	const nozzle = (x: number, z: number) => {
+		thin.push(new THREE.CylinderGeometry(2, 2, 34, 8).translate(x, 264, z));
+		holders.push(new THREE.CylinderGeometry(3.6, 3.6, 16, 10).translate(x, 230, z));
+		tips.push(new THREE.CylinderGeometry(5, 0.8, 11, 12).translate(x, 217, z));
+	};
+	for (const side of [1, -1]) {
+		blue.push(pipe([[-262, 246, side * 128], [-66, 240, side * 136]], 6.5));
+		blue.push(new RoundedBoxGeometry(34, 26, 12, 2, 4).translate(-240, 238, side * 112));
+		thin.push(pipe([[-250, 280, side * 128], [-110, 278, side * 134], [-68, 246, side * 136]], 2.6));
+		for (const z of [28, 76]) nozzle(-254, side * z);
+		for (const x of [-210, -160, -110]) nozzle(x, side * 131);
+	}
+	return [
+		[mergeGeometries(blue.map((g) => (g.index ? g.toNonIndexed() : g))), plain(BLUE, 0.38)],
+		[mergeGeometries(thin), plain('#c3c8cc', 0.25)],
+		[mergeGeometries(holders), plain('#1a1b1e', 0.5)],
+		[mergeGeometries(tips), plain('#f3df1f', 0.4)]
+	];
+}
+
+// ── Tanks ─────────────────────────────────────────────────────────────────
+
+const TANK = { x: -150, z: 50, radius: 46 };
+
+// Urine with the microorganisms swimming in it
+function brew() {
+	const random = dice(11);
+	return paint(1024, 1024, (ctx) => {
+		const fill = ctx.createLinearGradient(0, 0, 0, 1024);
+		for (const [at, color] of [[0, '#e8b414'], [0.12, '#ee9a16'], [0.8, '#dd7a14'], [1, '#c9a012']] as const) fill.addColorStop(at, color);
+		ctx.fillStyle = fill;
+		ctx.fillRect(0, 0, 1024, 1024);
+		for (let i = 0; i < 2600; i++) {
+			// Denser on one side
+			const x = (0.5 + (random() - 0.5) * (random() < 0.75 ? 0.55 : 1)) * 1024;
+			ctx.fillStyle = random() < 0.7 ? 'rgb(70 28 8 / 0.75)' : 'rgb(160 60 14 / 0.7)';
+			ctx.beginPath();
+			ctx.ellipse(x, 60 + random() * 964, 1 + random() * 4, 1 + random() * 5, random() * 3, 0, 7);
+			ctx.fill();
+		}
+	});
+}
+
+function tanks() {
+	const result = new THREE.Group();
+	const cone = [[0, 112], [9, 114], [12, 128], [TANK.radius - 4, 164], [TANK.radius, 178]];
+	const inside = (points: number[][]) => {
+		const geometry = lathe(points.map(([x, y]) => [Math.max(0, x - 3), y]), 40);
+		// Even along the height
+		const { position, uv } = geometry.attributes;
+		for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getY(i) - 112) / 328);
+		return geometry;
+	};
+	const amber = new THREE.MeshStandardMaterial({ map: brew(), roughness: 0.3, emissive: '#7a3c00', emissiveIntensity: 0.35 });
+	const contents: [number, THREE.Object3D][] = [
+		[-1, group([inside([...cone, [TANK.radius, 440], [0, 440]]), amber])],
+		// The charcoal filter above and what has already run through it
+		[1, group([inside([...cone, [TANK.radius, 268], [0, 268]]), plain('#241a0d', 0.2)], [inside([[0, 330], [TANK.radius, 330], [TANK.radius, 470], [0, 470]]), plain('#37383b', 0.95)])]
+	];
+	for (const [side, content] of contents) {
+		const top = side < 0 ? [[TANK.radius, 468], [TANK.radius - 5, 488], [22, 502], [20, 512], [0, 512]] : [[TANK.radius, 506], [0, 506]];
+		const tank = new THREE.Group().add(content, glass(lathe([...cone, ...top], 48), '#e6edf0', 0.14, 0.3));
+		// Clamped to the frame
+		const rings = [186, side < 0 ? 452 : 344, ...(side < 0 ? [] : [504])];
+		const bands = rings.map((y) => lathe([[TANK.radius + 0.5, y - 6], [TANK.radius + 4, y - 6], [TANK.radius + 4, y + 6], [TANK.radius + 0.5, y + 6]], 48));
+		tank.add(group([mergeGeometries(bands), plain(BLUE, 0.38)]));
+		const caps: THREE.BufferGeometry[] = [];
+		const rods: THREE.BufferGeometry[] = [];
+		for (let i = 0; i < 4; i++) {
+			const angle = Math.PI / 4 + (i * Math.PI) / 2;
+			const [x, z] = [Math.cos(angle), Math.sin(angle)];
+			if (side < 0) caps.push(new THREE.CylinderGeometry(6, 6, 20, 14).rotateZ(-x * 0.35).rotateX(z * 0.35).translate(x * 28, 507, z * 28));
+			else rods.push(new THREE.CylinderGeometry(1.7, 1.7, 320, 8).translate(x * (TANK.radius + 2), 345, z * (TANK.radius + 2)));
+		}
+		if (caps.length) tank.add(group([mergeGeometries(caps), plain('#1b1c1f', 0.5)]));
+		if (rods.length) tank.add(group([mergeGeometries(rods), plain('#aeb3b7', 0.3)]));
+		tank.position.set(TANK.x, 0, side * TANK.z);
+		result.add(tank);
+	}
+	return result;
+}
+
+// Pump, hoses and the drawer for the solids between the wheels
+function machinery() {
+	const hoses = [
+		pipe([[-150, 116, -50], [-150, 72, -50], [-196, 66, -10], [-180, 66, 40]], 5, false, 30),
+		pipe([[-128, 136, -34], [-120, 78, -20], [-150, 64, 20], [-120, 70, 60]], 4, false, 30),
+		pipe([[-150, 116, 50], [-150, 80, 50], [-90, 72, 40], [-60, 90, 10]], 5, false, 30)
+	];
+	const pump = new THREE.CylinderGeometry(13, 13, 34, 24).rotateX(Math.PI / 2).translate(-196, 76, 46);
+	return new THREE.Group().add(
+		group(
+			[new RoundedBoxGeometry(150, 12, 168, 2, 4).translate(-146, 54, 0), plain('#2a2b2e', 0.6)],
+			[mergeGeometries(hoses), plain('#3b3d41', 0.55)],
+			[pump, new THREE.MeshStandardMaterial({ color: '#d0d3d6', roughness: 0.25, metalness: 0.8 })],
+			[new RoundedBoxGeometry(82, 26, 150, 2, 6).translate(-14, 70, 0), plain('#5b4a3a', 1)],
+			[new RoundedBoxGeometry(92, 6, 160, 2, 2.5).translate(-14, 110, 0), plain(BLUE, 0.4)]
+		),
+		glass(new RoundedBoxGeometry(92, 56, 160, 3, 9).translate(-14, 80, 0), '#dfe4e6', 0.22, 0.4)
+	);
+}
+
+// ── Wheels ────────────────────────────────────────────────────────────────
+
+const WHEEL = { radius: 66, width: 42, y: 66, z: 150 };
+
+/** Without air in it, the spokes of rubber carry the vehicle. Its axis is z, the outside is in front. */
+function wheel(): Part[] {
+	const { radius, width } = WHEEL;
+	const w = width / 2;
+	const tread = lathe([[radius - 9, -w + 2], [radius - 4, -w], [radius - 2.5, -w + 4], [radius - 2.5, w - 4], [radius - 4, w], [radius - 9, w - 2], [radius - 9, -w + 2]], 64).rotateX(Math.PI / 2);
+	const rubber: THREE.BufferGeometry[] = [tread];
+	const knobs = 44;
+	for (let i = 0; i < knobs; i++) {
+		for (const [z, long, shift] of [[-w + 5, 9, 0], [-6, 10, 0.5], [6, 10, 0.5], [w - 5, 9, 0]]) {
+			rubber.push(new THREE.BoxGeometry(7, 4, long).translate(0, radius - 2, z).rotateZ(((i + shift) / knobs) * Math.PI * 2));
+		}
+	}
+	const spokes = 40;
+	for (let i = 0; i < spokes; i++) {
+		// Each of them is bent like an arrow
+		for (const [from, to, a, b] of [[36, 47, 0, 7], [47, 58, 7, 0]]) {
+			const length = Math.hypot(to - from, b - a);
+			rubber.push(
+				new THREE.BoxGeometry(2.3, length + 1.5, width - 8)
+					.rotateZ(-Math.atan2(b - a, to - from))
+					.translate((a + b) / 2, (from + to) / 2, 0)
+					.rotateZ((i / spokes) * Math.PI * 2)
+			);
+		}
+	}
+	const hub = lathe([[0, -w + 4], [36, -w + 4], [37.5, -w + 7], [37.5, w - 6], [35.5, w - 3], [30, w - 0.5], [9, w + 1.5], [8, w + 0.2], [0, w + 0.2]], 56).rotateX(Math.PI / 2);
+	const slots = [0, 1, 2].map((i) => new RoundedBoxGeometry(3.4, 17, 2, 2, 0.9).translate(0, 20, w + 0.4).rotateZ((i / 3) * Math.PI * 2 + Math.PI));
+	return [
+		[mergeGeometries(rubber), plain('#17181a', 0.75)],
+		[hub, new THREE.MeshStandardMaterial({ color: '#c6c1bc', roughness: 0.35, metalness: 0.5 })],
+		[mergeGeometries(slots), plain('#f7f6f3', 0.3)]
+	];
+}
+
+const AXLES = [-150, 138];
+
+function wheels() {
+	const result = new THREE.Group();
+	const parts = wheel();
+	for (const x of AXLES) {
+		for (const side of [1, -1]) {
+			const copy = group(...parts);
+			copy.position.set(x, WHEEL.y, side * WHEEL.z);
+			copy.rotation.y = side > 0 ? 0 : Math.PI;
+			result.add(copy);
+		}
+	}
+	const springs: THREE.BufferGeometry[] = [];
+	const axles: THREE.BufferGeometry[] = [];
+	for (const x of AXLES) {
+		axles.push(new THREE.CylinderGeometry(8, 8, WHEEL.z * 2 - 20, 16).rotateX(Math.PI / 2).translate(x, WHEEL.y, 0));
+		for (const side of [1, -1]) {
+			for (let i = 0; i < 6; i++) springs.push(new THREE.TorusGeometry(9, 2.2, 8, 20).rotateX(Math.PI / 2).translate(x, 78 + i * 7, side * 108));
+			axles.push(new THREE.CylinderGeometry(4.5, 4.5, 64, 12).translate(x, 96, side * 108));
+		}
+	}
+	return result.add(group([mergeGeometries(springs), plain('#ecd51c', 0.4)], [mergeGeometries(axles), plain('#232427', 0.5)]));
+}
+
+function vehicle() {
+	const light = both((side) => pipe([[-72, 174, side * 126], [-218, 174, side * 123]], 5));
+	return new THREE.Group().add(
+		group(...cabinParts(), [frame(), plain(BLUE, 0.38)], [mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#ff3320', emissive: '#ff2410', emissiveIntensity: 0.5 })], ...sprayer()),
+		tanks(),
+		machinery(),
+		wheels()
+	);
+}
+
+// ── City model ────────────────────────────────────────────────────────────
+
+/** Cast in blue resin. */
+function smallVehicle() {
+	const resin = new THREE.MeshPhysicalMaterial({ color: '#2415a8', roughness: 0.18, clearcoat: 0.6, emissive: '#1a0c9c', emissiveIntensity: 0.35 });
+	const round: THREE.BufferGeometry[] = [];
+	for (const x of AXLES) {
+		for (const side of [1, -1]) round.push(new THREE.CylinderGeometry(WHEEL.radius, WHEEL.radius, 40, 28).rotateX(Math.PI / 2).translate(x, WHEEL.y, side * 135));
+	}
+	const base = new RoundedBoxGeometry(420, 100, 180, 2, 14).translate(10, 104, 0);
+	const tank = new RoundedBoxGeometry(120, 340, 170, 3, 40).translate(-150, 330, 0);
+	const result = group(
+		[cabin(), resin],
+		[frame(), resin],
+		[base, resin],
+		[mergeGeometries(round), resin],
+		[tank, new THREE.MeshStandardMaterial({ color: '#b9cdf0', roughness: 0.3 })]
+	);
+	result.scale.setScalar(SMALL);
+	return result;
+}
+
+function plywood(seed: number) {
+	const random = dice(seed);
+	const side = paint(512, 1024, (ctx) => {
+		let y = 0;
+		for (let i = 0; y < 1024; i++) {
+			const height = 15 + random() * 9;
+			const long = i % 2;
+			const light = random() * 14;
+			ctx.fillStyle = long ? `rgb(${226 + light} ${196 + light} ${152 + light})` : `rgb(${196 + light} ${158 + light} ${122 + light})`;
+			ctx.fillRect(0, y, 512, height);
+			// Grain along the layer or the fine slanted lines of a cut across it
+			for (let k = 0; k < (long ? 7 : 60); k++) {
+				ctx.strokeStyle = `rgb(112 72 44 / ${0.12 + random() * 0.3})`;
+				ctx.lineWidth = 0.8 + random();
+				const x = random() * 512;
+				const at = y + random() * height;
+				ctx.beginPath();
+				ctx.moveTo(x, at);
+				ctx.lineTo(x + (long ? 120 + random() * 260 : 10 + random() * 22), clamp(at + (random() - 0.5) * (long ? 3 : 16), y, y + height));
+				ctx.stroke();
+			}
+			ctx.fillStyle = 'rgb(74 46 26 / 0.75)';
+			ctx.fillRect(0, y - 1, 512, 1.8);
+			// Here and there a piece is missing
+			if (random() < 0.07) {
+				ctx.fillStyle = '#1d130c';
+				ctx.fillRect(random() * 420, y + 3, 24 + random() * 60, height - 6);
+			}
+			y += height;
+		}
+	});
+	const top = paint(512, 512, (ctx) => {
+		ctx.fillStyle = '#ecd2a0';
+		ctx.fillRect(0, 0, 512, 512);
+		for (let x = -40; x < 560; x += 16 + random() * 44) {
+			ctx.strokeStyle = `rgb(206 140 62 / ${0.25 + random() * 0.4})`;
+			ctx.lineWidth = 3 + random() * 9;
+			ctx.beginPath();
+			for (let y = 0; y <= 512; y += 16) ctx.lineTo(x + Math.sin(y / 140 + x / 90) * 16, y);
+			ctx.stroke();
+		}
+	});
+	return [side, top].map((map) => new THREE.MeshStandardMaterial({ map, roughness: 0.8 }));
+}
+
+function house(width: number, height: number, depth: number, seed: number) {
+	const [side, top] = plywood(seed);
+	side.map!.repeat.set(1, height / 200);
+	const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth).translate(0, height / 2, 0), [side, side, top, top, side, side]);
+	mesh.castShadow = mesh.receiveShadow = true;
+	return mesh;
+}
+
+/** A crumpled sheet of paper on a stick. */
+function tree(height: number, radius: number, seed: number) {
+	const random = dice(seed);
+	const planes = (count: number, make: () => number) =>
+		Array.from({ length: count }, () => ({
+			along: new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(),
+			at: make(),
+			deep: 0.05 + random() * 0.13
+		}));
+	const faces = planes(34, () => 0.8 + random() * 0.24);
+	const folds = planes(22, () => random() * 1.5 - 0.75);
+	const crown = new THREE.IcosahedronGeometry(1, 34);
+	const { position } = crown.attributes;
+	const point = new THREE.Vector3();
+	for (let i = 0; i < position.count; i++) {
+		point.fromBufferAttribute(position, i);
+		let out = 1.15;
+		// Flat faces with sharp edges, and folds as valleys between them
+		for (const { along, at } of faces) {
+			const facing = point.dot(along);
+			if (facing > 0.1) out = Math.min(out, at / facing);
+		}
+		for (const { along, at, deep } of folds) out -= deep * Math.max(0, 1 - Math.abs(point.dot(along) - at) / 0.17);
+		// Open and flatter below
+		point.multiplyScalar(radius * (0.25 + out * 0.8));
+		point.y *= point.y < 0 ? 0.62 : 0.86;
+		position.setXYZ(i, point.x, point.y + height - radius * 0.8, point.z);
+	}
+	crown.computeVertexNormals();
+	const paper = new THREE.MeshStandardMaterial({ color: '#fbfaf6', roughness: 0.95, flatShading: true });
+	return group([crown, paper], [new THREE.CylinderGeometry(3.6, 3.6, height - radius, 16).translate(0, (height - radius) / 2, 0), plain('#d6ab74', 0.8)]);
+}
+
+/** The vehicle and parts of the city model, in the order in which they leave the box. */
+export function peebeeItems(): Item[] {
+	const place = (object: THREE.Object3D, x: number, z: number, turn = 0) => {
+		object.position.set(x, 0, z);
+		object.rotation.y = turn;
+		return object;
+	};
+	// Turns around its middle and shows the cabin from its corner when it faces the camera
+	const car = vehicle();
+	car.scale.setScalar(SIZE);
+	const middle = 278 * SIZE;
+	car.position.y = -middle;
+	const corner = -0.5;
+	const pivot = new THREE.Group().add(car);
+	pivot.rotation.y = corner;
+	const big = new THREE.Group().add(pivot);
+	big.position.set(112, middle, -14);
+	big.rotation.y = 0.14 - corner;
+
+	const order: [THREE.Object3D, number, number][] = [
+		[place(tree(150, 48, 5), -226, 4), -1, 0.2],
+		[place(tree(128, 42, 23), -132, -46), -0.5, -1],
+		[place(smallVehicle(), -120, 92, 0.5), -0.3, 1],
+		[place(house(88, 206, 88, 3), -226, -118, 0.06), -1, -0.6],
+		[place(person(30), -178, 62, 2), -0.8, 0.7],
+		[place(smallVehicle(), -222, 118, -0.7), -1, 0.7],
+		[place(person(28, true), -166, 70, 2.4), -0.2, 1],
+		[place(house(84, 128, 84, 8), -122, -132, -0.05), -0.2, -1],
+		[place(person(29), -92, 138, -1), 0.3, 1],
+		[place(person(30, true), -190, 84, 1.4), -0.9, 0.4]
+	];
+	const disc = new THREE.CylinderGeometry(8.5, 8.5, 4.6, 28).translate(0, 2.3, 0);
+	const resin = new THREE.MeshStandardMaterial({ color: '#171072', roughness: 0.15 });
+	// The way it drives through the city
+	for (let i = 0; i < 9; i++) {
+		const t = i / 8;
+		order.push([place(group([disc, resin]), -62 + t * 300, 156 - Math.sin(t * Math.PI) * -8 - t * 4), lerp(-0.4, 1, t), 1]);
+	}
+	return [
+		{ object: big, away: new THREE.Vector2(1, 0.3).normalize(), profile: true },
+		...order.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }))
+	];
+}

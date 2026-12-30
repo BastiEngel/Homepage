@@ -13,6 +13,7 @@ import { conversationpitItems } from './conversationpit';
 import { corpusclimatisItems } from './corpusclimatis';
 import { eschpressoItems } from './eschpresso';
 import { myzelfusionItems } from './myzelfusion';
+import { peebeeItems } from './peebee';
 import { pivotItems } from './pivot';
 import { pneuItems } from './pneu';
 import { propertygunItems } from './propertygun';
@@ -121,6 +122,7 @@ export async function createProbe(
 		eschpresso: eschpressoItems,
 		armadillo: armadilloItems,
 		ato: atoItems,
+		peebee: peebeeItems,
 		pivot: pivotItems,
 		pneu: pneuItems,
 		myzelfusion: myzelfusionItems,
