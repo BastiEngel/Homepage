@@ -17,6 +17,25 @@ function print(width: number, height: number, draw: (ctx: CanvasRenderingContext
 	return map;
 }
 
+// Runs along x
+function grain(color: string, dark: string, light: string) {
+	const map = print(256, 256, (ctx) => {
+		ctx.fillStyle = color;
+		ctx.fillRect(0, 0, 256, 256);
+		for (let i = 0; i < 90; i++) {
+			ctx.strokeStyle = i % 3 ? `rgb(${dark} / 0.28)` : `rgb(${light} / 0.3)`;
+			ctx.lineWidth = 0.6 + (i % 4) * 0.7;
+			const y = (i * 47) % 256;
+			ctx.beginPath();
+			ctx.moveTo(0, y);
+			ctx.bezierCurveTo(80, y + 14, 170, y - 12, 256, y);
+			ctx.stroke();
+		}
+	});
+	map.wrapS = map.wrapT = THREE.RepeatWrapping;
+	return map;
+}
+
 const curve = (points: number[][]) => new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal').getSpacedPoints(120).map(({ x, y }) => new THREE.Vector2(x, y));
 
 /** A handsaw, its blade points along x and the teeth towards the viewer. */
@@ -38,20 +57,7 @@ export function handsaw() {
 		[34, 98], [0, 113], [-38, 114], [-78, 124], [-116, 121], [-122, 108], [-106, 94], [-99, 66], [-104, 38], [-122, 18], [-120, 2], [-96, -5], [-60, 4], [-20, -3], [22, 4], [44, 24], [32, 50], [46, 76]
 	]));
 	grip.holes.push(new THREE.Path(curve([[-34, 88], [-62, 90], [-70, 64], [-72, 36], [-58, 24], [-34, 27], [-24, 44], [-30, 62], [-24, 78]]).reverse()));
-	const wood = print(256, 256, (ctx) => {
-		ctx.fillStyle = '#a8662f';
-		ctx.fillRect(0, 0, 256, 256);
-		for (let i = 0; i < 90; i++) {
-			ctx.strokeStyle = i % 3 ? 'rgb(92 48 18 / 0.28)' : 'rgb(222 160 92 / 0.3)';
-			ctx.lineWidth = 0.6 + (i % 4) * 0.7;
-			const y = (i * 47) % 256;
-			ctx.beginPath();
-			ctx.moveTo(0, y);
-			ctx.bezierCurveTo(80, y + 14, 170, y - 12, 256, y + 5);
-			ctx.stroke();
-		}
-	});
-	wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+	const wood = grain('#a8662f', '92 48 18', '222 160 92');
 	wood.repeat.set(0.008, 0.008);
 	const handle = new THREE.ExtrudeGeometry(grip, { depth: 12, bevelSize: 5, bevelThickness: 5, bevelSegments: 5, bevelOffset: -5 }).translate(0, 0, -6);
 	const bolts = [[20, 84], [14, 54], [22, 24]].map(([x, y]) => new THREE.CylinderGeometry(6, 6, 24, 24).rotateX(Math.PI / 2).translate(x, y, 0));
@@ -62,16 +68,16 @@ export function handsaw() {
 	return group(...parts);
 }
 
-/** A hammer, its handle points towards the viewer. */
+/** A hammer with a wooden handle, which points towards the viewer. */
 export function hammer() {
 	const side = new THREE.Shape([[-52, -11], [-52, 11], [-49, 13.5], [-32, 13.5], [-28, 11.5], [-18, 11.5], [-13, 13.5], [13, 13.5], [58, 2.5], [58, -2.5], [13, -13.5], [-13, -13.5], [-18, -11.5], [-28, -11.5], [-32, -13.5], [-49, -13.5]].map(([x, y]) => new THREE.Vector2(x, y)));
 	const head = new THREE.ExtrudeGeometry(side, { depth: 23, bevelSize: 1.5, bevelThickness: 1.5, bevelSegments: 2, bevelOffset: -1.5 }).translate(0, 0, -11.5).rotateX(-Math.PI / 2);
-	const shaft = lathe([[0, -17], [9, -17], [9, 20], [8, 60], [8.4, 130]], 32);
-	const grip = lathe([[8.6, 122], [11.5, 126], [12, 150], [13.6, 190], [12.6, 225], [13.4, 262], [16, 284], [14, 294], [0, 296]], 32);
-	const rings = [0, 1, 2, 3, 4].map((i) => new THREE.TorusGeometry(13, 1.1, 8, 32).rotateX(Math.PI / 2).translate(0, 168 + i * 13, 0));
-	const rubber = plain('#1c1d20', 0.85);
-	const parts: [THREE.BufferGeometry, THREE.Material][] = [[shaft, plain('#2461a8', 0.5)], [grip, rubber]];
-	for (const ring of rings) parts.push([ring, rubber]);
+	// Thinner behind the head, with a knob at the end so it doesn't slip out of the hand
+	const shaft = lathe([[0, -16], [9.5, -16], [9.5, 14], [8.6, 40], [8.8, 90], [11, 150], [12.6, 205], [12.2, 250], [13, 276], [14.2, 288], [13, 295], [9, 297], [0, 297]], 40);
+	const wood = grain('#d9ab6c', '150 96 44', '244 208 150');
+	wood.rotation = Math.PI / 2;
+	wood.repeat.set(2, 1);
+	const parts: [THREE.BufferGeometry, THREE.Material][] = [[shaft, new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55 })]];
 	// Oval, so it doesn't turn in the hand
 	for (const [geometry] of parts) geometry.scale(0.86, 1, 1.12).rotateX(Math.PI / 2);
 	parts.push([head, steel]);

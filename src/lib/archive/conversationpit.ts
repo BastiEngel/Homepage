@@ -279,7 +279,7 @@ function legs(materials: THREE.Material[], kinds: number[], pegs: THREE.Vector3[
 	return group(...parts);
 }
 
-/** Five stools of the workshops, their legs are branches and each seat is painted differently. The tools lie between their legs. */
+/** Five stools of the workshops, their legs are branches and each seat is painted differently. The tools lie across under the ones at the back. */
 export async function conversationpitItems(): Promise<Item[]> {
 	const sheet = await new THREE.ImageLoader().loadAsync(sheetUrl);
 	const brush = furrows();
@@ -309,15 +309,15 @@ export async function conversationpitItems(): Promise<Item[]> {
 	const { halves, star, splash, branches, hand } = paintings;
 	// Whatever is on top goes first, the tools lie under the seats
 	const items: [THREE.Object3D, number, number][] = [
-		[stool(splash, [1, 0, 1], 93, [186, -84], [0, 1.9, 0]), 1, -0.4],
-		[stool(branches, [0, 0, 0], 71, [-186, -84], [0, 0.3, 0]), -1, -0.4],
-		[stool(halves, [1, 0, 0], 29, [0, -84], [0, 0.96, 0]), -0.1, -1],
+		[stool(splash, [1, 0, 1], 93, [186, -84], [0, 2.95, 0]), 1, -0.4],
+		[stool(branches, [0, 0, 0], 71, [-186, -84], [0, 1.32, 0]), -1, -0.4],
+		[stool(halves, [1, 0, 0], 29, [0, -84], [0, 4.63, 0]), -0.1, -1],
 		[stool(hand, [0, 1, 0], 57, [-150, 87], [Math.PI, 0.7, 0]), -0.8, 0.8],
 		[stool(star, [0, 0, 1], 41, [150, 83], [0.12, 0, Math.PI / 2 - 0.12]), 0.8, 0.8],
-		[tool(glue(), [-248, 1, 16]), -1, 0.1],
-		[tool(foldingRule(), [-8, 1.2, 168], Math.PI), 0, 1],
-		[tool(hammer(), [-48, 3.7, 56], 3.491), -0.6, 1],
-		[tool(handsaw(), [16, 0.3, -16], 2.356), 0.5, 1]
+		[tool(glue(), [-56, 1, 8]), -1, 0.1],
+		[tool(foldingRule(), [176, 1.2, -96], Math.PI), 0, 1],
+		[tool(hammer(), [-128, 2.3, -32], Math.PI / 2), -0.6, 1],
+		[tool(handsaw(), [-88, 0.3, -96], Math.PI), 0.5, 1]
 	];
 	return items.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() }));
 }
