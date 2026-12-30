@@ -8,7 +8,6 @@ subtitle: |
   Soft Robotics | Digital Fabrication
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Hochschule für bildende Künste Braunschweig
 
 cover: images/pneu-01.jpg

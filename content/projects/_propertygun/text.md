@@ -8,7 +8,6 @@ subtitle: |
   Linda Nutz · Martin Donner · Bastian Engel
 
 credits: |
-  Supervision: [BELEG FEHLT]
   University of Applied Arts Vienna
 
 cover: images/propertygun-01.jpg

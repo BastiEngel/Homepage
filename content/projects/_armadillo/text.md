@@ -8,7 +8,6 @@ subtitle: |
   Product Design | Mass Customization
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Hochschule für bildende Künste Braunschweig
 
 cover: images/armadillo-01.jpg

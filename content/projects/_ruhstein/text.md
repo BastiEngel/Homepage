@@ -8,7 +8,6 @@ subtitle: |
   Product Design | Interaction Design
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Hochschule für bildende Künste Braunschweig
 
 cover: images/ruhstein-01.jpg

@@ -8,7 +8,6 @@ subtitle: |
   Product Design | Public Space | Interaction Design
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Hochschule für bildende Künste Braunschweig
 
 cover: images/taktwechsel-01.jpg

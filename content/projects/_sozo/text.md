@@ -8,7 +8,6 @@ subtitle: |
   Product Design | Furniture Design | Participatory Design
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Hochschule für bildende Künste Braunschweig
 
 cover: images/sozo-01.jpg

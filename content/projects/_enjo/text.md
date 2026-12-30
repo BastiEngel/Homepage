@@ -9,7 +9,6 @@ subtitle: |
 
 credits: |
   In cooperation with a manufacturer of carbon fiber fishing rods and oars [BELEG FEHLT]
-  Supervision: [BELEG FEHLT]
   Kyoto Seika University, Japan
 
 cover: images/enjo-01.jpg

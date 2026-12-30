@@ -8,7 +8,6 @@ subtitle: |
   Interaction Design | Wearable | UX Design
 
 credits: |
-  Supervision: [BELEG FEHLT]
   Kyoto Seika University, Japan
 
 cover: images/gado-01.jpg
