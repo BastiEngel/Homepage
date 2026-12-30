@@ -1,0 +1,396 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { Box, Project } from '$lib/types';
+import { BOX } from './eurobox';
+import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './filled-box';
+import { phase } from './flight';
+import { PROFILE, createLightPath, type LightPath } from './light-path';
+
+// The boxes of the archive on a stair of light that comes down towards the viewer
+export interface ArchiveBox {
+	project: Project | Box;
+	number: number;
+	sources: BoxSources;
+}
+
+// From one box down to the next
+const DOWN = 2.15;
+const FORWARD = 2.75;
+// How far the boxes are beside the middle, on narrow screens they are all in it
+const ASIDE = 1.75;
+// The path carries a box along its front and one of its sides, and comes there from behind it
+const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
+// Every third box has a frame of light behind it
+const FRAME = { every: 3, height: 2.6 };
+// Only what is close enough to be seen is drawn and filled
+const NEAR = 4;
+const FILLED = 3;
+const LAMPS = 3;
+const AROUND = -0.42;
+const TIP = 0.3;
+const HOVER = 0.09;
+// Everything else goes down so far while a box is open
+const SINK = 26;
+// The things fly back into the box in this time, in seconds
+const CLOSING = 1.3;
+
+const DAY = { room: '#b3babf', sky: 0.95, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.055, metal: 0.45 };
+const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.2, metal: 0.42 };
+
+const { lerp } = THREE.MathUtils;
+const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
+
+export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost }: { onLost: () => void }) {
+	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+	renderer.shadowMap.enabled = true;
+
+	const scene = new THREE.Scene();
+	const room = new THREE.Color();
+	scene.background = room;
+	const fog = new THREE.Fog(room, 8, 20);
+	scene.fog = fog;
+	const generator = new THREE.PMREMGenerator(renderer);
+	const environment = generator.fromScene(new RoomEnvironment(), 0.04).texture;
+	scene.environment = environment;
+	generator.dispose();
+	const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 90);
+
+	const sky = new THREE.HemisphereLight('#ffffff', '#9a9da0');
+	const sun = new THREE.DirectionalLight('#ffffff');
+	sun.castShadow = true;
+	sun.shadow.mapSize.set(1024, 1024);
+	sun.shadow.radius = 8;
+	sun.shadow.normalBias = 0.03;
+	Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
+	// Draws the edges against the dark room
+	const rim = new THREE.DirectionalLight('#ffffff');
+	scene.add(sky, sun, sun.target, rim, rim.target);
+	// Always the same number of lamps, they move to the boxes in sight
+	const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#fff1dd', 0, 6, 1.6));
+	scene.add(...lamps);
+
+	const boxes = entries.map(({ project, number, sources }) => {
+		const box = createFilledBox(project, number, sources);
+		const hit = new THREE.Mesh(new THREE.BoxGeometry(BOX.width, BOX.height, BOX.depth), new THREE.MeshBasicMaterial());
+		hit.position.y = BOX.height / 2;
+		hit.visible = false;
+		const tower = new THREE.Group().add(box.group, ...box.below, hit);
+		box.below.forEach((neighbour, i) => (neighbour.position.y = -(i + 1) * STEP));
+		scene.add(tower);
+		return { ...box, project, tower, hit, at: new THREE.Vector3(), lit: 0, full: false, stay: sources.stay, lift: 0 };
+	});
+	type Entry = (typeof boxes)[number];
+
+	// ── Way ───────────────────────────────────────────────────────────────
+
+	let path: LightPath | undefined;
+	let narrow: boolean | undefined;
+	let look = DAY;
+
+	function build(isNarrow: boolean) {
+		if (isNarrow === narrow) return;
+		narrow = isNarrow;
+		const points: THREE.Vector3[] = [];
+		const to = (x: number, y: number, z: number) => points.push(new THREE.Vector3(x, y, z));
+		const corners: number[] = [];
+		let [y, z] = [0, 0];
+		// The side on which the path arrives at the next box
+		let side = -1;
+		// The path runs below all boxes of a project
+		const carried = ({ below }: Entry) => below.length * STEP + PROFILE / 2;
+		boxes.forEach((box, i) => {
+			const x = narrow ? 0 : (i % 2 ? -1 : 1) * ASIDE;
+			box.at.set(x, y, z);
+			box.tower.position.copy(box.at);
+			const ground = y - carried(box);
+			const [near, far] = [x + side * EDGE.x, x - side * EDGE.x];
+			// Comes from above, out of sight
+			if (!i) to(near, y + 14, z + EDGE.back);
+			to(near, ground, z + EDGE.back);
+			// On narrow screens it would be in front of the box above
+			if (!narrow && i % FRAME.every === FRAME.every - 1) {
+				to(near, y + FRAME.height, z + EDGE.back);
+				to(far, y + FRAME.height, z + EDGE.back);
+			}
+			to(far, ground, z + EDGE.back);
+			to(far, ground, z + EDGE.front);
+			corners.push(points.length);
+			if (i === boxes.length - 1) {
+				to(near, ground, z + EDGE.front);
+				return;
+			}
+			const next = { y: ground + PROFILE / 2 - DOWN, z: z + FORWARD };
+			// Straight to where it has to be at the next box
+			const entry = narrow ? near : -x - side * EDGE.x;
+			to(entry, ground, z + EDGE.front);
+			to(entry, next.y - carried(boxes[i + 1]), z + EDGE.front);
+			y = next.y;
+			z = next.z;
+			if (!narrow) side = -side;
+		});
+		if (path) {
+			scene.remove(path.group);
+			path.dispose();
+		}
+		path = createLightPath(points, environment);
+		path.setLook(look);
+		boxes.forEach((box, i) => (box.lit = path!.lengths[corners[i] - 1]));
+		scene.add(path.group);
+	}
+
+	// ── Movement ──────────────────────────────────────────────────────────
+
+	let place = 0;
+	let placeTarget = 0;
+	let around = 0;
+	let aroundTarget = 0;
+	let distance = 9;
+	let hovered = -1;
+	let frame = 0;
+	let last = 0;
+	let opening: { index: number; time: number; from: Orbit; closing: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
+
+	const point = new THREE.Vector3();
+	const orbit: Orbit = { around: 0, down: 0, distance: 0, target: new THREE.Vector3() };
+
+	// Stays a bit longer at each box than between them
+	function between(value: number) {
+		const index = clamp(Math.floor(value), 0, boxes.length - 1);
+		const next = Math.min(index + 1, boxes.length - 1);
+		const t = value - index;
+		return { index, next, t: lerp(t, t * t * (3 - 2 * t), 0.7) };
+	}
+
+	function view() {
+		const { index, next, t } = between(place);
+		point.lerpVectors(boxes[index].at, boxes[next].at, t);
+		// The boxes swing from side to side in the picture, but not all the way
+		point.x *= 0.45;
+		point.y += BOX.height / 2 - (narrow ? 0.35 : 0.3);
+		orbit.around = AROUND * (narrow ? 0.7 : 1) + around;
+		orbit.down = TIP;
+		orbit.distance = distance;
+		orbit.target.copy(point);
+	}
+
+	function render(now: number) {
+		frame = 0;
+		const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+		last = now;
+		place += (placeTarget - place) * (1 - Math.exp(-7 * dt));
+		around += (aroundTarget - around) * (1 - Math.exp(-4 * dt));
+		let moving = Math.abs(placeTarget - place) > 0.0005 || Math.abs(aroundTarget - around) > 0.001;
+
+		if (opening) {
+			const arrival = boxes[opening.index].arrival();
+			opening.time += opening.closing ? (-dt * arrival) / CLOSING : dt;
+			moving = true;
+			if (opening.time <= 0) {
+				boxes[opening.index].move(0, camera);
+				opening = undefined;
+				fillNext();
+			}
+		}
+		const time = opening?.time ?? 0;
+		view();
+		let rise = 0;
+		if (opening) {
+			const { placeCamera, at } = boxes[opening.index];
+			rise = placeCamera(camera, opening.from, time, canvas.clientWidth, canvas.clientHeight);
+			camera.position.add(at);
+			point.lerp(at, rise);
+		} else {
+			const flat = Math.cos(orbit.down) * distance;
+			camera.rotation.set(-orbit.down, orbit.around, 0, 'YXZ');
+			camera.position.set(Math.sin(orbit.around) * flat, Math.sin(orbit.down) * distance, Math.cos(orbit.around) * flat).add(point);
+		}
+
+		// The light arrives at a box together with the viewer and runs ahead of the camera to the next one
+		const { index, next, t } = between(place);
+		const length = lerp(boxes[index].lit, boxes[next].lit, t) + EDGE.x * 2;
+		path!.light(length);
+		const sink = SINK * rise;
+		path!.group.position.y = -sink;
+
+		sun.target.position.copy(point);
+		sun.position.set(-4, 8, 3).add(point);
+		rim.target.position.copy(point);
+		rim.position.set(3, 3, -5).add(point);
+
+		const closest = boxes.map((_, i) => i).sort((a, b) => Math.abs(a - place) - Math.abs(b - place));
+		lamps.forEach((lamp, i) => {
+			const box = boxes[opening ? (i ? -1 : opening.index) : closest[i]];
+			lamp.intensity = 0;
+			if (!box) return;
+			lamp.position.copy(box.lamp).add(box.at);
+			// Fades in with the light, and out before the lamp is needed at another box
+			const reach = opening ? 1 : clamp(1.6 - Math.abs(closest[i] - place) * 1.05);
+			lamp.intensity = look.glow * reach * clamp((length - box.lit) / 1.2 + 0.4) * (1 + box.lift * 4);
+		});
+		boxes.forEach((box, i) => {
+			const own = opening?.index === i;
+			box.tower.visible = own || (rise < 0.98 && Math.abs(i - place) < NEAR);
+			box.tower.position.y = box.at.y - (own ? 0 : sink);
+			for (const neighbour of box.below) neighbour.visible = !own || rise < 0.3;
+			const lift = i === hovered && !opening ? 1 : 0;
+			box.lift += (lift - box.lift) * (1 - Math.exp(-11 * dt));
+			if (Math.abs(lift - box.lift) > 0.005) moving = true;
+			if (own) lamps[0].intensity *= box.move(time, camera);
+			// It opens a crack
+			else box.lid.position.set(0, box.lift * HOVER, 0);
+		});
+
+		renderer.render(scene, camera);
+		if (opening && !opening.closing) {
+			const { arrival, film } = boxes[opening.index];
+			if (opening.time > arrival() + 0.15) {
+				opening.done?.(film());
+				opening.done = undefined;
+				last = 0;
+				return;
+			}
+		}
+		if (moving) wake();
+		else last = 0;
+	}
+
+	function wake() {
+		if (!frame && path) frame = requestAnimationFrame(render);
+	}
+
+	// ── Contents ──────────────────────────────────────────────────────────
+
+	let disposed = false;
+	let filling = false;
+
+	async function fill(box: Entry) {
+		await box.load();
+		if (disposed || box.full) return;
+		// Its materials are prepared while the page still answers
+		await renderer.compileAsync(box.tower, camera, scene);
+		box.full = true;
+		wake();
+	}
+
+	// One after the other, the closest first
+	async function fillNext() {
+		if (filling || disposed || opening) return;
+		filling = true;
+		for (;;) {
+			const rest = boxes
+				.map((box, i) => ({ box, far: Math.abs(i - placeTarget) - (i > placeTarget ? 0.2 : 0) }))
+				.filter(({ box, far }) => !box.full && far <= FILLED)
+				.sort((a, b) => a.far - b.far);
+			// The flight out of a box would falter
+			if (!rest.length || disposed || opening) break;
+			await fill(rest[0].box).catch(() => (rest[0].box.full = true));
+			// Leaves time for scrolling
+			await new Promise((done) => setTimeout(done, 60));
+		}
+		filling = false;
+	}
+
+	// ── Pointer ───────────────────────────────────────────────────────────
+
+	const raycaster = new THREE.Raycaster();
+	const pointer = new THREE.Vector2();
+
+	function pick(x: number, y: number) {
+		const rect = canvas.getBoundingClientRect();
+		pointer.set(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2);
+		raycaster.setFromCamera(pointer, camera);
+		const near = boxes.filter(({ tower }) => tower.visible).map(({ hit }) => hit);
+		const first = raycaster.intersectObjects(near)[0]?.object;
+		return boxes.findIndex(({ hit }) => hit === first);
+	}
+
+	const lost = (event: Event) => {
+		event.preventDefault();
+		if (!disposed) onLost();
+	};
+	canvas.addEventListener('webglcontextlost', lost);
+
+	return {
+		pick,
+		/** x from -1 to 1, the view turns a bit with the pointer. */
+		turn(x: number) {
+			aroundTarget = x * 0.12;
+			wake();
+		},
+		hover(index: number) {
+			if (index === hovered) return;
+			hovered = index;
+			boxes[index]?.loadVideo();
+			wake();
+		},
+		/** From 0 at the first box to 1 at the last. */
+		scrollTo(progress: number, jump = false) {
+			placeTarget = progress * (boxes.length - 1);
+			if (jump) place = placeTarget;
+			fillNext();
+			wake();
+		},
+		resize(width: number, height: number) {
+			if (!width || !height) return;
+			camera.aspect = width / height;
+			camera.updateProjectionMatrix();
+			build(camera.aspect < 1);
+			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
+			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);
+			fog.near = distance + 1.5;
+			fog.far = distance + 13;
+			path!.setFog(fog.near, fog.far);
+			renderer.setSize(width, height, false);
+			wake();
+		},
+		setDark(dark: boolean) {
+			look = dark ? NIGHT : DAY;
+			room.set(look.room);
+			fog.color.copy(room);
+			sky.intensity = look.sky;
+			sun.intensity = look.sun;
+			rim.intensity = look.rim;
+			scene.environmentIntensity = look.env;
+			path?.setLook(look);
+			const background = getComputedStyle(document.body).backgroundColor;
+			for (const { page } of boxes) page.color.set(background);
+			wake();
+		},
+		/** Opens a box, returns the video if it's playing on its floor. */
+		async open(index: number) {
+			const box = boxes[index];
+			hovered = -1;
+			await fill(box);
+			view();
+			const from = { ...orbit, target: orbit.target.clone().sub(box.at) };
+			return new Promise<HTMLVideoElement | undefined>((done) => {
+				opening = { index, time: 0, from, closing: false, done };
+				box.play();
+				wake();
+			});
+		},
+		/** Everything flies back, or is back at once. */
+		close(jump = false) {
+			if (!opening) return;
+			const box = boxes[opening.index];
+			box.stop();
+			opening.done?.();
+			opening.done = undefined;
+			opening.time = Math.min(opening.time, box.arrival());
+			opening.closing = true;
+			if (jump) opening.time = 0;
+			wake();
+		},
+		dispose() {
+			disposed = true;
+			canvas.removeEventListener('webglcontextlost', lost);
+			for (const box of boxes) box.stop();
+			cancelAnimationFrame(frame);
+			frame = -1;
+			path?.dispose();
+			renderer.dispose();
+			renderer.forceContextLoss();
+		}
+	};
+}
