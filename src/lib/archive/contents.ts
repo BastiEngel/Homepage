@@ -158,7 +158,7 @@ function sprayCan(color: string, open = false) {
 }
 
 // Lies along x
-function marker(color: string) {
+export function marker(color: string) {
 	const parts: [THREE.BufferGeometry, THREE.Material][] = [
 		[cylinder(8.5, 92, 0), white],
 		[mergeGeometries([cylinder(9, 44, 92), cylinder(8.6, 6, -6)]), plain(color, 0.45)]
@@ -167,10 +167,9 @@ function marker(color: string) {
 	return group(...parts);
 }
 
-function penCup() {
+export function penCup(colors = [BLACK, YELLOW, WHITE, YELLOW, BLACK]) {
 	const profile = [[0, 0], [38, 0], [41, 105], [38, 105], [35, 4], [0, 4]].map(([x, y]) => new THREE.Vector2(x, y));
 	const cup = group([new THREE.LatheGeometry(profile, 32), plain('#2b2d31', 0.5)]);
-	const colors = [BLACK, YELLOW, WHITE, YELLOW, BLACK];
 	colors.forEach((color, i) => {
 		const pen = marker(color);
 		const angle = (i / colors.length) * Math.PI * 2;
@@ -213,7 +212,7 @@ function tapeRoll() {
 }
 
 // Frees the parts of an object, so each can fly on its own
-function split(object: THREE.Object3D) {
+export function split(object: THREE.Object3D) {
 	object.updateMatrix();
 	const parts = [...object.children];
 	for (const part of parts) part.applyMatrix4(object.matrix);

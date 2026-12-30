@@ -7,6 +7,7 @@ import { workshopItems, type Item } from './contents';
 import { armadilloItems } from './armadillo';
 import { atoItems } from './ato';
 import { binvisibleItems, type Neighbour } from './binvisible';
+import { blockkumpelsItems } from './blockkumpels';
 import { conversationpitItems } from './conversationpit';
 import { corpusclimatisItems } from './corpusclimatis';
 import { eschpressoItems } from './eschpresso';
@@ -133,7 +134,8 @@ export async function createProbe(
 		propertygun: propertygunItems,
 		ruhstein: ruhsteinItems,
 		skinned: coatItems,
-		'skinned-2': vestItems
+		'skinned-2': vestItems,
+		blockkumpels: blockkumpelsItems
 	};
 	const art = await cardArt(project);
 	const filling = (await fill[project.id]?.()) ?? [];
