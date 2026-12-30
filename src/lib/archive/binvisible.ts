@@ -6,9 +6,8 @@ import { person } from './people';
 // Simplified from the CAD data in real millimeters, equal bins and concrete blocks share their geometry
 import modelUrl from './binvisible.glb?url';
 
-/** What is in a further box of the project and on its label. */
+/** What is in a further box of the project. */
 export interface Neighbour {
-	names: string[];
 	content: THREE.Object3D;
 }
 
@@ -23,7 +22,10 @@ const SIZE = 0.145;
 
 // The label covers the lower left of each box
 const MAIN: Record<string, Place> = { seesaw: { x: 112, z: 30 }, hopper: { x: -170, z: -100 } };
-const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
+/** What the label of the main box says about its content. */
+export const NAMES = ['Weigh', 'Echo'];
+/** The boxes below the main one. */
+export const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
 	{ names: ['Highpoint', 'Signature'], places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
 	{ names: ['Trace'], places: { row: { x: 90, z: -10 } } }
 ];
@@ -92,7 +94,7 @@ function project(mesh: THREE.Mesh) {
 }
 
 /** Weigh and Echo taken apart for the main box and the contents of the two boxes below it. */
-export async function binvisibleItems(): Promise<{ items: Item[]; names: string[]; neighbours: Neighbour[] }> {
+export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: Neighbour[] }> {
 	const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 	const materials: Record<string, THREE.Material> = {
 		orange: new THREE.MeshStandardMaterial({ color: '#ff7a1c', roughness: 0.38 }),
@@ -119,8 +121,7 @@ export async function binvisibleItems(): Promise<{ items: Item[]; names: string[
 		model.updateMatrix();
 		return model;
 	};
-	const neighbours = NEIGHBOURS.map(({ names, places }) => ({
-		names,
+	const neighbours = NEIGHBOURS.map(({ places }) => ({
 		content: new THREE.Group().add(...Object.entries(places).map(([name, at]) => place(name, at)))
 	}));
 	neighbours[1].content.add(...people());
@@ -137,5 +138,5 @@ export async function binvisibleItems(): Promise<{ items: Item[]; names: string[
 		const angle = Math.atan2(object.position.z, object.position.x) + ((i % 3) - 1) * 0.35;
 		return { object, away: new THREE.Vector2(Math.cos(angle), Math.sin(angle)) };
 	});
-	return { items, names: ['Weigh', 'Echo'], neighbours };
+	return { items, neighbours };
 }

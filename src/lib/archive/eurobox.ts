@@ -125,8 +125,10 @@ function lidGeometry() {
 	]).scale(SCALE, SCALE, SCALE);
 }
 
-/** A translucent Euro container with a separate lid. */
-export function createEurobox() {
+let shapes: { body: THREE.BufferGeometry; lid: THREE.BufferGeometry; plastic: THREE.Material } | undefined;
+
+// All boxes are alike
+function shared() {
 	const plastic = new THREE.MeshPhysicalMaterial({
 		color: '#f4f7f8',
 		// Not quite clear, the rest is the milky surface
@@ -136,8 +138,13 @@ export function createEurobox() {
 		thickness: 0.12,
 		ior: 1.45
 	});
-	const body = new THREE.Mesh(boxGeometry(), plastic);
-	const lid = new THREE.Mesh(lidGeometry(), plastic);
-	const group = new THREE.Group().add(body, lid);
+	return { body: boxGeometry(), lid: lidGeometry(), plastic };
+}
+
+/** A translucent Euro container with a separate lid. */
+export function createEurobox() {
+	shapes ??= shared();
+	const lid = new THREE.Mesh(shapes.lid, shapes.plastic);
+	const group = new THREE.Group().add(new THREE.Mesh(shapes.body, shapes.plastic), lid);
 	return { group, lid };
 }
