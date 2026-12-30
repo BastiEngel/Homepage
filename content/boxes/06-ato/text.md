@@ -5,4 +5,5 @@ short: Tea Canister
 subtitle: WiSe 2023/24
 place: Kyoto
 category: Product Design
+tile: image.jpg
 ---
