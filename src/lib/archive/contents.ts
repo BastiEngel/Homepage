@@ -12,13 +12,13 @@ export interface Item {
 	away: THREE.Vector2;
 }
 
-const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });
+export const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });
 
 function cylinder(radius: number, height: number, y: number, top = radius) {
 	return new THREE.CylinderGeometry(top, radius, height, 28).translate(0, y + height / 2, 0);
 }
 
-function group(...parts: [THREE.BufferGeometry, THREE.Material][]) {
+export function group(...parts: [THREE.BufferGeometry, THREE.Material][]) {
 	const result = new THREE.Group();
 	for (const [geometry, material] of parts) {
 		const mesh = new THREE.Mesh(geometry, material);
@@ -98,10 +98,10 @@ function football() {
 
 // ── Workshop material ─────────────────────────────────────────────────────
 
-const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.3, metalness: 0.8 });
+export const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.3, metalness: 0.8 });
 const white = plain('#f4f2ec', 0.85);
 
-const lathe = (profile: number[][], segments = 48) =>
+export const lathe = (profile: number[][], segments = 48) =>
 	new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 
 // The printed label around a can

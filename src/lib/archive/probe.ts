@@ -5,6 +5,7 @@ import { yearText } from './label';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
 import { binvisibleItems, type Neighbour } from './binvisible';
+import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
 
 // Trial of the box of a single project, not linked anywhere
@@ -79,14 +80,19 @@ export async function createProbe(
 	glow.position.set(0.1, BOX.height * 0.88, 0.35);
 	// The seat of the stool is up there, so the light moves beside it
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
+	// The white mushroom would fly right through it
+	if (project.id === 'myzelfusion') glow.position.set(-0.32, BOX.height * 0.88, 0.2);
 	scene.add(glow);
 
 	type Filling = Item[] | { items: Item[]; names: string[]; neighbours: Neighbour[] };
 	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
+		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems
 	};
+	// The labels are drawn with it
+	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
 	const filling = (await fill[project.id]?.()) ?? [];
 	const { items, names, neighbours } = Array.isArray(filling) ? { items: filling, names: [], neighbours: [] } : filling;
 	const contents = new THREE.Group();
@@ -98,7 +104,6 @@ export async function createProbe(
 	// More closed boxes of the same project, the main box always stays on top of them
 	const base = new THREE.Group().add(floor);
 	scene.add(base);
-	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
 	const below = neighbours.map(({ names, content }) => {
 		content.scale.setScalar(SCALE);
 		content.position.y = contents.position.y;
