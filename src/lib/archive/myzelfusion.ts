@@ -16,7 +16,7 @@ const DOTS = `
  * Only opaque objects shine through the plastic of the box, so there the glass is made of fine
  * dots. Everywhere else it is really transparent.
  */
-function glass(geometry: THREE.BufferGeometry, color = '#dcebea', opacity = 0.1, blurredOpacity = opacity) {
+export function glass(geometry: THREE.BufferGeometry, color = '#dcebea', opacity = 0.1, blurredOpacity = opacity) {
 	const look = { color, opacity, side: THREE.DoubleSide };
 	const clear = new THREE.MeshStandardMaterial({ ...look, roughness: 0.08, transparent: true, depthWrite: false });
 	const dotted = new THREE.MeshStandardMaterial({ ...look, roughness: 0.5 });
