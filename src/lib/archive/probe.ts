@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Box, Project } from '$lib/types';
-import { yearText } from './label';
+import { CARD_RATIO, cardArt, drawCard, type CardArt } from './card';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
 import { binvisibleItems, type Neighbour } from './binvisible';
@@ -94,8 +94,7 @@ export async function createProbe(
 		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems
 	};
-	// The labels are drawn with it
-	await Promise.all([document.fonts.load('700 40px Satoshi'), document.fonts.load('500 40px Satoshi')]);
+	const art = await cardArt(project);
 	const filling = (await fill[project.id]?.()) ?? [];
 	const { items, names, neighbours } = Array.isArray(filling) ? { items: filling, names: [], neighbours: [] } : filling;
 	const contents = new THREE.Group();
@@ -112,7 +111,7 @@ export async function createProbe(
 		content.position.y = contents.position.y;
 		const light = glow.clone();
 		light.position.set(0, BOX.height * 0.9, 0.68);
-		const group = new THREE.Group().add(createEurobox().group, content, light, label(project, number, names));
+		const group = new THREE.Group().add(createEurobox().group, content, light, label(project, number, names, art));
 		base.add(group);
 		return { group, light };
 	});
@@ -206,7 +205,7 @@ export async function createProbe(
 		);
 	}
 
-	scene.add(label(project, number, names));
+	scene.add(label(project, number, names, art));
 
 	let turn = -0.5;
 	let turnTarget = -0.5;
@@ -376,29 +375,16 @@ function createShadow() {
 	return shadow;
 }
 
-function label(project: Project | Box, number: number, names: string[] = []) {
-	const source = document.createElement('canvas');
-	source.width = 800;
-	source.height = 400;
-	const ctx = source.getContext('2d')!;
-	ctx.fillStyle = '#f5f5f3';
-	ctx.fillRect(0, 0, 800, 400);
-	ctx.fillStyle = '#16181b';
-	ctx.font = '500 64px Satoshi';
-	ctx.fillText(String(number).padStart(2, '0'), 48, 96);
-	ctx.textAlign = 'right';
-	ctx.fillText(yearText(project), 752, 96);
-	ctx.textAlign = 'left';
-	ctx.font = '700 112px Satoshi';
-	ctx.fillText(project.name, 44, names.length ? 256 : 344, 712);
-	ctx.font = '500 76px Satoshi';
-	ctx.fillText(names.join(', '), 48, 350, 704);
+const CARD = { width: 0.96, height: 0.96 / CARD_RATIO };
+
+function label(project: Project | Box, number: number, names: string[], art: CardArt) {
+	const source = drawCard(project, number, names, art);
 	const map = new THREE.CanvasTexture(source);
 	map.colorSpace = THREE.SRGBColorSpace;
 	map.anisotropy = 8;
 	// Transparent, because everything opaque shines through the plastic
 	const material = new THREE.MeshStandardMaterial({ map, roughness: 0.8, transparent: true });
-	const card = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36), material);
-	card.position.set(-BOX.width / 2 + 0.64, 0.34, BOX.wall + 0.004);
+	const card = new THREE.Mesh(new THREE.PlaneGeometry(CARD.width, CARD.height), material);
+	card.position.set(-BOX.width / 2 + 0.24 + CARD.width / 2, 0.16 + CARD.height / 2, BOX.wall + 0.004);
 	return card;
 }

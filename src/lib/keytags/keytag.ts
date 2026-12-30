@@ -252,7 +252,7 @@ function clearSheet(dark: Dark) {
 }
 
 // The drawings have a viewBox only, a canvas needs their size
-async function loadIcon(url: string) {
+export async function loadIcon(url: string) {
 	const svg = await (await fetch(url)).text();
 	const [, , width, height] = svg.match(/viewBox="([^"]+)"/)![1].split(/\s+/).map(Number);
 	const sized = svg.replace('<svg', `<svg width="${width * 12}" height="${height * 12}"`);
