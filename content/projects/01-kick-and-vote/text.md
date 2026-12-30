@@ -14,6 +14,7 @@ credits: |
   Social Design Project at the University of Applied Arts Vienna
 
 place: Vienna
+category: Social Design
 cover: images/tournament-video.mp4
 tile: images/kick-and-vote-26.webp
 ---

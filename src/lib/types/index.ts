@@ -61,6 +61,8 @@ export interface Project {
 	credits?: string;
 	/** The city where it was made, marked on the globe of its label. */
 	place?: string;
+	/** The main discipline, printed on the label. */
+	category?: string;
 	link?: string;
 	cover: string;
 	coverType: 'image' | 'video';
@@ -80,6 +82,8 @@ export interface Box {
 	shortSubtitle?: string;
 	subtitle?: string;
 	place?: string;
+	/** The main discipline, printed on the label. */
+	category?: string;
 	tile?: string;
 	emoji?: string;
 }

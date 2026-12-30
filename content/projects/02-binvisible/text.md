@@ -13,6 +13,7 @@ credits: |
   Bachelor Thesis — Hochschule für bildende Künste Braunschweig
 
 place: Braunschweig
+category: Social Design
 cover: images/binvisible-26.jpg
 tile: images/binvisible-26.jpg
 

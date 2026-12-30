@@ -12,6 +12,7 @@ credits: |
   Folkwang Universität der Künste Essen
 
 place: Essen
+category: Speculative Design
 cover: images/video.mp4
 tile: images/peebee-22.jpg
 

@@ -12,6 +12,7 @@ credits: |
   Folkwang Universität der Künste Essen
 
 place: Essen
+category: Biomaterial Research
 cover: images/printer-video.mp4
 tile: images/myceliumfusion-03.jpg
 

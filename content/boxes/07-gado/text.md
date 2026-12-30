@@ -4,5 +4,6 @@ description: A wearable and an app that monitor your health while you are partyi
 short: Wearable for Safer Partying
 subtitle: WiSe 2023/24
 place: Kyoto
+category: Interaction Design
 tile: image.jpg
 ---

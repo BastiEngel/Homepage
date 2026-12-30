@@ -226,7 +226,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	across(85, 1.2);
 	barcode(ctx, code, 7 * CELL, 87.4 * CELL, 62 * CELL, 6.6 * CELL);
 	text(code, 7, 95, 2.5);
-	text(site.title, 69, 95, 2.5, 'right');
+	text(project.category ?? '', 69, 95, 2.5, 'right');
 	down(74, 85, BOTTOM);
 
 	// All boxes of the archive with this one marked

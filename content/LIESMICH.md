@@ -11,7 +11,7 @@ Alle Texte, Bilder und Zeichnungen der Website liegen in diesem Ordner. Nach dem
 | Bilder und Videos eines Projekts ändern | `projects/<projekt>/images/` |
 | die Linie auf einer Projektseite ändern | `projects/<projekt>/path.svg` |
 | das Symbol auf dem Schlüsselanhänger ändern | `projects/<projekt>/emoji.svg` |
-| eine Kiste im Archiv ohne Projektseite ändern (`name`, `subtitle` mit Jahr, `short`, `description` und `place` (Globus) für das Etikett, `tile`, Piktogramm als `emoji.svg`) | `boxes/<projekt>/text.md` |
+| eine Kiste im Archiv ohne Projektseite ändern (`name`, `subtitle` mit Jahr, `short`, `description`, `place` (Globus) und `category` für das Etikett, `tile`, Piktogramm als `emoji.svg`) | `boxes/<projekt>/text.md` |
 | die Kachel „Archive“ auf der Startseite ändern | `archive/` |
 | die Kachel „About Me“ auf der Startseite ändern | `about/` |
 | Logo oder Fotos der Schlüssel ändern | `../static/images/` |

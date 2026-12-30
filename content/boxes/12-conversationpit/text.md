@@ -4,4 +4,5 @@ description: Modular seating and participatory building days for the forecourt o
 short: Seating for a Church Forecourt
 subtitle: SoSe 2026
 place: Vienna
+category: Social Design
 ---

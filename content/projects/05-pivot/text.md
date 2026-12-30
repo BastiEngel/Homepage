@@ -12,6 +12,7 @@ credits: |
   Folkwang Universität der Künste Essen
 
 place: Essen
+category: Industrial Design
 cover: images/video.mp4
 tile: images/pivot-08.jpg
 
