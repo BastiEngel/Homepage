@@ -17,7 +17,7 @@ const THIN = 19;
 const SIDE = 245;
 const MIDDLE = (LEFT + RIGHT) / 2;
 // Small enough for the box
-const SIZE = 0.3;
+const SIZE = 0.27;
 
 type Point = [number, number];
 
@@ -131,7 +131,7 @@ function sideboard() {
 	const glued = ash(11, 6, 0.75);
 	const whole = ash(5, 1, 1);
 	const pale = ash(23, 1, 0.3);
-	const wood = (color: string, map: THREE.Texture, roughness = 0.42) => new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.4, roughness });
+	const wood = (color: string, map: THREE.Texture, roughness = 0.62) => new THREE.MeshStandardMaterial({ color, map, bumpMap: map, bumpScale: 0.4, roughness });
 	const woods = {
 		body: wood('#b9712f', glued),
 		ends: wood('#6e3717', whole),
