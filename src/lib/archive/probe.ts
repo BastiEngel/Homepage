@@ -4,6 +4,7 @@ import type { Box, Project } from '$lib/types';
 import { CARD_RATIO, cardArt, drawCard, type CardArt } from './card';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
+import { atoItems } from './ato';
 import { binvisibleItems, type Neighbour } from './binvisible';
 import { conversationpitItems } from './conversationpit';
 import { corpusclimatisItems } from './corpusclimatis';
@@ -118,6 +119,7 @@ export async function createProbe(
 	type Filling = Item[] | { items: Item[]; names: string[]; neighbours: Neighbour[] };
 	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
+		ato: atoItems,
 		pivot: pivotItems,
 		pneu: pneuItems,
 		myzelfusion: myzelfusionItems,
