@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { group, plain, type Item } from './contents';
 
-// Modeled after photos of the stone and its prototype, its real size is estimated
+// Modeled after photos of the stone and its prototype
 const HEIGHT = 190;
+// Estimated from the hand in the photos, a bit smaller like the mat
+const SIZE = 130 / HEIGHT;
 const RINGS = 360;
 const AROUND = 192;
 // The flat faces around the upper part
@@ -174,6 +176,7 @@ export function ruhsteinItems(): Item[] {
 	const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.85 });
 	const stone = (at: [number, number, number], turn: [number, number, number]) => {
 		const object = group([geometry, material]);
+		object.scale.setScalar(SIZE);
 		object.rotation.set(...turn);
 		// Touches the ground with its belly
 		const { min } = new THREE.Box3().setFromObject(object, true);
@@ -188,8 +191,8 @@ export function ruhsteinItems(): Item[] {
 	mat.rotation.x = -0.9;
 
 	// Turns around its middle
-	const standing = new THREE.Group().add(stone([0, -HEIGHT / 2, 0], [0, 0.35, 0]));
-	standing.position.set(144, 75 + HEIGHT / 2, 62);
+	const standing = new THREE.Group().add(stone([0, (-HEIGHT * SIZE) / 2, 0], [0, 0.35, 0]));
+	standing.position.set(144, 75 + (HEIGHT * SIZE) / 2, 62);
 	const rising = stone([-182, 0, 8], [0, -0.35, -0.85]);
 	const lying = stone([-170, 0, 124], [0, 0.12, -1.43]);
 	// The one on top goes first
