@@ -190,8 +190,10 @@ function control() {
 // ── Tubes ─────────────────────────────────────────────────────────────────
 
 const TUBE = 3.2;
+// How far the outlets are away from the top and from the ground
+const OUTLET = 10;
 
-/** The four chambers of the arm are connected to the lever, which lets the air into them. */
+/** Two outlets in the middle of each side. The upper one joins the lower one of the next side, so four tubes lead the air to the chambers of the arm. */
 function tubes() {
 	const { width, height, depth, at, turn } = CONTROL;
 	const result = new THREE.Group();
@@ -201,26 +203,46 @@ function tubes() {
 	const inwards = new THREE.Vector3(-Math.sin(angle), 0, -Math.cos(angle));
 	const hole = BASE.at.clone().addScaledVector(inwards, -BASE.radius).setY(13);
 	const aside = new THREE.Vector3(inwards.z, 0, -inwards.x);
+	const darks: THREE.BufferGeometry[] = [];
 
-	// Two at the front and two on the side, each on its own way to the bundle
-	const ways: { from: [number, number, number]; out: [number, number]; over: number[][] }[] = [
-		{ from: [18, height - 12, depth / 2], out: [0, 1], over: [[-86, 88, 82], [-38, 46, 122], [10, 9, 150]] },
-		{ from: [-22, 12, depth / 2], out: [0, 1], over: [[-128, 12, 98], [-78, 7, 140], [-4, 7, 160]] },
-		{ from: [width / 2, height - 12, 14], out: [1, 0], over: [[-40, 104, -34], [16, 62, 24], [24, 12, 104]] },
-		{ from: [width / 2, 12, -20], out: [1, 0], over: [[-42, 9, -44], [2, 7, 10], [14, 7, 92]] }
+	// Front, right, back and left
+	const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, z]) => {
+		const out = new THREE.Vector3(x, 0, z).applyAxisAngle(up, turn);
+		const outlet = (y: number) => world((x * width) / 2, y, (z * depth) / 2);
+		return { out, upper: outlet(height - OUTLET), lower: outlet(OUTLET) };
+	});
+	for (const { out, upper, lower } of sides) {
+		const facing = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(out.x, out.z));
+		// A slot, rounded towards the middle of the side
+		for (const [outlet, flip] of [[upper, 1], [lower, -1]] as const) {
+			const slot = new THREE.Shape();
+			slot.moveTo(5.6, 5.4 * flip);
+			slot.lineTo(5.6, 0);
+			slot.absarc(0, 0, 5.6, 0, Math.PI, flip > 0);
+			slot.lineTo(-5.6, 5.4 * flip);
+			darks.push(new THREE.ExtrudeGeometry(slot, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.7).applyQuaternion(facing).translate(outlet.x, outlet.y, outlet.z));
+		}
+	}
+
+	// Each on its own way from the corner of the box to the bundle
+	const ways: { joint: [number, number, number]; over: number[][] }[] = [
+		{ joint: [-70, 13, 48], over: [[-40, 9, 92], [-6, 9, 132]] },
+		{ joint: [-68, 20, -98], over: [[-22, 26, -76], [10, 9, 0], [26, 8, 96]] },
+		{ joint: [-212, 26, -128], over: [[-172, 74, -152], [-96, 104, -142], [-26, 66, -96], [16, 16, -12], [36, 14, 92]] },
+		{ joint: [-222, 14, 70], over: [[-190, 9, 122], [-120, 6, 148], [-30, 6, 160]] }
 	];
-	const rings: THREE.BufferGeometry[] = [];
-	ways.forEach(({ from, out, over }, i) => {
-		const start = world(...from);
-		const away = new THREE.Vector3(out[0], 0, out[1]).applyAxisAngle(up, turn);
-		const shift = aside.clone().multiplyScalar((i % 2 ? 1 : -1) * TUBE * 1.1).setY((i < 2 ? -1 : 1) * TUBE * 1.1);
+	ways.forEach(({ joint, over }, i) => {
+		const [from, next] = [sides[i], sides[(i + 1) % 4]];
+		const shift = aside.clone().multiplyScalar((i % 2 ? 1 : -1) * TUBE * 1.1).setY((i === 1 || i === 2 ? 1 : -1) * TUBE * 1.1);
 		const end = hole.clone().add(shift);
+		const meet = new THREE.Vector3(...joint);
+		const ahead = new THREE.Vector3(...over[0]).sub(meet).normalize();
 		const path = new THREE.CatmullRomCurve3(
 			[
-				start.clone().addScaledVector(away, -6),
-				start.clone().addScaledVector(away, 16),
+				meet,
+				meet.clone().addScaledVector(ahead, 10),
 				...over.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
-				new THREE.Vector3(74, 11, 146 - (i % 2) * 7).add(new THREE.Vector3(0, shift.y, 0)),
+				new THREE.Vector3(74, 11 + shift.y, 146 - (i % 2) * 7),
 				end.clone().addScaledVector(inwards, -30),
 				end.clone().addScaledVector(inwards, 8)
 			],
@@ -228,10 +250,22 @@ function tubes() {
 			'centripetal'
 		);
 		result.add(glass(new THREE.TubeGeometry(path, 160, TUBE, 14), '#eef1ee', 0.34, 0.6));
-		rings.push(new THREE.CylinderGeometry(5.4, 5.4, 1, 24).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, away)).translate(...start.toArray()));
+		// The short ones are softer and milky
+		for (const [outlet, out, rise] of [[from.upper, from.out, 14], [next.lower, next.out, 0]] as const) {
+			const bow = new THREE.CubicBezierCurve3(
+				outlet.clone().addScaledVector(out, -6),
+				outlet.clone().addScaledVector(out, 62).setY(outlet.y + rise),
+				meet.clone().addScaledVector(ahead, -46),
+				meet.clone().addScaledVector(ahead, 3)
+			);
+			const short = new THREE.TubeGeometry(bow, 64, TUBE + 0.9, 14);
+			result.add(glass(short, '#efe4df', 0.72, 0.6));
+		}
+		const sleeve = new THREE.CylinderGeometry(5.6, 5.6, 16, 24).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, ahead)).translate(meet.x, meet.y, meet.z);
+		result.add(glass(sleeve, '#f1efec', 0.5, 0.6));
 	});
-	rings.push(new THREE.CylinderGeometry(9.5, 9.5, 2, 32).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, inwards)).translate(...hole.toArray()));
-	return result.add(group(...rings.map((ring): [THREE.BufferGeometry, THREE.Material] => [ring, dark])));
+	darks.push(new THREE.CylinderGeometry(9.5, 9.5, 2, 32).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, inwards)).translate(hole.x, hole.y, hole.z));
+	return result.add(group(...darks.map((geometry): [THREE.BufferGeometry, THREE.Material] => [geometry, dark])));
 }
 
 /** An inflatable arm and the lever that moves it. */
