@@ -7,7 +7,7 @@ const LENGTH = 292;
 const HEIGHT = 122;
 const WIDTH = 103;
 // All ribs run from one point at the forehead to one at the back of the head, which lies higher
-const TILT = 0.19;
+const TILT = 0.24;
 const SIZE = 1.15;
 
 const RIBS = 8;
@@ -18,7 +18,7 @@ const STRIP = 34;
 // Where the ribs bend: how far to the back, how far away from the line between both points,
 // and how much further down the foam of the outer ribs reaches than their strip
 const BENDS = [
-	[0, 0.05, 0.1], [0.05, 0.27, 0.2], [0.14, 0.54, 0.2], [0.27, 0.83, 0.16], [0.42, 0.97, 0.15], [0.555, 1, 0.14],
+	[0, 0.045, 0.1], [0.02, 0.36, 0.2], [0.1, 0.66, 0.2], [0.24, 0.89, 0.16], [0.4, 0.985, 0.15], [0.555, 1, 0.14],
 	[0.64, 0.97, 0.18], [0.78, 0.83, 0.28], [0.885, 0.62, 0.42], [0.955, 0.37, 0.5], [1, 0.07, 0.5]
 ];
 // The strip across lies between these two bends
@@ -28,7 +28,9 @@ const CROSS = 5;
 function at(along: number, away: number, angle: number, depth = 0) {
 	// The inside is a smaller helmet
 	const x = (along - 0.5) * (LENGTH - depth * 1.7);
-	const y = away * (HEIGHT - depth) * Math.sin(angle);
+	// The edge is almost level above the eyes
+	const level = angle < 0 || angle > Math.PI ? 0.25 + 0.75 * THREE.MathUtils.smoothstep(along, 0, 0.3) : 1;
+	const y = away * (HEIGHT - depth) * Math.sin(angle) * level;
 	const z = away * (WIDTH - depth) * Math.cos(angle);
 	return new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 0, 1), TILT);
 }
@@ -140,7 +142,7 @@ function helmet() {
 			loft(
 				BENDS.map(([along, away]) => {
 					const wide = half(away, angle) - 0.004;
-					return [at(along, away, angle - wide, -0.1), at(along, away, angle + wide, -0.1), at(along, away, angle + wide, -1.6), at(along, away, angle - wide, -1.6)];
+					return [at(along, away, angle - wide, -0.1), at(along, away, angle + wide, -0.1), at(along, away, angle + wide, -2.6), at(along, away, angle - wide, -2.6)];
 				})
 			)
 		);
@@ -169,7 +171,7 @@ function helmet() {
 		loft(
 			edges.map((angle) => {
 				const point = (row: number[], other: number[], depth: number) => at(row[0], row[1], angle, depth).lerp(at(other[0], other[1], angle, depth), 0.04);
-				return [point(front, back, -1.2), point(back, front, -1.2), point(back, front, -3), point(front, back, -3)];
+				return [point(front, back, -2.2), point(back, front, -2.2), point(back, front, -4), point(front, back, -4)];
 			})
 		)
 	);
@@ -201,8 +203,8 @@ function helmet() {
 			const [along, away, down] = BENDS[bend];
 			const edge = LOWEST - half(away, LOWEST) - down;
 			// Out of the helmet below its edge
-			const below = [DEPTH + 5, DEPTH / 2, -3].map((depth) => at(along, away, angle(edge), depth).add(new THREE.Vector3(0, -2.5, 0)));
-			const line = curve([at(along, away, angle(0.1), DEPTH + 5), at(along, away, angle(-0.2), DEPTH + 5), ...below, flat(x * 0.9, 106), joint], 60);
+			const below = [DEPTH + 9, DEPTH / 2, -3].map((depth) => at(along, away, angle(edge), depth).add(new THREE.Vector3(0, -2.5, 0)));
+			const line = curve([at(along, away, angle(0.1), DEPTH + 10), at(along, away, angle(-0.2), DEPTH + 10), ...below, flat(x * 0.9, 106), joint], 60);
 			straps.push(band(line, lying(line), () => 15, 1.5));
 		}
 		const end = curve([joint.clone().setY(low + 2.6), flat(2, 137, 2.6), flat(-26, 143, 3.4), flat(-58, 140, 2.6), flat(-84, 132, 3)], 40);
