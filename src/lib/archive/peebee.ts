@@ -359,7 +359,15 @@ function probes() {
 			geometry.rotateZ(-0.24).translate(27, 500, 0).rotateY(angle);
 		caps.push(place(new THREE.CylinderGeometry(6.5, 6.5, 9, 18)));
 		heads.push(place(new RoundedBoxGeometry(11, 24, 11, 2, 1.2).translate(0, 16, 0)));
-		rods.push(place(new THREE.CylinderGeometry(1.8, 1.8, 74, 10).translate(0, -38, 0)));
+		// One is longer and stirs
+		const length = i === 2 ? 112 : 74;
+		rods.push(place(new THREE.CylinderGeometry(1.8, 1.8, length, 10).translate(0, -length / 2 - 1, 0)));
+		if (i !== 2) continue;
+		rods.push(place(new THREE.CylinderGeometry(3.4, 3.4, 8, 14).translate(0, -length, 0)));
+		for (let k = 0; k < 3; k++) {
+			const blade = new THREE.SphereGeometry(1, 16, 10).scale(12, 1.2, 7).rotateX(0.7).translate(13, -length, 0);
+			rods.push(place(blade.rotateY((k * Math.PI * 2) / 3)));
+		}
 	}
 	return group([mergeGeometries(caps), plain('#1b1c1f', 0.5)], [mergeGeometries(heads), SILVER], [mergeGeometries(rods), SILVER]);
 }
@@ -378,6 +386,46 @@ function lid() {
 	return group([plate, plain(BLUE, 0.38)], [mergeGeometries(rods), SILVER]);
 }
 
+// Like glass the liquid is only solid where it is blurred by the box, so that the stirrer can be seen in it
+function cloudy(geometry: THREE.BufferGeometry) {
+	const look = { map: brew(), roughness: 0.3, emissive: '#7a3c00', emissiveIntensity: 0.35 };
+	const solid = new THREE.MeshStandardMaterial({ ...look, alphaTest: 0.5 });
+	const blurred = new THREE.Mesh(geometry, solid);
+	blurred.castShadow = true;
+	blurred.onBeforeRender = (renderer) => {
+		solid.opacity = renderer.getRenderTarget() ? 1 : 0;
+	};
+	const clear = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ ...look, transparent: true, opacity: 0.5 }));
+	// Colors what is behind it before that
+	const tint = new THREE.MeshBasicMaterial({
+		color: '#f59a1c',
+		blending: THREE.MultiplyBlending,
+		premultipliedAlpha: true,
+		transparent: true,
+		depthWrite: false,
+		toneMapped: false,
+		fog: false
+	});
+	return new THREE.Group().add(blurred, new THREE.Mesh(geometry, tint), clear);
+}
+
+// Thin glass tubes in the gap between the tanks, one from the filter to the bioreactor and one to the pump
+function tubes() {
+	const over: Point[] = [[-165, 512, 28], [-165, 529, 28], [-196, 529, 7], [-196, 212, 7], [-196, 212, -7], [-196, 490, -7], [-179, 490, -23]];
+	const down: Point[] = [[-196, 77, 27], [-208, 88, 12], [-208, 470, 5], [-208, 470, -9], [-208, 150, -9], [-172, 150, -29]];
+	const filled = [
+		pipe([[-196, 262, 7], [-196, 212, 7], [-196, 212, -7], [-196, 262, -7]], 1.9, false, 7),
+		pipe(down, 1.9, false, 7)
+	];
+	const fittings = [
+		new THREE.CylinderGeometry(5.5, 5.5, 8, 16).translate(-165, 516, 28),
+		new THREE.CylinderGeometry(5, 5, 6, 16).rotateX(Math.PI / 2).translate(-196, 77, 27)
+	];
+	return group([mergeGeometries(filled), plain('#d9a21c', 0.25)], [mergeGeometries(fittings), plain('#1b1c1f', 0.5)]).add(
+		glass(mergeGeometries([pipe(over, 3.2, false, 7), pipe(down, 3.2, false, 7)]), '#e6edf0', 0.2, 0.4)
+	);
+}
+
 function tanks() {
 	const result = new THREE.Group();
 	const cone = [[0, 112], [9, 114], [12, 128], [TANK.radius - 4, 164], [TANK.radius, 178]];
@@ -388,9 +436,8 @@ function tanks() {
 		for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getY(i) - 112) / 328);
 		return geometry;
 	};
-	const amber = new THREE.MeshStandardMaterial({ map: brew(), roughness: 0.3, emissive: '#7a3c00', emissiveIntensity: 0.35 });
 	const contents: [number, THREE.Object3D][] = [
-		[-1, group([inside([...cone, [TANK.radius, 440], [0, 440]]), amber])],
+		[-1, cloudy(inside([...cone, [TANK.radius, 440], [0, 440]]))],
 		// The charcoal filter above and what has already run through it
 		[1, group([inside([...cone, [TANK.radius, 268], [0, 268]]), plain('#241a0d', 0.2)], [inside([[0, 330], [TANK.radius, 330], [TANK.radius, 470], [0, 470]]), plain('#37383b', 0.95)])]
 	];
@@ -405,7 +452,7 @@ function tanks() {
 		tank.position.set(TANK.x, 0, side * TANK.z);
 		result.add(tank);
 	}
-	return result;
+	return result.add(tubes());
 }
 
 // Pump, hoses and the drawer for the solids between the wheels
