@@ -81,14 +81,14 @@ export async function createProbe(
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
 	scene.add(glow);
 
-	type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
+	type Filling = Item[] | { items: Item[]; names: string[]; neighbours: Neighbour[] };
 	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
 		binvisible: binvisibleItems
 	};
 	const filling = (await fill[project.id]?.()) ?? [];
-	const { items, neighbours } = Array.isArray(filling) ? { items: filling, neighbours: [] } : filling;
+	const { items, names, neighbours } = Array.isArray(filling) ? { items: filling, names: [], neighbours: [] } : filling;
 	const contents = new THREE.Group();
 	contents.scale.setScalar(SCALE);
 	contents.position.y = BOX.inner.floor + 0.006;
@@ -197,7 +197,7 @@ export async function createProbe(
 		);
 	}
 
-	scene.add(label(project, number, [project.name]));
+	scene.add(label(project, number, names));
 
 	let turn = -0.5;
 	let turnTarget = -0.5;
@@ -366,7 +366,7 @@ function createShadow() {
 	return shadow;
 }
 
-function label(project: Project, number: number, names: string[]) {
+function label(project: Project, number: number, names: string[] = []) {
 	const source = document.createElement('canvas');
 	source.width = 800;
 	source.height = 400;
@@ -379,8 +379,10 @@ function label(project: Project, number: number, names: string[]) {
 	ctx.textAlign = 'right';
 	ctx.fillText(yearText(project), 752, 96);
 	ctx.textAlign = 'left';
-	ctx.font = `700 ${names.length > 1 ? 92 : 112}px Satoshi`;
-	names.forEach((name, i) => ctx.fillText(name, 44, 344 - (names.length - 1 - i) * 100, 712));
+	ctx.font = '700 112px Satoshi';
+	ctx.fillText(project.name, 44, names.length ? 256 : 344, 712);
+	ctx.font = '500 76px Satoshi';
+	ctx.fillText(names.join(', '), 48, 350, 704);
 	const map = new THREE.CanvasTexture(source);
 	map.colorSpace = THREE.SRGBColorSpace;
 	map.anisotropy = 8;

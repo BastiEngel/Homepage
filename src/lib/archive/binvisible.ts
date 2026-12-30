@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Item } from './contents';
+import { person } from './people';
 // Simplified from the CAD data in real millimeters, equal bins and concrete blocks share their geometry
 import modelUrl from './binvisible.glb?url';
 
-/** What is in another box of the project and on its label. */
+/** What is in a further box of the project and on its label. */
 export interface Neighbour {
 	names: string[];
 	content: THREE.Object3D;
@@ -26,6 +27,21 @@ const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
 	{ names: ['Highpoint', 'Signature'], places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
 	{ names: ['Trace'], places: { row: { x: 84, z: -10 } } }
 ];
+
+// People around Trace, one of them throws something in
+function people() {
+	const figures: [THREE.Object3D, Place][] = [
+		[person(1780, { right: [-20, -90, 520] }), { x: 214, z: 122, turn: Math.PI + 0.25 }],
+		[person(1690, { stride: 420, left: [50, -530, -170], right: [-50, -520, 210], dress: true }), { x: -168, z: 40, turn: 1.2 }],
+		[person(1830), { x: 10, z: -124, turn: 0.3 }]
+	];
+	return figures.map(([figure, { x, z, turn = 0 }]) => {
+		figure.position.set(x, 0, z);
+		figure.rotation.y = turn;
+		figure.scale.setScalar(SIZE);
+		return figure;
+	});
+}
 
 // The parts of Weigh and Echo in the order in which they leave the box
 const ORDER = [
@@ -81,7 +97,7 @@ function project(mesh: THREE.Mesh) {
 }
 
 /** Weigh and Echo taken apart for the main box and the contents of the two boxes below it. */
-export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: Neighbour[] }> {
+export async function binvisibleItems(): Promise<{ items: Item[]; names: string[]; neighbours: Neighbour[] }> {
 	const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl);
 	const materials: Record<string, THREE.Material> = {
 		orange: new THREE.MeshStandardMaterial({ color: '#ff7a1c', roughness: 0.38 }),
@@ -112,6 +128,7 @@ export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: Ne
 		names,
 		content: new THREE.Group().add(...Object.entries(places).map(([name, at]) => place(name, at)))
 	}));
+	neighbours[1].content.add(...people());
 	for (const [name, at] of Object.entries(MAIN)) {
 		const model = place(name, at);
 		for (const part of [...model.children]) {
@@ -125,5 +142,5 @@ export async function binvisibleItems(): Promise<{ items: Item[]; neighbours: Ne
 		const angle = Math.atan2(object.position.z, object.position.x) + ((i % 3) - 1) * 0.35;
 		return { object, away: new THREE.Vector2(Math.cos(angle), Math.sin(angle)) };
 	});
-	return { items, neighbours };
+	return { items, names: ['Weigh', 'Echo'], neighbours };
 }
