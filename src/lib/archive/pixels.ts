@@ -1,4 +1,4 @@
-// Print made of square cells, in the same block style as the keytags
+// Print made of square cells, with letters in the block style of the keytags
 
 /** Capitals and digits, 5 cells wide and 7 high, every row is one number in binary. */
 const GLYPHS: Record<string, number[]> = {
@@ -43,7 +43,10 @@ const GLYPHS: Record<string, number[]> = {
 	'/': [1, 1, 2, 4, 8, 16, 16],
 	'.': [0, 0, 0, 0, 0, 12, 12],
 	',': [0, 0, 0, 0, 12, 4, 8],
-	'+': [0, 4, 4, 31, 4, 4, 0]
+	'+': [0, 4, 4, 31, 4, 4, 0],
+	'?': [14, 17, 1, 2, 4, 0, 4],
+	':': [0, 12, 12, 0, 12, 12, 0],
+	'↑': [4, 14, 31, 4, 4, 4, 4]
 };
 
 export const textWidth = (text: string, cell: number) => (text.length * 6 - 1) * cell;
@@ -68,13 +71,6 @@ export function pixelText(
 		});
 		x += 6 * cell;
 	}
-}
-
-/** A rectangle whose corners are cut in steps. */
-export function blockRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, cell: number) {
-	ctx.fillRect(x + 2 * cell, y, width - 4 * cell, height);
-	ctx.fillRect(x + cell, y + cell, width - 2 * cell, height - 2 * cell);
-	ctx.fillRect(x, y + 2 * cell, width, height - 4 * cell);
 }
 
 // Code 39: bar and gap take turns, a 1 is a wide one
@@ -106,7 +102,8 @@ export function barcode(
 ) {
 	const bars = [...`*${text}*`].map((letter) => `${CODE_39[letter]}0`).join('');
 	const units = [...bars].reduce((sum, bar) => sum + (bar === '1' ? 2.5 : 1), 0) - 1;
-	const unit = width / units;
+	// Short codes stay narrow, scanners need the empty space beside them
+	const unit = Math.min(4.5, width / units);
 	[...bars].forEach((bar, i) => {
 		const size = unit * (bar === '1' ? 2.5 : 1);
 		if (i % 2 === 0) ctx.fillRect(Math.round(x), y, Math.round(x + size) - Math.round(x), height);
