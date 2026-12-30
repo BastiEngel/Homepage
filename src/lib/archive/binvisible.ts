@@ -25,22 +25,18 @@ const SIZE = 0.145;
 const MAIN: Record<string, Place> = { seesaw: { x: 112, z: 30 }, hopper: { x: -170, z: -100 } };
 const NEIGHBOURS: { names: string[]; places: Record<string, Place> }[] = [
 	{ names: ['Highpoint', 'Signature'], places: { poles: { x: -130, z: -30 }, sign: { x: 130, z: 30, turn: -0.35 } } },
-	{ names: ['Trace'], places: { row: { x: 84, z: -10 } } }
+	{ names: ['Trace'], places: { row: { x: -98, z: -40 } } }
 ];
 
-// People around Trace, one of them throws something in
+// Put away next to Trace, all in one line and turned the same way
 function people() {
-	const figures: [THREE.Object3D, Place][] = [
-		[person(1780, { right: [-20, -90, 520] }), { x: 214, z: 122, turn: Math.PI + 0.25 }],
-		[person(1690, { stride: 420, left: [50, -530, -170], right: [-50, -520, 210], dress: true }), { x: -168, z: 40, turn: 1.2 }],
-		[person(1830), { x: 10, z: -124, turn: 0.3 }]
-	];
-	return figures.map(([figure, { x, z, turn = 0 }]) => {
-		figure.position.set(x, 0, z);
-		figure.rotation.y = turn;
+	const figures = [person(1830), person(1690, true), person(1760)];
+	figures.forEach((figure, i) => {
+		figure.position.set(112 + i * 65, 0, 0);
+		figure.rotation.y = -0.85;
 		figure.scale.setScalar(SIZE);
-		return figure;
 	});
+	return figures;
 }
 
 // The parts of Weigh and Echo in the order in which they leave the box
