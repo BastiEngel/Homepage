@@ -5,10 +5,12 @@ import { CARD_RATIO, cardArt, drawCard, type CardArt } from './card';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
 import { binvisibleItems, type Neighbour } from './binvisible';
+import { conversationpitItems } from './conversationpit';
 import { corpusclimatisItems } from './corpusclimatis';
 import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
 import { propertygunItems } from './propertygun';
+import { ruhsteinItems } from './ruhstein';
 import { coatItems, vestItems } from './skinned';
 
 // Trial of the box of a single project, not linked anywhere
@@ -118,8 +120,10 @@ export async function createProbe(
 		pivot: pivotItems,
 		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems,
+		conversationpit: conversationpitItems,
 		corpusclimatis: corpusclimatisItems,
 		propertygun: propertygunItems,
+		ruhstein: ruhsteinItems,
 		skinned: coatItems,
 		'skinned-2': vestItems
 	};
