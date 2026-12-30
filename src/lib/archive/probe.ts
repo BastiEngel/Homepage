@@ -27,7 +27,8 @@ const GAP = 0.062;
 const FLIGHT = 1.15;
 const PROFILE_FLIGHT = 1.5;
 // Rises, unfolds, turns around once and leaves
-const UNFOLD_FLIGHT = 7.2;
+const UNFOLD_FLIGHT = 7.8;
+const UNFOLD_LEAVE = 6.7;
 // So high above the floor of the box, in millimeters, and this much has to be in view up there
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
@@ -37,6 +38,13 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const phase = (time: number, from: number, to: number) => {
 	const t = clamp((time - from) / (to - from)) ** 1.4;
 	return t * t * (3 - 2 * t);
+};
+
+// The angle of a coat: gets going softly, slows down at its back and at its front but never stops
+const whirl = (time: number) => {
+	const t = Math.max(0, time - 1.2) / 4.8;
+	const round = t < 0.4 ? (t * t) / 0.8 : t - 0.2;
+	return Math.PI * 2 * round - Math.sin(Math.PI * 4 * round) * 0.36;
 };
 
 export interface ProbeSources {
@@ -161,6 +169,8 @@ export async function createProbe(
 	const arrival = items.length ? START + items.length * GAP + flight + 0.2 : 2.4;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
+	const tilt = new THREE.Euler();
+	const leaning = new THREE.Quaternion();
 
 	// The picture of the project page lies on the floor of the box
 	const photo = poster ? await new THREE.TextureLoader().loadAsync(poster) : new THREE.Texture();
@@ -268,18 +278,20 @@ export async function createProbe(
 			if (unfold) {
 				const since = Math.max(0, time - starts[i]);
 				const { at, turn } = rest[i];
-				const leave = clamp((since - 6.2) / (UNFOLD_FLIGHT - 6.2)) ** 2;
-				unfold(clamp((since - 0.9) / 1.9), since);
-				const lift = phase(since, 0, 1.3);
+				const leave = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE)) ** 2;
+				const around = whirl(since);
+				unfold(Math.max(0, since - 0.75) / 2, since, whirl(since - 0.3) - around);
+				const lift = phase(since, 0, 1.5);
 				object.position.set(
 					at.x * (1 - lift) + away.x * leave * 1900,
 					at.y + lift * (UNFOLD_LIFT - at.y),
 					at.z + away.y * leave * 1900
 				);
-				// Stops halfway, its back is worth a look too
-				const around = phase(since, 3, 4.2) + phase(since, 4.8, 6);
-				spin.setFromAxisAngle(axis.set(0, 1, 0), around * Math.PI);
-				object.quaternion.copy(turn).multiply(spin);
+				// Leans from side to side while it turns
+				const lean = phase(since, 0.8, 2.6);
+				tilt.set(Math.sin(since * 0.9) * 0.1 * lean, 0, Math.sin(since * 1.25 - 0.6) * 0.15 * lean);
+				spin.setFromAxisAngle(axis.set(0, 1, 0), around);
+				object.quaternion.copy(turn).multiply(leaning.setFromEuler(tilt)).multiply(spin);
 				object.visible = since < UNFOLD_FLIGHT;
 				return;
 			}

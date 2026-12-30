@@ -23,7 +23,13 @@ const smooth = (value: number) => {
 	return t * t * (3 - 2 * t);
 };
 
-/** Folded twice like a letter, 0 is folded and 1 is hanging. The time lets the fabric swing. */
+// Falls open, swings a little too far and back, then comes to rest
+const drop = (value: number) => {
+	const past = Math.max(0, value - 1);
+	return 1 - smooth(value) - 0.55 * past * Math.exp(-2.4 * past) * Math.sin(past * 6);
+};
+
+/** Folded twice like a letter, 0 is folded and 1 is hanging. The time lets the fabric move. */
 function folding(geometry: THREE.BufferGeometry) {
 	const position = geometry.getAttribute('position') as THREE.BufferAttribute;
 	const { count } = position;
@@ -57,18 +63,20 @@ function folding(geometry: THREE.BufferGeometry) {
 
 	// Middle line of the fabric: height, depth and angle
 	const line = Array.from({ length: STEPS + 1 }, () => [0, 0, 0]);
-	let last = '';
+	let last: string | undefined;
 
-	return (open: number, time: number) => {
-		const state = `${open},${open > 0 ? time : 0}`;
+	return (open: number, time: number, trail: number) => {
+		const state = open > 0 ? `${open},${time},${trail}` : '';
 		if (state === last) return;
 		last = state;
 
 		// The upper fold opens first, the lower part follows
-		const first = Math.PI * (1 - smooth(open / 0.62));
-		const second = Math.PI * (1 - smooth((open - 0.3) / 0.7));
+		const first = Math.PI * drop(open / 0.68);
+		const second = Math.PI * drop((open - 0.22) / 0.78);
 		const depth = FLAT + (1 - FLAT) * smooth((open - 0.25) / 0.75);
-		const swing = Math.sin(Math.PI * Math.min(1, open)) * 0.16;
+		// Strong while it falls open, never quite still afterwards
+		const loose = smooth(open / 0.5);
+		const swing = loose * (0.09 + 0.17 * Math.exp(-1.6 * Math.max(0, open - 0.6)));
 		const step = length / STEPS;
 		let y = 0;
 		let z = 0;
@@ -77,7 +85,7 @@ function folding(geometry: THREE.BufferGeometry) {
 		for (let i = 0; i <= STEPS; i++) {
 			const at = i * step;
 			const bend = (from: number) => Math.min(1, Math.max(0, (at - from) / arc));
-			const wave = swing * (at / length) * Math.sin(at * 0.012 - time * 7);
+			const wave = swing * (at / length) * (Math.sin(at * 0.009 - time * 3.4) + 0.4 * Math.sin(at * 0.021 - time * 5.3));
 			const angle = first * bend(panel) - second * bend(panel * 2 + arc) + wave;
 			line[i][0] = y;
 			line[i][1] = z;
@@ -94,10 +102,21 @@ function folding(geometry: THREE.BufferGeometry) {
 			const to = line[Math.floor(at) + 1];
 			const part = at % 1;
 			const angle = from[2] + (to[2] - from[2]) * part;
-			const out = rest[i + 2] * depth;
-			moved[i] = rest[i];
+			// The further down, the looser it hangs
+			const down = Math.min(1, Math.max(0, rest[i + 1] / length));
+			const ripple = Math.sin(rest[i] * 0.022 + rest[i + 1] * 0.013 - time * 2.6) * 9 * loose * down;
+			const out = rest[i + 2] * depth + ripple;
+			const sway = Math.sin(time * 1.9 - down * 2.4) * 20 * loose * down * down;
+			moved[i] = rest[i] + sway;
 			moved[i + 1] = from[0] + (to[0] - from[0]) * part - Math.sin(angle) * out - middleY;
 			moved[i + 2] = from[1] + (to[1] - from[1]) * part + Math.cos(angle) * out - middleZ;
+			// Turning winds it up from the shoulders to the hem and lifts the hem outwards
+			const twist = trail * down ** 1.5;
+			const flare = 1 + Math.min(0.14, Math.abs(trail) * 0.2) * down;
+			const x = moved[i] * flare;
+			const z = moved[i + 2] * flare;
+			moved[i] = x * Math.cos(twist) + z * Math.sin(twist);
+			moved[i + 2] = z * Math.cos(twist) - x * Math.sin(twist);
 		}
 
 		normals.fill(0);
@@ -151,7 +170,7 @@ async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
 		if (child instanceof THREE.Mesh) geometry = child.geometry;
 	});
 	const unfold = folding(geometry);
-	unfold(0, 0);
+	unfold(0, 0, 0);
 	const mesh = new THREE.Mesh(geometry, fur);
 	mesh.castShadow = mesh.receiveShadow = true;
 	// Its outline changes all the time
