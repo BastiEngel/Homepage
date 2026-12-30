@@ -8,6 +8,7 @@ import { binvisibleItems, type Neighbour } from './binvisible';
 import { corpusclimatisItems } from './corpusclimatis';
 import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
+import { propertygunItems } from './propertygun';
 
 // Trial of the box of a single project, not linked anywhere
 // From one box to the one on top of it
@@ -94,7 +95,8 @@ export async function createProbe(
 		pivot: pivotItems,
 		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems,
-		corpusclimatis: corpusclimatisItems
+		corpusclimatis: corpusclimatisItems,
+		propertygun: propertygunItems
 	};
 	const art = await cardArt(project);
 	const filling = (await fill[project.id]?.()) ?? [];
