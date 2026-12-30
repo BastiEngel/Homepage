@@ -5,7 +5,7 @@ import { group, lathe, plain, type Item } from './contents';
 import { glass } from './myzelfusion';
 import { person } from './people';
 
-// Modeled after the photos of the model. The vehicle is 555 units high, it drives along x and
+// Modeled after the renderings. The vehicle is 555 units high, it drives along x and
 // stands on y = 0, the cabin is in front and the tanks are at the back.
 const SIZE = 0.58;
 // The little ones of the city model
@@ -96,25 +96,83 @@ const both = (make: (side: number) => THREE.BufferGeometry) => [make(1), make(-1
 const FRONT = 232;
 const roof = curve([[-60, 550], [0, 553], [60, 548], [120, 538], [170, 520], [205, 495], [222, 474], [FRONT, 446]]);
 const sill = curve([[-60, 178], [60, 172], [120, 158], [170, 132], [205, 108], [FRONT, 92]]);
-const half = curve([[-60, 128], [60, 127], [150, 121], [200, 114], [224, 107], [FRONT, 99]]);
+const half = curve([[-60, 128], [60, 127], [150, 125], [FRONT, 121]]);
+
+// Points along the straight edges too, at most so far apart
+const dense = (points: THREE.Vector2[], gap: number) =>
+	points.flatMap((at, i) => {
+		const next = points[(i + 1) % points.length];
+		const steps = Math.max(1, Math.round(at.distanceTo(next) / gap));
+		return Array.from({ length: steps }, (_, k) => at.clone().lerp(next, k / steps));
+	});
+
+// In front of a slanted line the sides turn towards the door
+function bevel(x: number, y: number) {
+	const beyond = x - 172 - (y - 196) * 0.113;
+	const soft = 7;
+	const run = beyond < -soft ? 0 : beyond < soft ? (beyond + soft) ** 2 / (4 * soft) : beyond;
+	return 1 - (run * 0.42) / half(x);
+}
+
+/** The outline of the cabin at x, z and y of each point. */
+function section(x: number) {
+	const [top, low] = [roof(x), sill(x)];
+	const right: [number, number, number][] = [[half(x) * 0.88, low, 22], [half(x), WAIST, 60], [half(x) * 0.86, top, 40]];
+	const left = right.map(([z, y, radius]) => [-z, y, radius] as [number, number, number]).reverse();
+	const ring = rounded([...right, ...left]).flatMap((at, i, all) => {
+		const next = all[(i + 1) % all.length];
+		// The same number everywhere, so that the sections fit together
+		return i % 9 === 8 ? Array.from({ length: 16 }, (_, k) => at.clone().lerp(next, k / 16)) : [at];
+	});
+	for (const at of ring) at.x *= bevel(x, at.y);
+	return ring;
+}
 
 /** How far the wall is from the middle. */
 function wall(x: number, y: number) {
-	const up = y > WAIST ? (0.15 * (y - WAIST)) / (roof(x) - WAIST) : (0.13 * (WAIST - y)) / (WAIST - sill(x));
-	return half(x) * (1 - up);
+	const ring = section(x);
+	for (let i = 0; i < ring.length / 2; i++) {
+		const [a, b] = [ring[i], ring[i + 1]];
+		if (a.x > 0 && b.x > 0 && a.y <= y && b.y >= y && b.y > a.y) return lerp(a.x, b.x, (y - a.y) / (b.y - a.y));
+	}
+	return 0;
+}
+
+// Where the chamfer around the side window begins, the top follows the roof
+const WINDOW = dense(rounded([[-46, 194, 20], [130, 194, 24], [167, 340, 110], [187, 480, 36], [90, 514, 90], [-46, 522, 24]]), 10);
+const CHAMFER = { width: 13, depth: 9 };
+// The part of the side that the picture with the hole covers
+const HOLE = { x: -80, y: 160, width: 320, height: 400 };
+
+function windowHole() {
+	const map = paint(1024, 1280, (ctx) => {
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, 1024, 1280);
+		ctx.fillStyle = '#000000';
+		ctx.beginPath();
+		for (const { x, y } of inset(1)) ctx.lineTo(((x - HOLE.x) / HOLE.width) * 1024, (1 - (y - HOLE.y) / HOLE.height) * 1280);
+		ctx.fill();
+		// A thin line of the wall is missing outside as well, there lies the edge of the chamfer
+		ctx.strokeStyle = '#000000';
+		ctx.lineWidth = 9;
+		ctx.closePath();
+		ctx.stroke();
+	});
+	map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+	map.colorSpace = THREE.NoColorSpace;
+	return map;
 }
 
 function cabin() {
 	const sections: number[] = [];
-	for (let x = -60; x < 200; x += 10) sections.push(x);
-	for (let i = 0; i <= 10; i++) sections.push(200 + (FRONT - 200) * Math.sin((i / 10) * Math.PI * 0.5));
+	for (let x = -60; x < 150; x += 10) sections.push(x);
+	for (let x = 150; x < 216; x += 4) sections.push(x);
+	for (let i = 0; i <= 8; i++) sections.push(216 + (FRONT - 216) * Math.sin((i / 8) * Math.PI * 0.5));
 	const positions: number[] = [];
 	const index: number[] = [];
 	let count = 0;
 	for (const x of sections) {
-		const [top, low] = [roof(x), sill(x)];
-		const right: [number, number, number][] = [[wall(x, low), low, 26], [half(x), WAIST, 40], [wall(x, top), top, 46]];
-		const ring = rounded([...right, ...right.map(([z, y, r]) => [-z, y, r] as [number, number, number]).reverse()]);
+		const ring = section(x);
 		count = ring.length;
 		for (const { x: z, y } of ring) positions.push(x, y, z);
 	}
@@ -134,32 +192,36 @@ function cabin() {
 			index.push(...(flip ? [middle, a, b] : [middle, b, a]));
 		}
 	}
+	const uv: number[] = [];
+	for (let i = 0; i < positions.length; i += 3) uv.push((positions[i] - HOLE.x) / HOLE.width, (positions[i + 1] - HOLE.y) / HOLE.height);
 	const geometry = new THREE.BufferGeometry();
 	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
 	geometry.setIndex(index);
 	geometry.computeVertexNormals();
 	return geometry;
 }
 
-// Lies on the wall, each ring is a scale of the outline and a distance from the wall
-function onWall(side: number, corners: [number, number, number][], rings: [number, number][]) {
-	// Enough points to follow the bend of the wall along the straight edges
-	const outline = rounded(corners).flatMap((at, i, all) => {
-		const next = all[(i + 1) % all.length];
-		const steps = Math.max(1, Math.round(at.distanceTo(next) / 12));
-		return Array.from({ length: steps }, (_, k) => at.clone().lerp(next, k / steps));
+// The outline of the window, so far inside
+function inset(distance: number) {
+	return WINDOW.map((at, i) => {
+		const along = WINDOW[(i + 1) % WINDOW.length].clone().sub(WINDOW.at(i - 1)!).normalize();
+		return new THREE.Vector2(at.x - along.y * distance, at.y + along.x * distance);
 	});
-	const middle = new THREE.Box2().setFromPoints(outline).getCenter(new THREE.Vector2());
+}
+
+// A surface between rings around the window, each is so far inside, scaled and in front of the wall
+function around(side: number, rings: [number, number, number][]) {
 	const positions: number[] = [];
 	const index: number[] = [];
-	for (const [scale, out] of rings) {
-		for (const at of outline) {
-			const x = lerp(middle.x, at.x, scale);
-			const y = lerp(middle.y, at.y, scale);
+	const middle = new THREE.Vector2(62, 350);
+	for (const [distance, scale, out] of rings) {
+		for (const at of inset(distance)) {
+			const { x, y } = at.sub(middle).multiplyScalar(scale).add(middle);
 			positions.push(x, y, side * (wall(x, y) + out));
 		}
 	}
-	const count = outline.length;
+	const count = WINDOW.length;
 	for (let s = 0; s < rings.length - 1; s++) {
 		for (let i = 0; i < count; i++) {
 			const [a, b] = [s * count + i, s * count + ((i + 1) % count)];
@@ -174,13 +236,18 @@ function onWall(side: number, corners: [number, number, number][], rings: [numbe
 }
 
 // A plate with round corners in front of the door
-function plate(width: number, low: number, high: number, radius: number, out: number, z = 0) {
-	const shape = new THREE.Shape(
-		rounded([[-width / 2, low, radius], [width / 2, low, radius], [width / 2, high, radius], [-width / 2, high, radius]])
-	);
-	return new THREE.ExtrudeGeometry(shape, { depth: out + 8, bevelEnabled: true, bevelSize: 1.2, bevelThickness: 1.2, bevelSegments: 2 })
-		.rotateY(Math.PI / 2)
-		.translate(FRONT - 9, 0, z);
+function plate(width: number, low: number, high: number, radius: number, out: number, gap = 0) {
+	const outline = (more: number) =>
+		rounded([
+			[-width / 2 - more, low - more, radius + more],
+			[width / 2 + more, low - more, radius + more],
+			[width / 2 + more, high + more, radius + more],
+			[-width / 2 - more, high + more, radius + more]
+		]);
+	const shape = new THREE.Shape(outline(gap));
+	// Only the thin line around it
+	if (gap) shape.holes.push(new THREE.Path(outline(0)));
+	return new THREE.ExtrudeGeometry(shape, { depth: out + 9, bevelEnabled: false }).rotateY(Math.PI / 2).translate(FRONT - 9, 0, 0);
 }
 
 function cabinParts(): Part[] {
@@ -188,22 +255,26 @@ function cabinParts(): Part[] {
 	const door = new THREE.MeshStandardMaterial({ color: '#c3c1bf', roughness: 0.42, metalness: 0.4 });
 	const frosted = new THREE.MeshStandardMaterial({ color: '#d9dcde', roughness: 0.55, metalness: 0.15 });
 	const lamp = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.7 });
-	const pane: [number, number, number][] = [[-38, 200, 22], [132, 200, 26], [186, 478, 44], [-38, 520, 26]];
+	// The window lies deeper, only a chamfer leads down to it
+	const pierced = silver.clone();
+	pierced.alphaMap = windowHole();
+	pierced.alphaTest = 0.5;
+	const { width, depth } = CHAMFER;
+	const chamfers = both((side) => around(side, [[0, 1, 0], [width, 1, -depth]]));
+	const lips = both((side) => around(side, [[-4, 1, 0.25], [0, 1, 0]]));
+	const panes = both((side) => around(side, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [width, scale, -depth])));
 	const base = new RoundedBoxGeometry(196, 128, 188, 4, 14).translate(FRONT - 98 - 1, 118, 0);
 	return [
-		[cabin(), silver],
-		[mergeGeometries([base, ...both((side) => onWall(side, pane, [[1.1, -1], [1.06, 7], [1.01, 7], [0.98, 3.5]]))].map((g) => (g.index ? g.toNonIndexed() : g)).map(bare)), silver],
-		[mergeGeometries(both((side) => onWall(side, pane, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [scale * 0.99, 4])))), frosted],
-		[plate(172, 62, 436, 26, 1.5), door],
-		[plate(134, 206, 420, 16, 3), new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.16 })],
+		[cabin(), pierced],
+		[base, silver],
+		[mergeGeometries([...lips, ...chamfers]), silver],
+		[mergeGeometries(panes), frosted],
+		// Flush with the front, there is only a thin gap around it
+		[plate(172, 62, 436, 26, 1.4, 1.3), plain('#2b2b2d', 0.8)],
+		[plate(172, 62, 436, 26, 1.4), door],
+		[plate(134, 206, 420, 16, 2.8), new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.16 })],
 		[mergeGeometries(both((side) => new RoundedBoxGeometry(6, 104, 5, 3, 2.4).translate(FRONT - 2, 178, side * 93))), lamp]
 	];
-}
-
-// Only what all geometries have in common can be merged
-function bare(geometry: THREE.BufferGeometry) {
-	geometry.deleteAttribute('uv');
-	return geometry;
 }
 
 // ── Frame at the back ─────────────────────────────────────────────────────
@@ -277,6 +348,36 @@ function brew() {
 	});
 }
 
+const SILVER = new THREE.MeshStandardMaterial({ color: '#c9ccd0', roughness: 0.3, metalness: 0.6 });
+
+// Four of them reach into the liquid through the necks of the bioreactor
+function probes() {
+	const [caps, heads, rods]: THREE.BufferGeometry[][] = [[], [], []];
+	for (let i = 0; i < 4; i++) {
+		const angle = Math.PI / 4 + (i * Math.PI) / 2;
+		const place = (geometry: THREE.BufferGeometry) =>
+			geometry.rotateZ(-0.24).translate(27, 500, 0).rotateY(angle);
+		caps.push(place(new THREE.CylinderGeometry(6.5, 6.5, 9, 18)));
+		heads.push(place(new RoundedBoxGeometry(11, 24, 11, 2, 1.2).translate(0, 16, 0)));
+		rods.push(place(new THREE.CylinderGeometry(1.8, 1.8, 74, 10).translate(0, -38, 0)));
+	}
+	return group([mergeGeometries(caps), plain('#1b1c1f', 0.5)], [mergeGeometries(heads), SILVER], [mergeGeometries(rods), SILVER]);
+}
+
+// Closes the filter, long rods with nuts at their ends hold it together
+function lid() {
+	const radius = TANK.radius + 9;
+	const plate = lathe([[0, 498], [radius - 1, 498], [radius, 499], [radius, 511], [radius - 1, 512], [0, 512]], 56);
+	const rods: THREE.BufferGeometry[] = [];
+	for (let i = 0; i < 4; i++) {
+		const angle = Math.PI / 4 + (i * Math.PI) / 2;
+		const [x, z] = [Math.cos(angle) * (radius - 4.5), Math.sin(angle) * (radius - 4.5)];
+		rods.push(new THREE.CylinderGeometry(1.8, 1.8, 336, 10).translate(x, 350, z));
+		rods.push(new THREE.CylinderGeometry(4, 4, 5, 6).translate(x, 514.5, z));
+	}
+	return group([plate, plain(BLUE, 0.38)], [mergeGeometries(rods), SILVER]);
+}
+
 function tanks() {
 	const result = new THREE.Group();
 	const cone = [[0, 112], [9, 114], [12, 128], [TANK.radius - 4, 164], [TANK.radius, 178]];
@@ -294,22 +395,13 @@ function tanks() {
 		[1, group([inside([...cone, [TANK.radius, 268], [0, 268]]), plain('#241a0d', 0.2)], [inside([[0, 330], [TANK.radius, 330], [TANK.radius, 470], [0, 470]]), plain('#37383b', 0.95)])]
 	];
 	for (const [side, content] of contents) {
-		const top = side < 0 ? [[TANK.radius, 468], [TANK.radius - 5, 488], [22, 502], [20, 512], [0, 512]] : [[TANK.radius, 506], [0, 506]];
+		const top = side < 0 ? [[TANK.radius, 468], [TANK.radius - 5, 488], [22, 502], [20, 512], [0, 512]] : [[TANK.radius, 500]];
 		const tank = new THREE.Group().add(content, glass(lathe([...cone, ...top], 48), '#e6edf0', 0.14, 0.3));
 		// Clamped to the frame
-		const rings = [186, side < 0 ? 452 : 344, ...(side < 0 ? [] : [504])];
+		const rings = [186, side < 0 ? 452 : 344];
 		const bands = rings.map((y) => lathe([[TANK.radius + 0.5, y - 6], [TANK.radius + 4, y - 6], [TANK.radius + 4, y + 6], [TANK.radius + 0.5, y + 6]], 48));
 		tank.add(group([mergeGeometries(bands), plain(BLUE, 0.38)]));
-		const caps: THREE.BufferGeometry[] = [];
-		const rods: THREE.BufferGeometry[] = [];
-		for (let i = 0; i < 4; i++) {
-			const angle = Math.PI / 4 + (i * Math.PI) / 2;
-			const [x, z] = [Math.cos(angle), Math.sin(angle)];
-			if (side < 0) caps.push(new THREE.CylinderGeometry(6, 6, 20, 14).rotateZ(-x * 0.35).rotateX(z * 0.35).translate(x * 28, 507, z * 28));
-			else rods.push(new THREE.CylinderGeometry(1.7, 1.7, 320, 8).translate(x * (TANK.radius + 2), 345, z * (TANK.radius + 2)));
-		}
-		if (caps.length) tank.add(group([mergeGeometries(caps), plain('#1b1c1f', 0.5)]));
-		if (rods.length) tank.add(group([mergeGeometries(rods), plain('#aeb3b7', 0.3)]));
+		tank.add(side < 0 ? probes() : lid());
 		tank.position.set(TANK.x, 0, side * TANK.z);
 		result.add(tank);
 	}
