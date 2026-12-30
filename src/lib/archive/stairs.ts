@@ -5,6 +5,7 @@ import { BOX } from './eurobox';
 import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './filled-box';
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
+import { createLightRooms, type LightRooms } from './light-room';
 
 // The boxes of the archive on a stair of light that comes down towards the viewer
 export interface ArchiveBox {
@@ -24,12 +25,8 @@ const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
 const FRAME = { every: 3, height: 2.6 };
 // Stands next to the box before it instead of below, the two belong together
 const BESIDE = 'skinned';
-// More light far behind the boxes, each one winds down along the stair at its own distance
-const SNAKES = [
-	{ back: 7.5, x: [-7, -2.5, -5, -8, -3.5] },
-	{ back: 9, x: [6, 2, 7.5, 4] },
-	{ back: 11, x: [-1, 5, -6, 0.5, 9, -4] }
-];
+// Three steps of the stair share a room, its wall is behind the first box and its floor below the last
+const ROOM = { steps: 3, back: 3.2, up: 1.2, width: 6, narrow: 2.7 };
 // Only what is close enough to be seen is drawn and filled
 const NEAR = 4;
 const FILLED = 3;
@@ -38,12 +35,12 @@ const AROUND = -0.42;
 const TIP = 0.3;
 const HOVER = 0.09;
 // Everything else goes down so far while a box is open
-const SINK = 26;
+const SINK = 34;
 // The things fly back into the box in this time, in seconds
 const CLOSING = 1.3;
 
-const DAY = { room: '#b3babf', sky: 0.95, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.055, metal: 0.45 };
-const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.2, metal: 0.42 };
+const DAY = { room: '#b3babf', sky: 0.95, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff' };
+const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#a9bfee' };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -93,7 +90,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	// ── Way ───────────────────────────────────────────────────────────────
 
 	let path: LightPath | undefined;
-	let snakes: LightPath[] = [];
+	let rooms: LightRooms | undefined;
 	let narrow: boolean | undefined;
 	let look = DAY;
 
@@ -160,38 +157,26 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		path.setLook(look);
 		boxes.forEach((box, i) => (box.lit = path!.lengths[corners[i] - 1]));
 		scene.add(path.group);
-		for (const snake of snakes) {
-			scene.remove(snake.group);
-			snake.dispose();
+		if (rooms) {
+			scene.remove(rooms.mesh);
+			rooms.dispose();
 		}
-		snakes = SNAKES.map(({ back, x }) => wind(back, x, -y + 8));
-		setSnakes();
-		scene.add(...snakes.map(({ group }) => group));
+		rooms = createLightRooms(roomCorners(), narrow ? ROOM.narrow : ROOM.width);
+		rooms.setColor(look.lines);
+		scene.add(rooms.mesh);
 	}
 
-	// Across, down and towards the viewer, over and over
-	function wind(back: number, across: number[], depth: number) {
-		const points: THREE.Vector3[] = [];
-		const slope = FORWARD / DOWN;
-		let [x, y] = [across[0], 9];
-		for (let i = 1; y > -depth; i++) {
-			const z = -y * slope - back;
-			points.push(new THREE.Vector3(x, y, z));
-			x = across[i % across.length] * (narrow ? 0.45 : 1);
-			points.push(new THREE.Vector3(x, y, z));
-			y -= 2.5 + (i % 3) * 1.3;
-			points.push(new THREE.Vector3(x, y, z));
+	// The corners of the rooms, also of some that are above the first box and below the last
+	function roomCorners() {
+		const steps = boxes.filter(({ at }, i) => !i || at.y !== boxes[i - 1].at.y).map(({ at }) => at);
+		const end = steps[steps.length - 1];
+		const result: { y: number; z: number }[] = [];
+		for (let i = -ROOM.steps; i < steps.length + 2 * ROOM.steps; i += ROOM.steps) {
+			const at = steps[i] ?? (i < 0 ? steps[0] : end);
+			const beyond = i < 0 ? i : Math.max(0, i - steps.length + 1);
+			result.push({ y: at.y - beyond * DOWN + ROOM.up, z: at.z + beyond * FORWARD - ROOM.back });
 		}
-		const snake = createLightPath(points, environment);
-		snake.light(1e4);
-		return snake;
-	}
-
-	function setSnakes() {
-		for (const snake of snakes) {
-			snake.setLook({ ...look, air: look.air * 0.4 });
-			snake.setFog(fog.near, fog.far);
-		}
+		return result;
 	}
 
 	// ── Movement ──────────────────────────────────────────────────────────
@@ -266,7 +251,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		const length = lerp(boxes[index].lit, boxes[next].lit, t) + EDGE.x * 2;
 		path!.light(length);
 		const sink = SINK * rise;
-		for (const { group } of [path!, ...snakes]) group.position.y = -sink;
+		path!.group.position.y = rooms!.mesh.position.y = -sink;
 
 		sun.target.position.copy(point);
 		sun.position.set(-4, 8, 3).add(point);
@@ -393,10 +378,9 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			build(camera.aspect < 1);
 			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);
-			fog.near = distance + 1.5;
-			fog.far = distance + 13;
+			fog.near = distance + 4;
+			fog.far = distance + 24;
 			path!.setFog(fog.near, fog.far);
-			setSnakes();
 			renderer.setSize(width, height, false);
 			wake();
 		},
@@ -409,7 +393,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
 			path?.setLook(look);
-			setSnakes();
+			rooms?.setColor(look.lines);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
 			wake();
@@ -446,7 +430,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			cancelAnimationFrame(frame);
 			frame = -1;
 			path?.dispose();
-			for (const snake of snakes) snake.dispose();
+			rooms?.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}
