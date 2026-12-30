@@ -5,6 +5,7 @@ import { CARD_RATIO, cardArt, drawCard, type CardArt } from './card';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
 import { binvisibleItems, type Neighbour } from './binvisible';
+import { corpusclimatisItems } from './corpusclimatis';
 import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
 
@@ -92,7 +93,8 @@ export async function createProbe(
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
 		myzelfusion: myzelfusionItems,
-		binvisible: binvisibleItems
+		binvisible: binvisibleItems,
+		corpusclimatis: corpusclimatisItems
 	};
 	const art = await cardArt(project);
 	const filling = (await fill[project.id]?.()) ?? [];
