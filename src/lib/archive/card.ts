@@ -57,6 +57,23 @@ const isLand = (north: number, east: number) => {
 	return !!(parseInt(LAND[row][column >> 2], 16) & (8 >> (column & 3)));
 };
 
+// The same in the blocks of the globe
+function drawPixels(ctx: CanvasRenderingContext2D, icon: HTMLImageElement, x: number, y: number, size: number, color: string) {
+	const cell = CELL / 2;
+	const count = Math.round(size / cell);
+	const small = document.createElement('canvas');
+	small.width = small.height = count;
+	const ink = small.getContext('2d', { willReadFrequently: true })!;
+	drawIcon(ink, icon, count / 2, count / 2, count, color);
+	const { data } = ink.getImageData(0, 0, count, count);
+	const [left, top] = [x, y].map((middle) => Math.round((middle - size / 2) / cell) * cell);
+	ctx.fillStyle = color;
+	for (let i = 0; i < count * count; i++) {
+		if (data[i * 4 + 3] > 115) ctx.fillRect(left + (i % count) * cell, top + Math.floor(i / count) * cell, cell, cell);
+	}
+	ctx.fillStyle = INK;
+}
+
 // The side of the earth where the project was made, with a dot on the place
 function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, place: { north: number; east: number }) {
 	const cell = CELL / 2;
@@ -174,7 +191,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	const top = 40.8;
 	const bottom = 73;
 	fill(LEFT, top, 34, bottom - top);
-	if (icon) drawIcon(ctx, icon, 19 * CELL, ((top + bottom) / 2) * CELL, 26 * CELL, PAPER);
+	if (icon) drawPixels(ctx, icon, 19 * CELL, ((top + bottom) / 2) * CELL, 22 * CELL, PAPER);
 	if (place) {
 		const dot = globe(ctx, 38 * CELL, 42.4 * CELL, 29 * CELL, place);
 		// Two lines across the whole field aim at the place
