@@ -202,11 +202,12 @@ export function ruhsteinItems(): Item[] {
 	standing.position.set(144, 75 + HEIGHT / 2, 62);
 	const rising = stone(paint(concrete), 0.8, 0.8, [-182, 0, 8], [0, -0.35, -0.85]);
 	const lying = stone(paint(printed), 0.42, 0, [-170, 0, 124], [0, 0.12, -1.43]);
+	// The one on top goes first
 	return [
-		{ object: lying, away: new THREE.Vector2(-0.3, 1).normalize() },
+		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize(), profile: true },
 		{ object: rising, away: new THREE.Vector2(-1, 0.2).normalize() },
-		{ object: block, away: new THREE.Vector2(1, 0.4).normalize() },
-		{ object: mat, away: new THREE.Vector2(-0.2, -1).normalize() },
-		{ object: standing, away: new THREE.Vector2(0.9, 0.5).normalize(), focus: true }
+		{ object: lying, away: new THREE.Vector2(-0.3, 1).normalize() },
+		{ object: block, away: new THREE.Vector2(1, 0), wait: 0.15 },
+		{ object: mat, away: new THREE.Vector2(-0.2, -1).normalize() }
 	];
 }

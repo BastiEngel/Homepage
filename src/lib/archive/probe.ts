@@ -9,6 +9,7 @@ import { conversationpitItems } from './conversationpit';
 import { corpusclimatisItems } from './corpusclimatis';
 import { myzelfusionItems } from './myzelfusion';
 import { pivotItems } from './pivot';
+import { pneuItems } from './pneu';
 import { propertygunItems } from './propertygun';
 import { ruhsteinItems } from './ruhstein';
 import { coatItems, vestItems } from './skinned';
@@ -35,11 +36,6 @@ const UNFOLD_LEAVE = 6.5;
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
 const UNFOLD_CLOSER = 1700;
-// Rises into the middle, turns around once and leaves
-const FOCUS_FLIGHT = 5;
-const FOCUS_LEAVE = 4;
-// So far away from the camera, in millimeters
-const FOCUS_DISTANCE = 720;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 // Starts slowly, gets faster and stops softly
@@ -116,15 +112,14 @@ export async function createProbe(
 	if (project.id === 'pivot') glow.position.set(0.95, BOX.height * 0.6, 0.55);
 	// The white mushroom would fly right through it
 	if (project.id === 'myzelfusion') glow.position.set(-0.32, BOX.height * 0.88, 0.2);
-	const lamp = glow.position.clone();
 	let shine = 1;
-	let sunshine = 1;
 	scene.add(glow);
 
 	type Filling = Item[] | { items: Item[]; names: string[]; neighbours: Neighbour[] };
 	const fill: Record<string, () => Filling | Promise<Filling>> = {
 		'kick-and-vote': workshopItems,
 		pivot: pivotItems,
+		pneu: pneuItems,
 		myzelfusion: myzelfusionItems,
 		binvisible: binvisibleItems,
 		conversationpit: conversationpitItems,
@@ -181,13 +176,14 @@ export async function createProbe(
 	}
 
 	const rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
+	// Some wait until the way is free
+	let wait = 0;
 	// The first ones take their time, then they follow faster and faster
-	const starts = items.map((_, i) => START + items.length * GAP * (i / items.length) ** 0.7);
+	const starts = items.map((item, i) => START + items.length * GAP * (i / items.length) ** 0.7 + (wait += item.wait ?? 0));
 	// The camera waits above the box until it's almost empty and arrives at the picture then
 	const unfolds = items.some(({ unfold }) => unfold);
-	const focuses = items.some(({ focus }) => focus);
-	const flight = unfolds ? UNFOLD_FLIGHT : focuses ? FOCUS_FLIGHT : FLIGHT;
-	const arrival = items.length ? START + items.length * GAP + flight + 0.2 : 2.4;
+	const flight = unfolds ? UNFOLD_FLIGHT : FLIGHT;
+	const arrival = items.length ? START + items.length * GAP + wait + flight + 0.2 : 2.4;
 	const axis = new THREE.Vector3();
 	const spin = new THREE.Quaternion();
 	const tilt = new THREE.Euler();
@@ -260,16 +256,11 @@ export async function createProbe(
 	let opening: { time: number; done: (video?: HTMLVideoElement) => void } | undefined;
 	camera.rotation.order = 'YXZ';
 
-	// Half of what the camera sees one unit away from it
-	const halfWidth = () => Math.tan((FOV * Math.PI) / 360) * camera.aspect;
-	// Up there it sees the whole box
-	const overview = () => BOX.height + (BOX.width * 0.6) / halfWidth();
-
 	// Circles around a point, which unlike lookAt also works straight from above
 	function placeCamera(time: number) {
-		const half = halfWidth();
+		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
-		const rise = phase(time, 0.3, unfolds || focuses ? 2.6 : arrival - 0.9);
+		const rise = phase(time, 0.3, unfolds ? 2.6 : arrival - 0.9);
 		const dive = stay ? 0 : phase(time, arrival - 1.15, arrival);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
@@ -277,7 +268,7 @@ export async function createProbe(
 
 		const around = turn * (1 - rise);
 		const down = lerp(Math.atan2(1.6, distance), Math.PI / 2, rise);
-		let above = overview();
+		let above = BOX.height + (BOX.width * 0.6) / half;
 		if (unfolds) {
 			const view = Math.tan((FOV * Math.PI) / 360) * Math.min(1, camera.aspect);
 			const high = (UNFOLD_LIFT + UNFOLD_VIEW / 2 / view) * SCALE;
@@ -300,7 +291,7 @@ export async function createProbe(
 		const back = phase(time, 0.4, 1.4);
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
-		items.forEach(({ object, away, profile, focus, unfold }, i) => {
+		items.forEach(({ object, away, profile, unfold }, i) => {
 			if (unfold) {
 				const since = Math.max(0, time - starts[i]);
 				const { at, turn } = rest[i];
@@ -329,39 +320,16 @@ export async function createProbe(
 				glow.intensity = shine * (1 - phase(since, 0, 0.25) * (1 - phase(since, UNFOLD_LEAVE, UNFOLD_FLIGHT)));
 				return;
 			}
-			if (focus) {
-				const since = Math.max(0, time - starts[i]);
-				const { at, turn } = rest[i];
-				const lift = phase(since, 0, 1.7);
-				const out = clamp((since - FOCUS_LEAVE) / (FOCUS_FLIGHT - FOCUS_LEAVE));
-				const leave = out * out * (2.3 * out - 1.3);
-				// First out of the box, then into the middle
-				const aside = 1 - phase(since, 0.35, 1.7);
-				const high = (overview() - contents.position.y) / SCALE - FOCUS_DISTANCE;
-				object.position.set(at.x * aside + away.x * out ** 3 * 420, at.y + lift * (high - at.y) + leave * FOCUS_DISTANCE, at.z * aside + away.y * out ** 3 * 420);
-				// Upright in the picture, a bit tilted so that it looks less like a drawing
-				const upright = phase(since, 0.4, 1.8);
-				tilt.set((-Math.PI / 2 + 0.16) * upright - leave * 0.5, 0, 0.1 * upright);
-				spin.setFromAxisAngle(axis.set(0, 1, 0), Math.PI * 2 * phase(since, 0.3, FOCUS_FLIGHT + 0.6) * 1.15);
-				object.quaternion.setFromEuler(tilt).multiply(turn).multiply(spin);
-				object.visible = since < FOCUS_FLIGHT;
-				// The light comes from the side then, so that its shape is visible
-				const show = phase(since, 0.3, 1.5) * (1 - phase(since, FOCUS_LEAVE + 0.4, FOCUS_FLIGHT));
-				const { x, y, z } = object.position;
-				glow.position.lerpVectors(lamp, axis.set(x + 330, y + 130, z - 170).multiplyScalar(SCALE).add(contents.position), show);
-				glow.intensity = THREE.MathUtils.lerp(shine, 4, show);
-				sun.intensity = sunshine * (1 - 0.75 * show);
-				return;
-			}
 			const t = clamp((time - starts[i]) / (profile ? PROFILE_FLIGHT : FLIGHT));
-			// Up over the edge first, then faster and faster away
-			const lift = phase(t, 0, 0.75);
-			const leave = clamp((t - 0.42) / 0.58) ** 2;
+			// Up over the edge first, then faster and faster away, otherwise it would go through the wall
+			const lift = phase(t, 0, profile ? 0.55 : 0.75);
+			const leave = clamp((t - 0.55) / 0.45) ** 2;
 			const { at, turn } = rest[i];
 			object.position.set(at.x + away.x * leave * 1700, at.y + lift * (480 + ((i * 83) % 170)), at.z + away.y * leave * 1700);
-			// Tumbles in the direction it flies, each at its own speed
-			spin.setFromAxisAngle(axis.set(away.y, 0, -away.x), t * t * (1.2 + ((i * 0.9) % 2)));
-			if (profile) object.quaternion.slerpQuaternions(turn, camera.quaternion, phase(t, 0.05, 0.4));
+			// Tumbles in the direction it flies, each at its own speed and only when it has room for that
+			const tumble = clamp((t - 0.35) / 0.65) ** 2;
+			spin.setFromAxisAngle(axis.set(away.y, 0, -away.x), tumble * (1.2 + ((i * 0.9) % 2)));
+			if (profile) object.quaternion.slerpQuaternions(turn, camera.quaternion, phase(t, 0.3, 0.65));
 			else object.quaternion.copy(turn).premultiply(spin);
 			object.visible = t < 1;
 		});
@@ -428,7 +396,7 @@ export async function createProbe(
 			fog.color.copy(room);
 			ground.color.set(look.floor);
 			sky.intensity = look.sky;
-			sun.intensity = sunshine = look.sun;
+			sun.intensity = look.sun;
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
 			glow.intensity = shine = look.glow;

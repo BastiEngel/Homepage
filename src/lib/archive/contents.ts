@@ -12,8 +12,8 @@ export interface Item {
 	away: THREE.Vector2;
 	/** Turns its side to the camera on the way out instead of tumbling, and takes more time. */
 	profile?: boolean;
-	/** Comes close to the camera in the middle of the picture and turns around its upright axis once, before it leaves. */
-	focus?: boolean;
+	/** Leaves so many seconds later than usual, so that it doesn't fly through the ones before it. */
+	wait?: number;
 	/** Shows itself above the box before it leaves, folded at 0 seconds. The matrix is where it is by then. */
 	unfold?: (time: number, matrix: THREE.Matrix4) => void;
 }
