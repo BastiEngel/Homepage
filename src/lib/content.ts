@@ -1,9 +1,10 @@
 import { base } from '$app/paths';
-import type { Project, Site } from '$lib/types';
+import type { Box, Project, Site } from '$lib/types';
 import content from './generated/content.json';
 
 export const site: Site = content.site;
 export const projects = content.projects as Project[];
+export const boxes = content.boxes as Box[];
 export const archive = content.archive as Project;
 export const about = content.about as Project;
 

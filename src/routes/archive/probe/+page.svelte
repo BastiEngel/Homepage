@@ -3,7 +3,7 @@
 	import { base } from '$app/paths';
 	import Nav from '$lib/components/Nav.svelte';
 	import { handOver } from '$lib/archive/handoff';
-	import { largest, projects } from '$lib/content';
+	import { boxes, largest, projects } from '$lib/content';
 	import { yearValue } from '$lib/archive/label';
 	import type { createProbe } from '$lib/archive/probe';
 
@@ -12,6 +12,10 @@
 	let over = $state(false);
 	let id = '';
 	let opening = false;
+	let hasPage = true;
+	let opened = false;
+	let number = 0;
+	let count = 0;
 
 	function onPointer(event: PointerEvent) {
 		const { clientWidth, clientHeight } = canvas;
@@ -19,7 +23,12 @@
 	}
 
 	async function open(event: MouseEvent) {
-		if (opening || !probe) return;
+		if (!probe) return;
+		if (opened) {
+			opening = opened = false;
+			return probe.close();
+		}
+		if (opening) return;
 		onPointer(event as PointerEvent);
 		if (!over) return;
 		opening = true;
@@ -28,7 +37,14 @@
 			const video = await probe.open();
 			if (video) handOver(id, video);
 		}
-		location.assign(`${base}/projects/${id}`);
+		if (hasPage) location.assign(`${base}/projects/${id}`);
+		else opened = true;
+	}
+
+	// Left and right lead to the box before and after this one
+	function onKey({ key }: KeyboardEvent) {
+		const next = number + (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0);
+		if (next !== number && next > 0 && next <= count) location.search = `?n=${next}`;
 	}
 
 	// The browser's back button can bring this page back as it was left
@@ -40,14 +56,19 @@
 
 	onMount(() => {
 		let destroyed = false;
-		const oldestFirst = [...projects].sort((a, b) => yearValue(a) - yearValue(b));
-		const number = Number(new URLSearchParams(location.search).get('n')) || oldestFirst.length;
+		const oldestFirst = [...projects, ...boxes].sort((a, b) => yearValue(a) - yearValue(b));
+		count = oldestFirst.length;
+		number = Number(new URLSearchParams(location.search).get('n')) || count;
 		const project = oldestFirst[number - 1];
 		id = project.id;
-		const isVideo = project.coverType === 'video';
+		const page = projects.find(({ id }) => id === project.id);
+		hasPage = !!page;
+		const isVideo = page?.coverType === 'video';
+		const poster = isVideo ? page?.tile : (page?.cover ?? project.tile);
 		const sources = {
-			poster: largest(isVideo ? project.tile : project.cover),
-			video: isVideo ? base + project.cover : undefined
+			poster: poster && largest(poster),
+			video: isVideo ? base + page?.cover : undefined,
+			stay: !hasPage
 		};
 		const darkMode = matchMedia('(prefers-color-scheme: dark)');
 		const updateColors = () => probe?.setDark(darkMode.matches);
@@ -72,7 +93,7 @@
 
 <svelte:head><meta name="robots" content="noindex" /></svelte:head>
 
-<svelte:window onpageshow={onPageShow} />
+<svelte:window onpageshow={onPageShow} onkeydown={onKey} />
 
 <Nav />
 

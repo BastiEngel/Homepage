@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Project } from '$lib/types';
+import type { Box, Project } from '$lib/types';
 import { yearText } from './label';
 import { BOX, SCALE, createEurobox } from './eurobox';
 import { workshopItems, type Item } from './contents';
@@ -32,15 +32,17 @@ const phase = (time: number, from: number, to: number) => {
 };
 
 export interface ProbeSources {
-	poster: string;
+	poster?: string;
 	video?: string;
+	/** Without a project page the camera stays above the open box. */
+	stay?: boolean;
 }
 
 export async function createProbe(
 	canvas: HTMLCanvasElement,
-	project: Project,
+	project: Project | Box,
 	number: number,
-	{ poster, video: videoSrc }: ProbeSources
+	{ poster, video: videoSrc, stay }: ProbeSources
 ) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -148,7 +150,7 @@ export async function createProbe(
 	const spin = new THREE.Quaternion();
 
 	// The picture of the project page lies on the floor of the box
-	const photo = await new THREE.TextureLoader().loadAsync(poster);
+	const photo = poster ? await new THREE.TextureLoader().loadAsync(poster) : new THREE.Texture();
 	photo.colorSpace = THREE.SRGBColorSpace;
 	photo.anisotropy = 8;
 	const print = new THREE.MeshBasicMaterial({ map: photo, toneMapped: false, fog: false });
@@ -156,13 +158,14 @@ export async function createProbe(
 	picture.rotation.x = -Math.PI / 2;
 	picture.position.y = BOX.inner.floor + 0.003;
 	picture.renderOrder = 11;
+	picture.visible = !!poster;
 	let ratio = 1;
 	function fit(width: number, height: number) {
 		ratio = width / height;
 		picture.scale.x = Math.min(BOX.inner.width, BOX.inner.depth * ratio);
 		picture.scale.y = picture.scale.x / ratio;
 	}
-	const { width: photoWidth, height: photoHeight } = photo.image as HTMLImageElement;
+	const { width: photoWidth, height: photoHeight } = poster ? (photo.image as HTMLImageElement) : { width: 3, height: 2 };
 	fit(photoWidth, photoHeight);
 	// Becomes the background of the project page around the picture
 	const page = new THREE.MeshBasicMaterial({
@@ -218,7 +221,7 @@ export async function createProbe(
 		const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 		// Rise above the open box, then down until the picture lies where the project page shows it
 		const rise = phase(time, 0.3, arrival - 0.9);
-		const dive = phase(time, arrival - 1.15, arrival);
+		const dive = stay ? 0 : phase(time, arrival - 1.15, arrival);
 		const pixel = picture.scale.x / canvas.clientWidth;
 		const end = ((canvas.clientHeight - picture.scale.y / pixel) / 2 - NAV) * pixel;
 		const { lerp } = THREE.MathUtils;
@@ -257,7 +260,7 @@ export async function createProbe(
 		});
 		// Seen from above they would dazzle through the floor of the open box
 		for (const { light } of below) light.intensity = glow.intensity * (1 - phase(time, 0.4, 1.5));
-		paper.visible = time > arrival - 0.55;
+		paper.visible = !stay && time > arrival - 0.55;
 		page.opacity = phase(time, arrival - 0.4, arrival);
 		// On top of everything while the box around it disappears
 		print.transparent = paper.visible;
@@ -373,7 +376,7 @@ function createShadow() {
 	return shadow;
 }
 
-function label(project: Project, number: number, names: string[] = []) {
+function label(project: Project | Box, number: number, names: string[] = []) {
 	const source = document.createElement('canvas');
 	source.width = 800;
 	source.height = 400;

@@ -70,6 +70,14 @@ export interface Project {
 	blocks: ProjectBlock[];
 }
 
+/** A project without a page, it only has a box in the archive. */
+export interface Box {
+	id: string;
+	name: string;
+	subtitle?: string;
+	tile?: string;
+}
+
 export interface GarlandPoint {
 	x: number;
 	y: number;

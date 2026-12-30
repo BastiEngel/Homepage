@@ -216,19 +216,44 @@ async function readEntry(folder, id, media) {
 	};
 }
 
-async function readProjects(media) {
-	const parent = path.join(CONTENT, 'projects');
-	const folders = (await readdir(parent, { withFileTypes: true }))
+async function listFolders(parent) {
+	return (await readdir(parent, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory() && !/^[_.]/.test(entry.name))
 		.map((entry) => entry.name)
 		.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+const folderId = (folder) => folder.replace(/^\d+[-_ ]+/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+async function readProjects(media) {
+	const parent = path.join(CONTENT, 'projects');
+	const folders = await listFolders(parent);
 	const ids = new Set(['archive', 'about']);
 	return Promise.all(
 		folders.map((folder) => {
-			const id = folder.replace(/^\d+[-_ ]+/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+			const id = folderId(folder);
 			if (ids.has(id)) fail(path.join(parent, folder), `Der Name "${id}" ist schon vergeben.`);
 			ids.add(id);
 			return readEntry(path.join(parent, folder), id, media);
+		})
+	);
+}
+
+// Projects without a page, they only have a box in the archive
+async function readBoxes(media) {
+	const parent = path.join(CONTENT, 'boxes');
+	return Promise.all(
+		(await listFolders(parent)).map(async (folder) => {
+			const file = path.join(parent, folder, 'text.md');
+			if (!existsSync(file)) fail(path.join(parent, folder), 'In diesem Ordner fehlt die Datei text.md.');
+			const { meta } = splitFrontmatter(await readFile(file, 'utf8'), file);
+			if (!meta.name) fail(file, 'Im Kopf der Datei fehlt "name:".');
+			return {
+				id: folderId(folder),
+				name: String(meta.name),
+				subtitle: meta.subtitle?.trim(),
+				tile: meta.tile && (await media(meta.tile, file)).src
+			};
 		})
 	);
 }
@@ -250,6 +275,7 @@ export async function buildContent() {
 	const site = parseYaml(await readFile(siteFile, 'utf8'), siteFile);
 
 	const projects = await readProjects(media);
+	const boxes = await readBoxes(media);
 	const archive = await readEntry(path.join(CONTENT, 'archive'), 'archive', media);
 	const about = await readEntry(path.join(CONTENT, 'about'), 'about', media);
 
@@ -259,7 +285,7 @@ export async function buildContent() {
 		if (item.variants) srcsets[item.src] = item.variants;
 	}
 
-	const content = { site, projects, archive, about, srcsets };
+	const content = { site, projects, boxes, archive, about, srcsets };
 
 	const json = JSON.stringify(content, null, '\t');
 	const previous = existsSync(OUTPUT) ? await readFile(OUTPUT, 'utf8') : '';
