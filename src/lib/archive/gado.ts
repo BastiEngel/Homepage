@@ -252,8 +252,9 @@ function band(path: number[][], wide = WIDE, steps = 160) {
 
 // Where the seams end and the loose part of the strap starts
 const LOOSE = { x: 45, z: WIRE_Z - (45 - BAR) * 0.36 - 0.5, heading: -0.346 };
-const LENGTH = 150;
-const STEPS = 160;
+// Together with the device about 80 cm, enough for a chest
+const LENGTH = 355;
+const STEPS = 280;
 
 type Along = (s: number) => number;
 
@@ -429,22 +430,22 @@ function wearable(color: string, thread: string, { left, right, sink = 0, flippe
 	object.add(group([mergeGeometries(bands), fabric], [mergeGeometries(threads), yarn]));
 	const sewn = group([mergeGeometries([-1, 1].flatMap((face) => [...seam(-5, face), ...seam(-8.5, face)])), yarn]);
 	const ends = [
-		{ ...looseEnd(-1, fabric, 0.92, [{ object: loop(fabric), at: 1 }, { object: sewn, at: 1 }]), rest: arcs(left), late: 0 },
-		{ ...looseEnd(1, fabric, 0.62, [{ object: hook(fabric), at: 1 }, { object: slider(), at: 0.66 }]), rest: arcs(right), late: 1.9 }
+		{ ...looseEnd(-1, fabric, 0.966, [{ object: loop(fabric), at: 1 }, { object: sewn, at: 1 }]), rest: arcs(left), late: 0 },
+		{ ...looseEnd(1, fabric, 0.76, [{ object: hook(fabric), at: 1 }, { object: slider(), at: 0.78 }]), rest: arcs(right), late: 1.9 }
 	];
 	for (const end of ends) object.add(end.object);
 
 	const move = (since: number) => {
-		// Not before it's above the walls of the box
-		const free = smooth(since, 0.72, 1.4);
+		// Not before it's above the walls of the box, the ring opens to the back and needs more room
+		const free = flipped ? smooth(since, 0.72, 1.4) : smooth(since, 0.98, 1.6);
 		// The ends hang behind while the device is pulled up
 		const drag = flipped ? 1 : -1;
 		for (const { bend, rest, late } of ends) {
 			const heading = (s: number) => {
-				const wave = Math.sin(s * 5.5 - since * 6.5 + late) * 0.95 * s;
+				const wave = Math.sin(s * 9 - since * 6.5 + late) * 0.95 * s;
 				return THREE.MathUtils.lerp(rest(s), LOOSE.heading + (drag * 1.05 - LOOSE.heading * 0.6) * Math.min(1, s * 2) + wave, free);
 			};
-			const twist = (s: number) => Math.sin(s * 3.2 - since * 4.2 + late) * 1.1 * s * free;
+			const twist = (s: number) => Math.sin(s * 5 - since * 4.2 + late) * 1.1 * s * free;
 			bend(heading, twist, (s) => -sink * smooth(s, 0, 0.5) * (1 - free));
 		}
 	};
@@ -530,30 +531,31 @@ function phone() {
 
 /** Two chest straps, two of the printed prototypes and a phone with the app, all at the same scale. */
 export function gadoItems(): Item[] {
+	const half = [-0.3803, -0.5029, -0.7162, -1.0087, -1.3619, -1.7517, -2.1497, -2.5241, -2.8399, -3.0591, -Math.PI, -Math.PI];
 	// Stands there closed to a ring, as it's worn around the chest
 	const green = wearable(GREEN, '#0f7d55', {
 		// Both ends meet in the middle of the back, there the hook holds the loop
-		left: [-0.7, -1.5793, -2.75, -Math.PI, -Math.PI],
-		right: [-0.7, -1.5793, -2.75, -Math.PI, -Math.PI],
+		left: half,
+		right: half,
 		sink: 7.2
 	});
 	green.object.scale.setScalar(SIZE);
 	const ring = new THREE.Group().add(green.object);
-	ring.position.set(104, 23.6 * SIZE, 14);
-	ring.rotation.y = -0.14;
+	ring.position.set(92, 23.6 * SIZE, 50);
+	ring.rotation.y = -0.05;
 
 	// Lies on its front, so that the sensors on the back can be seen
 	const violet = wearable(VIOLET, '#8d2aa8', {
-		// The loop lies on top of the strap, the hook on the other side on the floor
-		left: [1, 0, 0, -0.9, -2.7, -3.3, -3.15, -3.1],
-		right: [1, 0.05, 0, -0.6, 0, 0.6, 0, 0],
+		// Too long for the box, so the strap lies there in loose folds
+		left: [0.32, 0.43, 0.15, -0.07, -0.04, 0.11, -0.07, -0.93, -2.11, -3.19, -3.77, -3.83, -3.5, -3.15, -2.9, -2.85],
+		right: [0.71, 0.22, -0.11, -0.02, 0.16, -1.08, -2.65, -3.9, -3.53, -3.37, -2.86, -1.6, -0.09, 0.6, 0.1, -0.5],
 		flipped: true
 	});
 	violet.object.scale.setScalar(SIZE);
 	violet.object.rotation.y = Math.PI;
 	const back = new THREE.Group().add(violet.object);
-	back.position.set(36, 14 * SIZE, 122);
-	back.rotation.set(-Math.PI / 2, 0, 0.03);
+	back.position.set(10, 14 * SIZE, 136);
+	back.rotation.set(-Math.PI / 2, 0, 0.015);
 
 	const app = phone();
 	app.scale.setScalar(PHONE);
@@ -567,8 +569,8 @@ export function gadoItems(): Item[] {
 		return object;
 	};
 	const pad: Shape = { width: 22, height: 22, radius: 9 };
-	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -196, 42, 0.1);
-	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -112, 34, -0.25);
+	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -206, 34, 0.1);
+	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -136, 52, -0.25);
 	return [
 		{ object: dents, away: new THREE.Vector2(-1, 0.6).normalize() },
 		{ object: layers, away: new THREE.Vector2(-0.5, 1).normalize() },
