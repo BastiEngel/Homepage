@@ -14,6 +14,8 @@ export interface Item {
 	profile?: boolean;
 	/** Leaves so many seconds later than usual, so that it doesn't fly through the ones before it. */
 	wait?: number;
+	/** Changes its shape on the way out, called with the seconds since it left. */
+	move?: (since: number) => void;
 	/** Shows itself above the box before it leaves, folded at 0 seconds. The matrix is where it is by then. */
 	unfold?: (time: number, matrix: THREE.Matrix4) => void;
 }

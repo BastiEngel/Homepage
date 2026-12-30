@@ -4,14 +4,12 @@ import { group, plain, type Item } from './contents';
 import { drawApp, SCREEN } from './gado-app';
 
 // Modeled after the renderings and photos, the device measures 44 x 44 x 12 mm and its front looks along z.
-// All of them are bigger than in real life, otherwise they would get lost in the box
-const BIG = 3.1;
-const SMALL = 1.75;
-const PHONE = 1.55;
+// Everything is about twice as big as in real life, otherwise it would get lost in the box
+const SIZE = 2.1;
 
 const GREEN = '#07905a';
 const VIOLET = '#a426c4';
-const PRINT = '#cfc9ba';
+const PRINT = '#a9a498';
 
 const steel = new THREE.MeshStandardMaterial({ color: '#d4d6d9', roughness: 0.16, metalness: 0.9 });
 
@@ -175,22 +173,29 @@ function frame() {
 	return group([mergeGeometries(parts), steel]);
 }
 
-// Elastic band with fine ribs
-function webbing() {
-	const source = document.createElement('canvas');
-	source.width = source.height = 64;
-	const ctx = source.getContext('2d')!;
-	for (let y = 0; y < 64; y++) {
-		for (let x = 0; x < 64; x++) {
-			const shade = 118 + 30 * Math.sin((x / 64) * Math.PI * 16) + (((x >> 2) + (y >> 2)) % 2) * 26;
-			ctx.fillStyle = `rgb(${shade} ${shade} ${shade})`;
-			ctx.fillRect(x, y, 1, 1);
+// Woven elastic, one thread over and one under the other
+function webbing(color = '#dddcd8') {
+	const [map, bumpMap] = [0, 1].map((bump) => {
+		const source = document.createElement('canvas');
+		source.width = source.height = 128;
+		const ctx = source.getContext('2d')!;
+		for (let y = 0; y < 128; y++) {
+			for (let x = 0; x < 128; x++) {
+				const over = ((x >> 4) + (y >> 4)) % 2;
+				const [a, b] = [Math.sin((((x % 16) + 0.5) / 16) * Math.PI), Math.sin((((y % 16) + 0.5) / 16) * Math.PI)];
+				const high = over ? b * (0.6 + 0.4 * a) : a * (0.35 + 0.4 * b);
+				const shade = bump ? 255 * high : 205 + 50 * high;
+				ctx.fillStyle = `rgb(${shade} ${shade} ${shade})`;
+				ctx.fillRect(x, y, 1, 1);
+			}
 		}
-	}
-	const map = new THREE.CanvasTexture(source);
-	map.wrapS = map.wrapT = THREE.RepeatWrapping;
-	map.anisotropy = 8;
-	return new THREE.MeshStandardMaterial({ color: '#cbcac6', roughness: 0.95, bumpMap: map, bumpScale: 0.6 });
+		const texture = new THREE.CanvasTexture(source);
+		texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+		texture.anisotropy = 8;
+		return texture;
+	});
+	map.colorSpace = THREE.SRGBColorSpace;
+	return new THREE.MeshStandardMaterial({ color, roughness: 0.95, map, bumpMap, bumpScale: 1.2 });
 }
 
 const WIDE = 26;
@@ -241,20 +246,99 @@ function band(path: number[][], wide = WIDE, steps = 160) {
 	return geometry;
 }
 
-/** The whole wearable, the strap continues behind the seams along both paths. */
-function wearable(color: string, paths: { left: number[][]; right: number[][] }) {
+// Where the seams end and the loose part of the strap starts
+const LOOSE = { x: 45, z: WIRE_Z - (45 - BAR) * 0.36 - 0.5, heading: -0.346 };
+const LENGTH = 150;
+const STEPS = 160;
+
+type Along = (s: number) => number;
+
+// Straight lines between directions at equal distances are arcs, so the strap never has a kink
+const arcs = (headings: number[]): Along => {
+	const all = [LOOSE.heading, ...headings];
+	return (s) => {
+		const at = Math.min(s, 0.9999) * (all.length - 1);
+		const i = Math.floor(at);
+		return THREE.MathUtils.lerp(all[i], all[i + 1], at - i);
+	};
+};
+
+/** The loose part of the strap on one side. It bends and twists but always keeps its length. */
+function looseEnd(side: number, fabric: THREE.Material) {
+	const geometry = new THREE.BufferGeometry();
+	const position = new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 24), 3);
+	const normal = new THREE.BufferAttribute(new Float32Array((STEPS + 1) * 24), 3);
+	const uvs: number[] = [];
+	const index: number[] = [];
+	for (let i = 0; i <= STEPS; i++) {
+		for (const v of [-1, 1, 1, -1, 1, 1, -1, -1]) uvs.push((side * ((i / STEPS) * LENGTH)) / 8, (v * WIDE) / 16);
+		if (i === STEPS) continue;
+		for (let k = 0; k < 8; k += 2) {
+			const a = i * 8 + k;
+			index.push(...(side > 0 ? [a, a + 8, a + 1, a + 1, a + 8, a + 9] : [a, a + 1, a + 8, a + 1, a + 9, a + 8]));
+		}
+	}
+	geometry.setAttribute('position', position);
+	geometry.setAttribute('normal', normal);
+	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+	geometry.setIndex(index);
+	const mesh = new THREE.Mesh(geometry, fabric);
+	mesh.castShadow = mesh.receiveShadow = true;
+	// Its outline changes all the time
+	mesh.frustumCulled = false;
+
+	const bend = (heading: Along, twist: Along, sink: Along) => {
+		let { x, z } = LOOSE;
+		const step = LENGTH / STEPS;
+		for (let i = 0; i <= STEPS; i++) {
+			const s = i / STEPS;
+			const [along, turn] = [heading(s), twist(s)];
+			if (i) {
+				x += Math.cos(along) * step;
+				z += Math.sin(along) * step;
+			}
+			const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+			// Across the strap and out of its surface
+			const wide = [-Math.sin(along) * sin, cos, Math.cos(along) * sin];
+			const out = [-Math.sin(along) * cos, -sin, Math.cos(along) * cos];
+			// Sealed at the end
+			const thick = i === STEPS ? 0.05 : THICK / 2;
+			const corners = [[-1, 1, 0], [1, 1, 0], [1, -1, 1], [-1, -1, 1], [1, 1, 2], [1, -1, 2], [-1, -1, 3], [-1, 1, 3]];
+			corners.forEach(([w, o, face], k) => {
+				const at = [0, 1, 2].map((n) => wide[n] * w * (WIDE / 2) + out[n] * o * thick);
+				const [nx, ny, nz] = [out, out.map((n) => -n), wide, wide.map((n) => -n)][face];
+				position.setXYZ(i * 8 + k, side * (x + at[0]), at[1] + sink(s), z + at[2]);
+				normal.setXYZ(i * 8 + k, side * nx, ny, nz);
+			});
+		}
+		position.needsUpdate = normal.needsUpdate = true;
+	};
+	return { mesh, bend };
+}
+
+interface Rest {
+	/** Directions along the strap in the box, 0 is away from the device and negative is behind it. */
+	left: number[];
+	right: number[];
+	/** How far the ends sink to the floor. */
+	sink?: number;
+	/** Shows its back to the camera. */
+	flipped?: boolean;
+}
+
+/** The whole wearable and how its strap moves in the seconds since it left. */
+function wearable(color: string, thread: string, { left, right, sink = 0, flipped }: Rest) {
 	const fabric = webbing();
 	const bands: THREE.BufferGeometry[] = [];
 	const threads: THREE.BufferGeometry[] = [];
 	const slope = 0.36;
-	for (const [side, path] of [[-1, paths.left], [1, paths.right]] as const) {
+	for (const side of [-1, 1]) {
 		// Around the bar and back over itself
 		const z = (x: number) => WIRE_Z - (x - BAR) * slope;
 		const flap = [[45, z(45) + 0.5], [38, z(38) + 0.55], [31, z(31) + 1], [27, z(27) + 1.6], [BAR, WIRE_Z + 1.7]];
 		const loop = [[BAR - 1.7, WIRE_Z], [BAR, WIRE_Z - 1.7], [27, z(27) - 1.3], [31, z(31) - 0.6], [38, z(38) - 0.5], [45, z(45) - 0.5]];
-		const points = [...flap, ...loop].map(([x, depth]) => [side * x, depth]);
-		bands.push(band([...points, ...path], WIDE, 260));
-		// Three seams of green thread
+		bands.push(band([...flap, ...loop].map(([x, depth]) => [side * x, depth]), WIDE, 110));
+		// Three seams in the color of the device
 		for (const x of [42.6, 38, 33.4]) {
 			for (let i = 0; i < 15; i++) {
 				const stitch = new THREE.CapsuleGeometry(0.24, 1.1, 3, 6).rotateZ(i % 2 ? 0.35 : -0.35);
@@ -262,9 +346,30 @@ function wearable(color: string, paths: { left: number[][]; right: number[][] })
 			}
 		}
 	}
-	const result = new THREE.Group().add(device(color), frame());
-	result.add(group([mergeGeometries(bands), fabric], [mergeGeometries(threads), plain('#0f7d55', 0.8)]));
-	return result;
+	const object = new THREE.Group().add(device(color), frame());
+	object.add(group([mergeGeometries(bands), fabric], [mergeGeometries(threads), plain(thread, 0.8)]));
+	const ends = [
+		{ ...looseEnd(-1, fabric), rest: arcs(left), late: 0 },
+		{ ...looseEnd(1, fabric), rest: arcs(right), late: 1.9 }
+	];
+	for (const { mesh } of ends) object.add(mesh);
+
+	const move = (since: number) => {
+		// Not before it's above the walls of the box
+		const free = smooth(since, 0.72, 1.4);
+		// The ends hang behind while the device is pulled up
+		const drag = flipped ? 1 : -1;
+		for (const { bend, rest, late } of ends) {
+			const heading = (s: number) => {
+				const wave = Math.sin(s * 5.5 - since * 6.5 + late) * 0.95 * s;
+				return THREE.MathUtils.lerp(rest(s), LOOSE.heading + (drag * 1.05 - LOOSE.heading * 0.6) * Math.min(1, s * 2) + wave, free);
+			};
+			const twist = (s: number) => Math.sin(s * 3.2 - since * 4.2 + late) * 1.1 * s * free;
+			bend(heading, twist, (s) => -sink * smooth(s, 0, 0.5) * (1 - free));
+		}
+	};
+	move(0);
+	return { object, move };
 }
 
 // ── Prototypes ────────────────────────────────────────────────────────────
@@ -291,10 +396,10 @@ function prototype(shape: Shape, tails: number[], slots = false) {
 		points.push([edge + end * 0.35, 5.6], [edge + end * 0.7, 2.2], [edge + end, 1.2]);
 		return band(points.map(([x, z]) => [side * x, z]), 21, 60);
 	});
-	if (bands.length) parts.push([mergeGeometries(bands), webbing()]);
+	if (bands.length) parts.push([mergeGeometries(bands), webbing(PRINT)]);
 	const result = group(...parts);
 	result.rotation.x = -Math.PI / 2;
-	result.scale.setScalar(SMALL);
+	result.scale.setScalar(SIZE);
 	return new THREE.Group().add(result);
 }
 
@@ -343,45 +448,36 @@ function phone() {
 
 // ── Box ───────────────────────────────────────────────────────────────────
 
-/** The chest strap, an earlier color, the printed prototypes and a phone with the app. */
+/** Two chest straps, two of the printed prototypes and a phone with the app, all at the same scale. */
 export function gadoItems(): Item[] {
-	// Stands on the lower side of the device and on the strap, which sinks to the floor behind it
-	const stand = (color: string, size: number, paths: Parameters<typeof wearable>[1], x: number, z: number, turn: number) => {
-		const thing = wearable(color, paths);
-		const pivot = new THREE.Group().add(thing);
-		thing.scale.setScalar(size);
-		const middle = 23.6 * size;
-		const object = new THREE.Group().add(pivot);
-		object.position.set(x, middle, z);
-		object.rotation.y = turn;
-		return object;
-	};
-	const big = stand(
-		GREEN,
-		BIG,
-		{
-			left: [[-52, -6, -1], [-55, -16, -4], [-46, -30, -8], [-24, -38, -10], [4, -41, -10], [26, -37, -10]],
-			right: [[52, -6, -1], [57, -17, -4], [51, -32, -8], [31, -42, -10], [2, -46, -10], [-28, -44, -10]]
-		},
-		103,
-		-14,
-		-0.16
-	);
-	const violet = stand(
-		VIOLET,
-		SMALL,
-		{
-			left: [[-52, -5, -1], [-60, -13, -4], [-58, -24, -8], [-44, -28, -10]],
-			right: [[52, -5, -1], [60, -13, -4], [58, -24, -8], [44, -28, -10]]
-		},
-		172,
-		142,
-		0.12
-	);
+	// Stands there closed to a ring, as it's worn around the chest
+	const green = wearable(GREEN, '#0f7d55', {
+		left: [-0.9, -1.9, -2.9, -3.2, -3.3],
+		right: [-0.75, -1.8, -2.75, -3.2, -3.3],
+		sink: 10
+	});
+	green.object.scale.setScalar(SIZE);
+	const ring = new THREE.Group().add(green.object);
+	ring.position.set(100, 23.6 * SIZE, 4);
+	ring.rotation.y = -0.14;
+
+	// Lies on its front, so that the sensors on the back can be seen
+	const violet = wearable(VIOLET, '#8d2aa8', {
+		// Rolled up, it lies to the right because the device is turned over
+		left: [1, 0, -1.9, -4.2, -7, -10.4, -14.6, -19.6],
+		right: [0.62, 0.3, 0, 0, -0.9, -2.7, -3.3, -3.2],
+		flipped: true
+	});
+	violet.object.scale.setScalar(SIZE);
+	violet.object.rotation.y = Math.PI;
+	const back = new THREE.Group().add(violet.object);
+	back.position.set(72, 12.4 * SIZE, 128);
+	back.rotation.set(-Math.PI / 2, 0, 0.05);
+
 	const app = phone();
-	app.scale.setScalar(PHONE);
+	app.scale.setScalar(SIZE);
 	const screen = new THREE.Group().add(app);
-	screen.position.set(-166, 114, -130);
+	screen.position.set(-176, 154, -120);
 	screen.rotation.set(-0.16, 0.1, 0);
 
 	const lay = (object: THREE.Object3D, x: number, z: number, turn: number) => {
@@ -390,17 +486,13 @@ export function gadoItems(): Item[] {
 		return object;
 	};
 	const pad: Shape = { width: 22, height: 22, radius: 9 };
-	const order: [THREE.Object3D, number, number][] = [
-		[lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [18, -20]), -30, 134, 0.08), 0, 1],
-		[lay(prototype({ ...pad, width: 26, height: 26, radius: 5, ridge: 6, layers: true }, [-14], true), -196, 16, 0.12), -1, 0.1],
-		[lay(prototype({ width: 19, height: 25, radius: 15 }, [], true), -148, 124, -0.3), -0.5, 1],
-		[lay(prototype({ width: 24, height: 24, radius: 19 }, [], true), -234, 124, -0.5), -1, 0.8],
-		[lay(prototype({ ...pad, ridge: 4, dips: 'round' }, []), -98, 44, -0.7), -0.7, 0.3]
-	];
+	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -198, 40, 0.1);
+	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -96, 14, -0.1);
 	return [
-		...order.map(([object, x, z]) => ({ object, away: new THREE.Vector2(x, z).normalize() })),
-		{ object: violet, away: new THREE.Vector2(0.8, 1).normalize() },
+		{ object: dents, away: new THREE.Vector2(-1, 0.6).normalize() },
+		{ object: layers, away: new THREE.Vector2(-0.5, 1).normalize() },
+		{ object: back, away: new THREE.Vector2(0.9, 1).normalize(), profile: true, move: violet.move },
 		{ object: screen, away: new THREE.Vector2(-1, -0.3).normalize(), profile: true },
-		{ object: big, away: new THREE.Vector2(0.5, 1).normalize(), profile: true }
+		{ object: ring, away: new THREE.Vector2(0.5, 1).normalize(), profile: true, move: green.move }
 	];
 }

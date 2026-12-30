@@ -306,7 +306,7 @@ export async function createProbe(
 		box.lid.position.set(0, up * 0.5 - back * 0.4, -back * 2.6);
 		box.lid.rotation.x = -back * 0.5;
 		const height = (summit() - contents.position.y) / SCALE;
-		items.forEach(({ object, away, profile, unfold }, i) => {
+		items.forEach(({ object, away, profile, move, unfold }, i) => {
 			if (unfold) {
 				const since = Math.max(0, time - starts[i]);
 				const { at, turn } = rest[i];
@@ -336,6 +336,7 @@ export async function createProbe(
 				return;
 			}
 			fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);
+			if (object.visible) move?.(Math.max(0, time - starts[i]));
 		});
 		// Seen from above they would dazzle through the floor of the open box
 		for (const { light } of below) light.intensity = shine * (1 - phase(time, 0.4, 1.5));
