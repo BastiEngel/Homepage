@@ -5,7 +5,6 @@
 	import { base } from '$app/paths';
 	import { handOver } from '$lib/archive/handoff';
 	import { largest } from '$lib/content';
-	import ScanView from './ScanView.svelte';
 	import type { ArchiveBox, createStairs } from '$lib/archive/stairs';
 	import type { Box, Project } from '$lib/types';
 
@@ -59,11 +58,11 @@
 	);
 
 	let website = $state<string>();
-	// Projects with a 3D scan to look at
+	// Projects with a 3D scan that can hang above the box
 	const SCANS = ['skinned', 'skinned-2'];
 	let shown = $state(-1);
 	let scanning = $state(false);
-	const scan = $derived(SCANS.includes(entries[shown]?.project.id) ? entries[shown].project : undefined);
+	const scan = $derived(SCANS.includes(entries[shown]?.project.id));
 	// The other box of a project that has two, they are named 1/2 and 2/2
 	const series = (name = '') => name.match(/^(.+) \d\/\d$/)?.[1];
 	const partner = $derived.by(() => {
@@ -105,6 +104,12 @@
 		stairs?.close(jump);
 	}
 
+	// The coat hangs above the box again and keeps turning
+	function look(on: boolean) {
+		scanning = on;
+		stairs?.scan(on);
+	}
+
 	// The camera moves over while this box closes
 	function goTo(index: number) {
 		close();
@@ -133,6 +138,7 @@
 	}
 
 	function onClick(event: MouseEvent) {
+		if (scanning) return look(false);
 		if (opened) return close();
 		const index = stairs?.pick(event.clientX, event.clientY) ?? -1;
 		if (index >= 0) open(index);
@@ -140,7 +146,7 @@
 
 	function onKey({ key }: KeyboardEvent) {
 		if (key !== 'Escape' || opening < 0) return;
-		if (scanning) scanning = false;
+		if (scanning) look(false);
 		else close();
 	}
 
@@ -246,13 +252,10 @@
 				onclick={onClick}
 			></canvas>
 		{/key}
-		{#if scanning && scan}
-			<ScanView id={scan.id} name={scan.name} />
-		{/if}
 		{#if away}
 			<div class="pills" transition:fade={{ duration: 250 }}>
 				{#if scanning}
-					<button class="back-pill back-to-archive" onclick={() => (scanning = false)}>
+					<button class="back-pill back-to-archive" onclick={() => look(false)}>
 						<span aria-hidden="true">←</span> back to box
 					</button>
 				{:else}
@@ -260,7 +263,7 @@
 						<span aria-hidden="true">←</span> back to archive
 					</button>
 					{#if scan}
-						<button class="back-pill back-to-archive" onclick={() => (scanning = true)}>view 3d scan</button>
+						<button class="back-pill back-to-archive" onclick={() => look(true)}>view 3d scan</button>
 					{/if}
 					{#if partner >= 0}
 						<button class="back-pill back-to-archive" onclick={() => goTo(partner)}>

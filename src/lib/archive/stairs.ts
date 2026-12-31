@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Box, Project } from '$lib/types';
-import { BOX } from './eurobox';
+import { BEHIND, BOX } from './eurobox';
 import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './filled-box';
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
@@ -28,7 +28,15 @@ const FRAME = { every: 3, height: 2.6 };
 const BESIDE = 'skinned';
 // Only what is close enough to be seen is drawn and filled
 const NEAR = 4;
-const FILLED = 5;
+const FILLED = 4;
+// Further away the graphics card forgets the pictures again
+const KEPT = 6;
+// The longest side of a picture, phones close pages that need too much memory
+const LARGEST = { phone: 1280, else: 2048 };
+// Slow graphics cards get fewer pixels after so many frames that took longer than this
+const SLOW = { frames: 30, time: 1 / 27, ratios: [1.5, 1.15] };
+// So fast the coat comes back to be looked at, compared to how it left
+const RETURN = 1.8;
 const LAMPS = 3;
 const AROUND = -0.42;
 const TIP = 0.3;
@@ -53,6 +61,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	// Asking for errors waits for the graphics card
 	renderer.debug.checkShaderErrors = false;
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+	renderer.transmissionResolutionScale = BEHIND;
 	renderer.shadowMap.enabled = true;
 
 	const scene = new THREE.Scene();
@@ -206,7 +215,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let last = 0;
 	let runs = 0;
 	let closed: (() => void) | undefined;
-	let opening: { index: number; time: number; closing: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
+	let opening: { index: number; time: number; closing: boolean; clock: number; scan: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
+
+	let slow = 0;
+	const ratios = SLOW.ratios.filter((ratio) => ratio < renderer.getPixelRatio());
 
 	const point = new THREE.Vector3();
 	const orbit: Orbit = { around: 0, down: 0, distance: 0, target: new THREE.Vector3() };
@@ -254,7 +266,14 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 
 	function render(now: number) {
 		frame = 0;
-		const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+		const passed = last ? (now - last) / 1000 : 0.016;
+		const dt = Math.min(0.05, passed);
+		// Loading takes its time as well
+		if (!filling) slow = Math.max(0, slow + (passed > SLOW.time ? 1 : -1));
+		if (slow > SLOW.frames && ratios.length) {
+			renderer.setPixelRatio(ratios.shift()!);
+			slow = 0;
+		}
 		last = now;
 		// A spring without bouncing, it also starts softly
 		const gap = place - placeTarget;
@@ -266,7 +285,12 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		let moving = Math.abs(placeTarget - place) > 0.0005 || Math.abs(aroundTarget - around) > 0.001;
 
 		if (opening) {
-			opening.time = opening.closing ? boxes[opening.index].rewind(opening.time, dt) : opening.time + dt;
+			const box = boxes[opening.index];
+			const hold = opening.scan ? box.hold() : undefined;
+			opening.clock += dt;
+			if (opening.closing) opening.time = box.rewind(opening.time, dt);
+			else if (hold === undefined) opening.time += dt;
+			else opening.time = opening.time > hold ? Math.max(hold, opening.time - dt * RETURN) : Math.min(hold, opening.time + dt);
 			moving = true;
 			if (opening.time <= 0) {
 				boxes[opening.index].move(0, camera);
@@ -345,13 +369,13 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			const lift = i === hovered && !opening ? 1 : 0;
 			box.lift += (lift - box.lift) * (1 - Math.exp(-11 * dt));
 			if (Math.abs(lift - box.lift) > 0.005) moving = true;
-			if (own) lamps[0].intensity *= box.move(time, camera, opening?.closing);
+			if (own) lamps[0].intensity *= box.move(time, camera, opening?.closing, opening?.clock);
 			// It opens a crack
 			else box.lid.position.set(0, box.lift * HOVER, 0);
 		});
 
 		renderer.render(scene, camera);
-		if (opening && !opening.closing) {
+		if (opening && !opening.closing && !opening.scan) {
 			const { arrival, film } = boxes[opening.index];
 			if (opening.time > arrival() + 0.15) {
 				opening.done?.(film());
@@ -388,15 +412,42 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	const behind = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 
 	// Browsers decode an image when it's drawn for the first time, but its file beside the page
+	const largest = Math.min(screen.width, screen.height) < 600 ? LARGEST.phone : LARGEST.else;
+	const sources = new Map<THREE.Texture, { file: string; flip: boolean; size: { resizeWidth?: number; resizeHeight?: number } }>();
 	async function decode(texture: THREE.Texture) {
-		if (!(texture.image instanceof HTMLImageElement)) return;
-		const file = await (await fetch(texture.image.src)).blob();
+		const { image } = texture;
+		let source = texture.userData.released ? sources.get(texture) : undefined;
+		if (image instanceof HTMLImageElement) {
+			const share = Math.min(1, largest / Math.max(image.naturalWidth, image.naturalHeight));
+			const [resizeWidth, resizeHeight] = [image.naturalWidth, image.naturalHeight].map((size) => Math.round(size * share));
+			source = { file: image.src, flip: texture.flipY, size: share < 1 ? { resizeWidth, resizeHeight } : {} };
+		}
+		if (!source) return;
+		const file = await (await fetch(source.file)).blob();
 		texture.image = await createImageBitmap(file, {
-			imageOrientation: texture.flipY ? 'flipY' : 'none',
+			imageOrientation: source.flip ? 'flipY' : 'none',
 			premultiplyAlpha: 'none',
-			colorSpaceConversion: 'none'
+			colorSpaceConversion: 'none',
+			...source.size
 		});
+		sources.set(texture, source);
 		texture.flipY = false;
+		texture.userData.released = false;
+		texture.needsUpdate = true;
+	}
+
+	// The way back, everything is loaded again when the box comes closer
+	function release(box: Entry) {
+		const used = new Set(boxes.filter((other) => other !== box && other.full).flatMap((other) => [...textures(other.tower)]));
+		for (const texture of textures(box.tower)) {
+			if (used.has(texture)) continue;
+			texture.dispose();
+			if (!sources.has(texture)) continue;
+			(texture.image as ImageBitmap).close();
+			texture.userData.released = true;
+		}
+		box.full = false;
+		box.hide();
 	}
 
 	async function fill(box: Entry) {
@@ -438,6 +489,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 				continue;
 			}
 			await fill(rest[0].box).catch(() => (rest[0].box.full = true));
+			boxes.forEach((box, i) => box.full && Math.abs(i - placeTarget) > KEPT && Math.abs(i - place) > KEPT && release(box));
 			// Leaves time for scrolling
 			await new Promise((done) => setTimeout(done, 60));
 		}
@@ -527,10 +579,16 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			// Closed again before it was loaded
 			if (run !== runs) return;
 			return new Promise<HTMLVideoElement | undefined>((done) => {
-				opening = { index, time: 0, closing: false, done };
+				opening = { index, time: 0, clock: 0, closing: false, scan: false, done };
 				box.play();
 				wake();
 			});
+		},
+		/** The coat of the open box comes back and keeps turning until it is sent away again. */
+		scan(on: boolean) {
+			if (!opening || opening.closing) return;
+			opening.scan = on;
+			wake();
 		},
 		/** Everything flies back, or is back at once. */
 		close(jump = false) {
@@ -542,6 +600,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			opening.done = undefined;
 			opening.time = Math.min(opening.time, box.arrival());
 			opening.closing = true;
+			opening.scan = false;
 			if (jump) opening.time = 0;
 			wake();
 		},

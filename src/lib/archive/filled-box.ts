@@ -161,10 +161,22 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	picture.position.y = BOX.inner.floor + 0.003;
 	picture.renderOrder = 11;
 	picture.visible = false;
+	// All of it, on the floor there is only as much as fits
+	const whole = new THREE.Vector2();
+	/** Shows the part that fills the floor, or everything when it is unfolded. */
+	function crop(unfolded = 0) {
+		picture.scale.x = lerp(BOX.inner.width, whole.x, unfolded);
+		picture.scale.y = lerp(BOX.inner.depth, whole.y, unfolded);
+		const { map } = print;
+		if (!map) return;
+		map.repeat.set(picture.scale.x / whole.x, picture.scale.y / whole.y);
+		map.offset.set((1 - map.repeat.x) / 2, (1 - map.repeat.y) / 2);
+	}
 	function fit(width: number, height: number) {
 		const ratio = width / height;
-		picture.scale.x = Math.min(BOX.inner.width, BOX.inner.depth * ratio);
-		picture.scale.y = picture.scale.x / ratio;
+		whole.x = Math.max(BOX.inner.width, BOX.inner.depth * ratio);
+		whole.y = whole.x / ratio;
+		crop();
 	}
 	const fitPhoto = () => {
 		const { width, height } = (photo.image as HTMLImageElement | null) ?? { width: 3, height: 2 };
@@ -277,6 +289,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			picture.visible = !!print.map?.image;
 			sheet.visible = !!sheet.material.map;
 		},
+		hide() {
+			for (const content of [contents, ...neighbours, picture, sheet]) content.visible = false;
+		},
 		loadVideo,
 		play() {
 			loadVideo();
@@ -288,8 +303,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					film.colorSpace = THREE.SRGBColorSpace;
 					// Otherwise it stays black until the next frame
 					film.needsUpdate = true;
-					fit(video.videoWidth, video.videoHeight);
 					print.map = film;
+					fit(video.videoWidth, video.videoHeight);
 					// Videos convert their colors in the shader
 					print.needsUpdate = true;
 				},
@@ -311,8 +326,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			const rise = unfolds ? phase(time, 0.3, 2.6) : phase(time, 0.3, arrival - (stay ? 1.8 : 1.1), 1.1);
 			const dive = stay ? 0 : unfolds ? phase(time, arrival - 1.15, arrival) : phase(time, arrival - DIVE, arrival, 1.1);
-			const pixel = picture.scale.x / width;
-			const end = ((height - picture.scale.y / pixel) / 2 - NAV) * pixel;
+			const pixel = whole.x / width;
+			const end = ((height - whole.y / pixel) / 2 - NAV) * pixel;
 
 			const turn = around * (1 - rise);
 			const tip = lerp(down, Math.PI / 2, rise);
@@ -323,7 +338,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				// Comes closer again when the coat is gone
 				above = lerp(Math.max(above, high), above, phase(time, arrival - (stay ? 1.6 : 1), arrival));
 			}
-			const away = lerp(lerp(distance, above, rise), picture.scale.x / 2 / half, dive);
+			const away = lerp(lerp(distance, above, rise), whole.x / 2 / half, dive);
 			const flat = Math.cos(tip) * away;
 			// Circles around a point, which unlike lookAt also works straight from above
 			camera.rotation.set(-tip, turn, 0, 'YXZ');
@@ -351,6 +366,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			return rise;
 		},
 
+		/** When a coat hangs above the box, there it can go on turning. */
+		hold: () => (unfolds ? starts[0] + UNFOLD_LEAVE : undefined),
+
 		/** The time after so many seconds of flying back. */
 		rewind(time: number, seconds: number) {
 			if (!unfolds) return time - (seconds * arrival) / BACK;
@@ -359,8 +377,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			return Math.min(time, UNFOLD_SETTLED) - (seconds * UNFOLD_SETTLED) / UNFOLD_BACK.coat;
 		},
 
-		/** Moves the lid and everything in the box, returns how bright the lamp may be. */
-		move(time: number, camera: THREE.PerspectiveCamera, closing = false) {
+		/** Moves the lid and everything in the box, returns how bright the lamp may be. A coat keeps turning with the clock. */
+		move(time: number, camera: THREE.PerspectiveCamera, closing = false, clock = time) {
 			let bright = 1;
 			if (!closing) recalled = undefined;
 			// The lid goes up and behind the box
@@ -375,6 +393,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					if (closing && time > UNFOLD_SETTLED) return void (bright = glare);
 					if (closing) recalled ??= { at: object.position.clone(), turn: object.quaternion.clone(), time, bright: glare };
 					const since = Math.max(0, time - starts[i]);
+					const turning = closing ? since : Math.max(0, clock - starts[i]);
 					const { at, turn } = rest[i];
 					const out = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE));
 					// Swings back a little, then comes up to the camera and closely passes it while that dives into the box
@@ -382,7 +401,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					// The camera is higher above it on narrow screens
 					const closer = UNFOLD_CLOSER / Math.min(1, camera.aspect);
 					const aside = out ** 6 * 620;
-					const around = whirl(since) + Math.max(0, leave) * 1.2;
+					const around = whirl(turning) + Math.max(0, leave) * 1.2;
 					const lift = soar(since);
 					object.position.set(
 						at.x * (1 - lift) + away.x * aside,
@@ -390,8 +409,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 						at.z + away.y * aside
 					);
 					// Leans from side to side while it turns
-					const lean = phase(since, 0.8, 2.6);
-					tilt.set(Math.sin(since * 0.9) * 0.1 * lean - leave * 0.5, 0, Math.sin(since * 1.25 - 0.6) * 0.15 * lean);
+					const lean = phase(turning, 0.8, 2.6);
+					tilt.set(Math.sin(turning * 0.9) * 0.1 * lean - leave * 0.5, 0, Math.sin(turning * 1.25 - 0.6) * 0.15 * lean);
 					spin.setFromAxisAngle(axis.set(0, 1, 0), around);
 					object.quaternion.copy(turn).multiply(leaning.setFromEuler(tilt)).multiply(spin);
 					object.visible = since < UNFOLD_FLIGHT;
@@ -409,7 +428,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					}
 					glare = bright;
 					object.updateMatrix();
-					if (object.visible) unfold(since, object.matrix, back);
+					if (object.visible) unfold(turning, object.matrix, back);
 					return;
 				}
 				fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);
@@ -438,6 +457,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			sheet.material.depthTest = read < 0.35;
 			paper.visible = !stay && time > arrival - 0.55;
 			page.opacity = phase(time, arrival - 0.4, arrival);
+			if (!stay) crop(phase(time, arrival - 0.55, arrival - 0.05));
 			// On top of everything while the box around it disappears
 			print.transparent = paper.visible;
 			print.depthTest = !paper.visible;

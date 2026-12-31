@@ -128,11 +128,14 @@ function lidGeometry() {
 // Blurs what is behind the plastic with many samples of a fine image. The single one of a coarse image that three.js
 // takes jumps from pixel to pixel, so bright lines behind the boxes would flicker while scrolling
 const SAMPLES = 20;
+/** That image is drawn in a part of the full size, it gets blurred anyway. */
+export const BEHIND = 0.5;
 const SMOOTH_BLUR = /* glsl */ `
 	vec4 getTransmissionSample( const in vec2 fragCoord, const in float roughness, const in float ior ) {
-		float lod = log2( transmissionSamplerSize.x ) * applyIorToRoughness( roughness, ior );
-		vec2 reach = 1.5 * exp2( lod ) / transmissionSamplerSize;
-		float fine = max( 0.0, lod - 2.0 );
+		vec2 full = transmissionSamplerSize / ${BEHIND.toFixed(2)};
+		float lod = log2( full.x ) * applyIorToRoughness( roughness, ior );
+		vec2 reach = 1.5 * exp2( lod ) / full;
+		float fine = max( 0.0, lod - 2.0 + log2( ${BEHIND.toFixed(2)} ) );
 		vec4 sum = vec4( 0.0 );
 		float weights = 0.0;
 		for ( int i = 0; i < ${SAMPLES}; i ++ ) {
