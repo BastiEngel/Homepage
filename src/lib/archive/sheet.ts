@@ -14,8 +14,8 @@ const EDGE = 1.2;
 // All fields begin at one of four columns
 const COLUMN = [2, 26, 50, 74];
 
-/** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. */
-export function drawSheet(project: Box, number: number, { logo, icon }: CardArt) {
+/** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. Long ones have no code on small screens. */
+export function drawSheet(project: Box, number: number, { logo, icon }: CardArt, small = false) {
 	const canvas = document.createElement('canvas');
 	canvas.width = COLUMNS * CELL;
 	canvas.height = ROWS * CELL;
@@ -109,21 +109,24 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt)
 	}
 
 	// The same code as on the label, all boxes with this one marked, and its number
-	const end = y + 13.2;
-	across(y, 1.2);
-	const code = `${year(project)}-${count}`;
-	barcode(ctx, code, MARGIN * CELL, (y + 2.8) * CELL, (COLUMN[2] - MARGIN - 3) * CELL, 6 * CELL);
-	text(code, MARGIN, y + 9.6, 2.5);
-	down(COLUMN[2], y, end);
-	for (let i = 0; i < total; i++) {
-		const [left, top] = [COLUMN[2] + 1.6 + (i % 7) * 3.1, y + 2.4 + Math.floor(i / 7) * 3.2];
-		fill(left, top, 2.6, 2.6);
-		if (i !== number - 1) fill(left + 0.3, top + 0.3, 2, 2, PAPER);
+	const isShort = small && !!project.about;
+	const end = y + (isShort ? EDGE : 13.2);
+	if (!isShort) {
+		across(y, 1.2);
+		const code = `${year(project)}-${count}`;
+		barcode(ctx, code, MARGIN * CELL, (y + 2.8) * CELL, (COLUMN[2] - MARGIN - 3) * CELL, 6 * CELL);
+		text(code, MARGIN, y + 9.6, 2.5);
+		down(COLUMN[2], y, end);
+		for (let i = 0; i < total; i++) {
+			const [left, top] = [COLUMN[2] + 1.6 + (i % 7) * 3.1, y + 2.4 + Math.floor(i / 7) * 3.2];
+			fill(left, top, 2.6, 2.6);
+			if (i !== number - 1) fill(left + 0.3, top + 0.3, 2, 2, PAPER);
+		}
+		fill(COLUMN[3], y, RIGHT - COLUMN[3], end - y);
+		ctx.fillStyle = PAPER;
+		text(count, (COLUMN[3] + RIGHT) / 2, y + 2.4, 13, 'center');
+		ctx.fillStyle = INK;
 	}
-	fill(COLUMN[3], y, RIGHT - COLUMN[3], end - y);
-	ctx.fillStyle = PAPER;
-	text(count, (COLUMN[3] + RIGHT) / 2, y + 2.4, 13, 'center');
-	ctx.fillStyle = INK;
 
 	// The frame around everything
 	across(TOP, EDGE);

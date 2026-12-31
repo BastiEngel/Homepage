@@ -190,8 +190,10 @@
 
 	// Every way back to the archive leads to the box where it was left. SvelteKit has scrolled to the top before this
 	afterNavigate(() => {
-		// Loaded again while a box was open, it is closed now
-		if (history.state?.['sveltekit:states']?.box !== undefined && opening < 0) replaceState('', { closed: true });
+		// Loaded again while a box was open, it is closed now. The router only starts after this
+		setTimeout(() => {
+			if (history.state?.['sveltekit:states']?.box !== undefined && opening < 0) replaceState('', { closed: true });
+		});
 		let place = 0;
 		try {
 			place = Number(sessionStorage.getItem(PLACE_KEY)) || 0;
@@ -260,7 +262,7 @@
 
 <svelte:window onscroll={() => updateScroll()} onpagehide={remember} onpageshow={onPageShow} onkeydown={onKey} />
 
-<div bind:this={spacerEl} class="spacer" style="height: calc(100lvh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
+<div bind:this={spacerEl} class="spacer" data-archive style="height: calc(100lvh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
 	<div bind:this={stageEl} class="stage" data-ready={ready || failed || undefined}>
 		{#key attempt}
 			<canvas
@@ -281,14 +283,14 @@
 					</button>
 				{:else}
 					<!-- Phones have their own way back, and a tap closes the box as well -->
-					<button class="back-pill back-to-archive leave" onclick={leave}>
+					<button class="back-pill back-to-archive wide" onclick={leave}>
 						<span aria-hidden="true">←</span> back to archive
 					</button>
 					{#if scan}
-						<button class="back-pill back-to-archive" onclick={() => look(true)}>view 3d scan</button>
+						<button class="back-pill back-to-archive wide" onclick={() => look(true)}>view 3d scan</button>
 					{/if}
 					{#if partner >= 0}
-						<button class="back-pill back-to-archive" onclick={() => goTo(partner)}>
+						<button class="back-pill back-to-archive wide" onclick={() => goTo(partner)}>
 							go to {entries[partner].project.name.split(' ').pop()} <span aria-hidden="true">→</span>
 						</button>
 					{/if}
@@ -334,12 +336,23 @@
 <style>
 	/* The browser's bar on phones is see-through, the room goes on behind it */
 	.spacer {
-		padding-bottom: calc(100lvh - 100svh);
+		--behind: 0px;
+		padding-bottom: calc(100lvh + var(--behind) - 100svh);
+	}
+
+	/* Safari shows the page below the visible part as well, and fills the rest with the color of the body */
+	@media (pointer: coarse) {
+		.spacer {
+			--behind: 90px;
+		}
+	}
+
+	:global(html:has([data-archive]), html:has([data-archive]) body) {
 		background: #8e979d;
 	}
 
 	@media (prefers-color-scheme: dark) {
-		.spacer {
+		:global(html:has([data-archive]), html:has([data-archive]) body) {
 			background: #050608;
 		}
 	}
@@ -354,7 +367,7 @@
 	canvas {
 		display: block;
 		width: 100%;
-		height: 100lvh;
+		height: calc(100lvh + var(--behind));
 		opacity: 0;
 		transition: opacity 0.4s;
 	}
@@ -388,7 +401,7 @@
 
 	/* As in filled-box.ts */
 	@media (max-width: 719px) and (orientation: portrait) {
-		.pills > .leave {
+		.pills > .wide {
 			display: none;
 		}
 	}
