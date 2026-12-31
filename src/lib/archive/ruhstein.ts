@@ -73,7 +73,7 @@ function stoneGeometry() {
 }
 
 // Colors each point by its place in space, so the pattern isn't stretched at the ends
-function paint(color: (at: THREE.Vector3) => number[]) {
+async function paint(color: (at: THREE.Vector3) => number[]) {
 	const width = 720;
 	const height = 540;
 	const source = document.createElement('canvas');
@@ -81,7 +81,13 @@ function paint(color: (at: THREE.Vector3) => number[]) {
 	source.height = height;
 	const pixels = new ImageData(width, height);
 	const at = new THREE.Vector3();
+	let started = performance.now();
 	for (let y = 0; y < height; y++) {
+		// Takes a while, the page has to answer in between
+		if (performance.now() - started > 5) {
+			await new Promise((done) => setTimeout(done, 12));
+			started = performance.now();
+		}
 		for (let x = 0; x < width; x++) {
 			surface(Math.round((1 - y / (height - 1)) * RINGS), x / width, at);
 			pixels.data.set([...color(at), 255], (y * width + x) * 4);
@@ -170,9 +176,9 @@ function yogaMat() {
 }
 
 /** The stone made of cork in three positions, with a mat and a block for the yoga exercises it times. */
-export function ruhsteinItems(): Item[] {
+export async function ruhsteinItems(): Promise<Item[]> {
 	const geometry = stoneGeometry();
-	const map = paint(cork);
+	const map = await paint(cork);
 	const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.85 });
 	const stone = (at: [number, number, number], turn: [number, number, number]) => {
 		const object = group([geometry, material]);

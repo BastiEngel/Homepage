@@ -29,11 +29,14 @@ const BESIDE = 'skinned';
 const ROOM = { steps: 3, back: 3.2, up: 1.2, width: 6, narrow: 2.7 };
 // Only what is close enough to be seen is drawn and filled
 const NEAR = 4;
-const FILLED = 3;
+const FILLED = 5;
 const LAMPS = 3;
 const AROUND = -0.42;
 const TIP = 0.3;
 const HOVER = 0.09;
+// How round the way of the camera is, in boxes, and how fast it follows the scrolling
+const ROUND = 0.75;
+const FOLLOW = 9;
 // Everything else goes down so far while a box is open
 const SINK = 34;
 // The things fly back into the box in this time, in seconds
@@ -183,6 +186,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 
 	let place = 0;
 	let placeTarget = 0;
+	let speed = 0;
 	let around = 0;
 	let aroundTarget = 0;
 	let distance = 9;
@@ -202,9 +206,30 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		return { index, next, t: lerp(t, t * t * (3 - 2 * t), 0.7) };
 	}
 
+	// Goes on in the same direction before the first box and after the last
+	function along(index: number, axis: 'x' | 'y' | 'z') {
+		const end = clamp(index, 0, boxes.length - 1);
+		const value = boxes[end].at[axis];
+		return index === end ? value : 2 * value - boxes[clamp(2 * end - index, 0, boxes.length - 1)].at[axis];
+	}
+
+	// The camera takes a round way, it passes by the corners of the stair
+	function glide(value: number) {
+		const middle = Math.round(value);
+		let sum = 0;
+		point.set(0, 0, 0);
+		for (let i = middle - 3; i <= middle + 3; i++) {
+			const weight = Math.exp(-(((i - value) / ROUND) ** 2) / 2);
+			sum += weight;
+			point.x += along(i, 'x') * weight;
+			point.y += along(i, 'y') * weight;
+			point.z += along(i, 'z') * weight;
+		}
+		point.divideScalar(sum);
+	}
+
 	function view() {
-		const { index, next, t } = between(place);
-		point.lerpVectors(boxes[index].at, boxes[next].at, t);
+		glide(place);
 		// The boxes swing from side to side in the picture, but not all the way
 		point.x *= 0.45;
 		point.y += BOX.height / 2 - (narrow ? 0.35 : 0.3);
@@ -218,7 +243,12 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		frame = 0;
 		const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
 		last = now;
-		place += (placeTarget - place) * (1 - Math.exp(-7 * dt));
+		// A spring without bouncing, it also starts softly
+		const gap = place - placeTarget;
+		const push = (speed + FOLLOW * gap) * dt;
+		const fade = Math.exp(-FOLLOW * dt);
+		place = placeTarget + (gap + push) * fade;
+		speed = (speed - FOLLOW * push) * fade;
 		around += (aroundTarget - around) * (1 - Math.exp(-4 * dt));
 		let moving = Math.abs(placeTarget - place) > 0.0005 || Math.abs(aroundTarget - around) > 0.001;
 
@@ -292,7 +322,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			}
 		}
 		if (moving) wake();
-		else last = 0;
+		else last = speed = 0;
 	}
 
 	function wake() {
@@ -304,11 +334,28 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let disposed = false;
 	let filling = false;
 
+	function textures(group: THREE.Object3D) {
+		const found = new Set<THREE.Texture>();
+		group.traverse((child) => {
+			if (!(child instanceof THREE.Mesh)) return;
+			for (const material of [child.material].flat())
+				for (const value of Object.values(material))
+					if (value instanceof THREE.Texture && !value.isRenderTargetTexture && !(value instanceof THREE.VideoTexture) && value.image) found.add(value);
+		});
+		return found;
+	}
+
 	async function fill(box: Entry) {
 		await box.load();
 		if (disposed || box.full) return;
 		// Its materials are prepared while the page still answers
 		await renderer.compileAsync(box.tower, camera, scene);
+		// One texture per frame, all at once they would stop the scrolling when the box comes into sight
+		for (const texture of textures(box.tower)) {
+			await new Promise(requestAnimationFrame);
+			if (disposed) return;
+			renderer.initTexture(texture);
+		}
 		box.full = true;
 		wake();
 	}
@@ -324,6 +371,11 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 				.sort((a, b) => a.far - b.far);
 			// The flight out of a box would falter
 			if (!rest.length || disposed || opening) break;
+			// What isn't in sight yet can wait until nobody scrolls
+			if (rest[0].far > 1.5 && Math.abs(speed) > 0.2) {
+				await new Promise((done) => setTimeout(done, 100));
+				continue;
+			}
 			await fill(rest[0].box).catch(() => (rest[0].box.full = true));
 			// Leaves time for scrolling
 			await new Promise((done) => setTimeout(done, 60));
@@ -367,7 +419,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		/** From 0 at the first box to 1 at the last. */
 		scrollTo(progress: number, jump = false) {
 			placeTarget = progress * (boxes.length - 1);
-			if (jump) place = placeTarget;
+			if (jump) {
+				place = placeTarget;
+				speed = 0;
+			}
 			fillNext();
 			wake();
 		},
@@ -379,7 +434,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);
 			fog.near = distance + 4;
-			fog.far = distance + 24;
+			fog.far = distance + 20;
 			path!.setFog(fog.near, fog.far);
 			renderer.setSize(width, height, false);
 			wake();
