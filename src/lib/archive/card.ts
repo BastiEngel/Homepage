@@ -60,7 +60,7 @@ const isLand = (north: number, east: number) => {
 };
 
 // The side of the earth where the project was made, with a dot on the place
-function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, place: { north: number; east: number }) {
+export function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, place: { north: number; east: number }) {
 	const cell = CELL / 2;
 	const count = size / cell;
 	const radius = count / 2;
