@@ -151,9 +151,9 @@ let shapes: { body: THREE.BufferGeometry; lid: THREE.BufferGeometry; plastic: TH
 // All boxes are alike
 function shared() {
 	const plastic = new THREE.MeshPhysicalMaterial({
-		color: '#f4f7f8',
+		color: '#ffffff',
 		// A faint light of its own, how much depends on the room
-		emissive: '#e8eef2',
+		emissive: '#f6f9fb',
 		emissiveIntensity: 0,
 		// Not quite clear, the rest is the milky surface
 		transmission: 0.9,

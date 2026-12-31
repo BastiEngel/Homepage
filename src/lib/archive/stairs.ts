@@ -42,8 +42,8 @@ const CLEARER = 9;
 // The tube of light beside an open box, it comes from behind the viewer
 const TUBE = { x: 1.42, y: BOX.height + 0.05, half: 1.25, way: 13 };
 
-const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 1.25, milk: 0.07 };
-const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.62, milk: 0.032 };
+const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 1.25, milk: 0.17 };
+const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.62, milk: 0.2 };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
