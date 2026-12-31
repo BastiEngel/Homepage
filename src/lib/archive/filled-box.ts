@@ -122,6 +122,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	const contents = new THREE.Group();
 	contents.scale.setScalar(SCALE);
 	contents.position.y = BOX.inner.floor + 0.006;
+	contents.visible = false;
 	group.add(contents);
 
 	// More closed boxes of the same project, the main box always stays on top of them
@@ -132,6 +133,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		below.forEach((neighbour, i) => neighbour.add(label(project, number, NEIGHBOURS[i].names, art)));
 	});
 
+	const neighbours: THREE.Object3D[] = [];
 	let items: Item[] = [];
 	let rest: Pose[] = [];
 	let starts: number[] = [];
@@ -202,7 +204,6 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			photo.anisotropy = 8;
 			print.map = photo;
 			print.needsUpdate = true;
-			picture.visible = true;
 			fitPhoto();
 		}
 		if (written) {
@@ -212,7 +213,6 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			sheet.material.map = map;
 			sheet.material.needsUpdate = true;
 			sheet.scale.y = written.height / written.width;
-			sheet.visible = true;
 		}
 		const full = Array.isArray(filling) ? { items: filling, neighbours: [] } : filling;
 		items = full.items;
@@ -220,6 +220,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		full.neighbours.forEach(({ content }, i) => {
 			content.scale.setScalar(SCALE);
 			content.position.y = contents.position.y;
+			content.visible = false;
+			neighbours.push(content);
 			below[i].add(content);
 		});
 		rest = items.map(({ object }) => ({ at: object.position.clone(), turn: object.quaternion.clone() }));
@@ -259,7 +261,13 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		page,
 		/** When the camera is at the picture, known once the box is loaded. */
 		arrival: () => arrival,
+		/** Everything stays hidden until it is shown, so that it can be prepared for drawing. */
 		load: () => (filled ??= fill()),
+		show() {
+			for (const content of [contents, ...neighbours]) content.visible = true;
+			picture.visible = !!print.map?.image;
+			sheet.visible = !!sheet.material.map;
+		},
 		loadVideo,
 		play() {
 			loadVideo();

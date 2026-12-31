@@ -6,6 +6,7 @@ import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './fille
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
 import { createLightRoom, type LightRoom } from './light-room';
+import { nextFrame } from './soon';
 
 // The boxes of the archive on a stair of light that comes down towards the viewer
 export interface ArchiveBox {
@@ -51,6 +52,8 @@ const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, v
 
 export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost }: { onLost: () => void }) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+	// Asking for errors waits for the graphics card
+	renderer.debug.checkShaderErrors = false;
 	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	renderer.shadowMap.enabled = true;
 
@@ -384,17 +387,39 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		return found;
 	}
 
+	// What is seen through the plastic is drawn into a texture first and needs its own shaders
+	const behind = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+
+	// Browsers decode an image when it's drawn for the first time, but its file beside the page
+	async function decode(texture: THREE.Texture) {
+		if (!(texture.image instanceof HTMLImageElement)) return;
+		const file = await (await fetch(texture.image.src)).blob();
+		texture.image = await createImageBitmap(file, {
+			imageOrientation: texture.flipY ? 'flipY' : 'none',
+			premultiplyAlpha: 'none',
+			colorSpaceConversion: 'none'
+		});
+		texture.flipY = false;
+	}
+
 	async function fill(box: Entry) {
 		await box.load();
 		if (disposed || box.full) return;
 		// Its materials are prepared while the page still answers
+		renderer.setRenderTarget(behind);
+		const compiled = renderer.compileAsync(box.tower, camera, scene);
+		renderer.setRenderTarget(null);
+		await compiled;
+		if (disposed) return;
 		await renderer.compileAsync(box.tower, camera, scene);
 		// One texture per frame, all at once they would stop the scrolling when the box comes into sight
 		for (const texture of textures(box.tower)) {
-			await new Promise(requestAnimationFrame);
+			await decode(texture).catch(() => {});
+			await nextFrame();
 			if (disposed) return;
 			renderer.initTexture(texture);
 		}
+		box.show();
 		box.full = true;
 		wake();
 	}
@@ -532,6 +557,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			path?.dispose();
 			tubes?.dispose();
 			tube.dispose();
+			behind.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}

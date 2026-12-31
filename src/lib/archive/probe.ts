@@ -50,6 +50,7 @@ export async function createProbe(
 
 	const box = createFilledBox(project, number, sources);
 	await box.load();
+	box.show();
 	const shadow = createShadow();
 	scene.add(box.group);
 	// Shines out of the box in the dark
