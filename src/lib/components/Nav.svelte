@@ -178,6 +178,7 @@
 <nav
 	class="nav-bar fixed top-0 left-0 right-0 z-50 flex h-16 items-center justify-between px-6 transition-all duration-300"
 	class:scrolled={showBg}
+	class:on-archive={isArchive}
 >
 	<a
 		href="{base}/"
@@ -365,6 +366,11 @@
 		background-color: color-mix(in srgb, var(--color-bg) 80%, transparent);
 		backdrop-filter: blur(12px);
 		-webkit-backdrop-filter: blur(12px);
+	}
+
+	/* Safari puts a plain color behind the status bar if the navigation begins at the upper edge */
+	@media (pointer: coarse) {
+		.nav-bar.on-archive { inset: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) auto env(safe-area-inset-left); height: 44px; }
 	}
 
 	@media (min-width: 768px) {

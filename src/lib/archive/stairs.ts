@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Box, Project } from '$lib/types';
 import { BEHIND, BOX } from './eurobox';
-import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './filled-box';
+import { FOV, STEP, createFilledBox, type BoxSources, type Orbit, type Reading } from './filled-box';
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
 import { createLightRoom, type LightRoom } from './light-room';
@@ -62,7 +62,7 @@ const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow:
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
 
-export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost, onFilled }: { onLost: () => void; onFilled?: () => void }) {
+export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost, onFilled, onRead }: { onLost: () => void; onFilled?: () => void; onRead?: (sheet?: Reading) => void }) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 	// Asking for errors waits for the graphics card
 	renderer.debug.checkShaderErrors = false;
@@ -283,8 +283,12 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		orbit.target.copy(point);
 	}
 
+	let isRead = false;
+
 	function render(now: number) {
 		frame = 0;
+		if (isRead) onRead?.();
+		isRead = false;
 		const passed = last ? (now - last) / 1000 : 0.016;
 		const dt = Math.min(0.05, passed);
 		// Loading takes its time as well
@@ -402,11 +406,13 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		if (shadows) renderer.shadowMap.needsUpdate = true;
 		renderer.render(scene, camera);
 		if (opening && !opening.closing && !opening.scan) {
-			const { arrival, film } = boxes[opening.index];
+			const { arrival, film, reading } = boxes[opening.index];
 			if (opening.time > arrival() + 0.15) {
 				opening.done?.(film());
 				opening.done = undefined;
 				last = 0;
+				isRead = true;
+				onRead?.(reading());
 				return;
 			}
 		}
@@ -730,6 +736,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		},
 		dispose() {
 			disposed = true;
+			onRead?.();
 			canvas.removeEventListener('webglcontextlost', lost);
 			for (const box of boxes) box.stop();
 			cancelAnimationFrame(frame);

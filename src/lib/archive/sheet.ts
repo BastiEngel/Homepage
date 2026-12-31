@@ -1,25 +1,30 @@
 import { boxes, projects, site } from '$lib/content';
 import type { Box } from '$lib/types';
-import { CELL, INK, PAPER, PLACES, SIGNAL, drawIcon, globe, wrap, year, type CardArt } from './card';
+import { CELL, INK, PAPER, PLACES, SIGNAL, drawIcon, globe, year, type CardArt } from './card';
 import { barcode, pixelText, textWidth } from './pixels';
 
 // All sizes in cells, as on the label
 const COLUMNS = 100;
-const ROWS = 160;
+const ROWS = 190;
 const LEFT = 2;
 const TOP = 2;
 const RIGHT = COLUMNS - LEFT;
 const MARGIN = 5;
 const EDGE = 1.2;
+// Twice as many pixels as the label, small letters are read here
+const FINE = 2;
+const FONT = 'Satoshi';
 // All fields begin at one of four columns
 const COLUMN = [2, 26, 50, 74];
 
 /** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. Long ones have no code on small screens. */
-export function drawSheet(project: Box, number: number, { logo, icon }: CardArt, small = false) {
+export async function drawSheet(project: Box, number: number, { logo, icon }: CardArt, small = false) {
 	const canvas = document.createElement('canvas');
-	canvas.width = COLUMNS * CELL;
-	canvas.height = ROWS * CELL;
+	canvas.width = COLUMNS * CELL * FINE;
+	canvas.height = ROWS * CELL * FINE;
 	const ctx = canvas.getContext('2d')!;
+	ctx.scale(FINE, FINE);
+	await document.fonts.load(`40px ${FONT}`).catch(() => {});
 	const fill = (x: number, y: number, width: number, height: number, color = INK) => {
 		ctx.fillStyle = color;
 		ctx.fillRect(x * CELL, y * CELL, width * CELL, height * CELL);
@@ -32,6 +37,23 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt,
 	// The largest size up to the given one that fits into the width
 	const fitting = (value: string, width: number, cell: number) =>
 		Math.min(cell, Math.floor((width * CELL) / textWidth(value, 1)));
+	// Whole sentences in the font of the website, y is the upper edge of the first line
+	const setFont = (size: number) => (ctx.font = `${size * CELL}px ${FONT}, sans-serif`);
+	const lines = (value: string, width: number, size: number) => {
+		setFont(size);
+		const found = [''];
+		for (const word of value.split(/\s+/)) {
+			const longer = `${found[found.length - 1]} ${word}`.trim();
+			if (ctx.measureText(longer).width > width * CELL && found[found.length - 1]) found.push(word);
+			else found[found.length - 1] = longer;
+		}
+		return found;
+	};
+	const write = (value: string, x: number, y: number, size: number) => {
+		setFont(size);
+		ctx.textBaseline = 'alphabetic';
+		ctx.fillText(value, x * CELL, (y + size * 0.8) * CELL);
+	};
 	const count = String(number).padStart(2, '0');
 	const total = projects.length + boxes.length;
 
@@ -54,25 +76,35 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt,
 	text('Coming soon', (COLUMN[2] + RIGHT) / 2, 16.3, 5, 'center');
 	ctx.fillStyle = INK;
 
-	// The title fills the height, long ones get narrower
+	// Small, the text needs the space. Long ones get narrower
 	const width = RIGHT - MARGIN - 3;
-	pixelText(ctx, project.name, MARGIN * CELL, 23.6 * CELL, fitting(project.name, width, 18), 'left', 18);
-	let y = 38.8;
+	pixelText(ctx, project.name, MARGIN * CELL, 23.4 * CELL, fitting(project.name, width, 10), 'left', 10);
+	let y = 32.6;
 	if (project.shortSubtitle) {
 		across(y);
-		text(project.shortSubtitle, MARGIN, y + 1.8, fitting(project.shortSubtitle, width, 4));
-		y += 6;
+		text(project.shortSubtitle, MARGIN, y + 1.8, fitting(project.shortSubtitle, width, 5));
+		y += 6.8;
 	}
 	across(y, 1.2);
 	y += 1.2;
 
 	// Pictogram, globe and facts, each field as wide as one or two columns
-	const height = COLUMN[1] - COLUMN[0];
-	fill(LEFT, y, height, height);
-	if (icon) drawIcon(ctx, icon, (LEFT + height / 2) * CELL, (y + height / 2) * CELL, 16 * CELL, PAPER);
+	const side = COLUMN[1] - COLUMN[0];
 	const where = project.place ? PLACES[project.place] : undefined;
+	const term = project.subtitle?.replace('SoSe', 'Summer Semester').replace('WiSe', 'Winter Semester');
+	const place = [project.place, where?.country].filter(Boolean).join(', ');
+	// Two names below each other rather than small
+	const size = 3.9;
+	const facts = Object.entries({ Time: term, Place: place, With: project.team })
+		.filter(([, value]) => value)
+		.map(([name, value]) => ({ name, rows: lines(value!, RIGHT - COLUMN[2] - 3, size) }));
+	const needed = facts.map(({ rows }) => 4.6 + rows.length * size);
+	const sum = needed.reduce((all, one) => all + one, 0);
+	const height = Math.max(side, sum);
+	fill(LEFT, y, side, height);
+	if (icon) drawIcon(ctx, icon, (LEFT + side / 2) * CELL, (y + height / 2) * CELL, 16 * CELL, PAPER);
 	if (where) {
-		const dot = globe(ctx, (COLUMN[1] + 1.5) * CELL, (y + 1.5) * CELL, 21 * CELL, where);
+		const dot = globe(ctx, (COLUMN[1] + 1.5) * CELL, (y + (height - 21) / 2) * CELL, 21 * CELL, where);
 		// Two lines across the whole field aim at the place
 		const [aimX, aimY] = [dot.x / CELL, dot.y / CELL];
 		across(aimY - 0.15, 0.3, COLUMN[1], aimX - 2.6);
@@ -81,15 +113,14 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt,
 		down(aimX - 0.15, aimY + 2.6, y + height, 0.3);
 	}
 	down(COLUMN[2], y, y + height);
-	const term = project.subtitle?.replace('SoSe', 'Summer Semester').replace('WiSe', 'Winter Semester');
-	const place = [project.place, where?.country].filter(Boolean).join(', ');
-	const facts = Object.entries({ Time: term, Place: place, With: project.team }).filter(([, value]) => value);
-	const row = height / facts.length;
-	facts.forEach(([name, value], i) => {
-		const top = y + i * row;
+	let top = y;
+	facts.forEach(({ name, rows }, i) => {
 		if (i) across(top, 0.4, COLUMN[2]);
-		text(name, COLUMN[2] + 2, top + row / 2 - 2.6, 2);
-		text(value!, COLUMN[2] + 2, top + row / 2 - 0.2, fitting(value!, RIGHT - COLUMN[2] - 4, 3));
+		const spare = (height - sum) / facts.length;
+		const start = top + 1.3 + spare / 2;
+		text(name, COLUMN[2] + 2, start, 2.2);
+		rows.forEach((line, j) => write(line, COLUMN[2] + 2, start + 2.2 + j * size, size));
+		top += needed[i] + spare;
 	});
 	y += height;
 	across(y, 1.2);
@@ -99,13 +130,13 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt,
 	for (const [i, paragraph] of [project.description, project.about].entries()) {
 		if (!paragraph) continue;
 		if (i) across(y);
-		y += 2.4;
-		const cell = i ? 3.4 : 4;
-		for (const line of wrap(paragraph, Math.floor((width * CELL) / (6 * cell)))) {
-			text(line, MARGIN, y, cell);
-			y += cell * 1.15;
+		y += 2;
+		const size = i ? 4.9 : 5.6;
+		for (const line of lines(paragraph, width, size)) {
+			write(line, MARGIN, y, size);
+			y += size * 1.28;
 		}
-		y += 1;
+		y += 1.6;
 	}
 
 	// The same code as on the label, all boxes with this one marked, and its number
@@ -137,7 +168,7 @@ export function drawSheet(project: Box, number: number, { logo, icon }: CardArt,
 	// Cut off below the code
 	const sheet = document.createElement('canvas');
 	sheet.width = canvas.width;
-	sheet.height = Math.round((end + TOP) * CELL);
+	sheet.height = Math.round((end + TOP) * CELL * FINE);
 	sheet.getContext('2d')!.drawImage(canvas, 0, 0);
 	return sheet;
 }

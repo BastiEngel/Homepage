@@ -114,6 +114,14 @@ export interface Orbit {
 	target: THREE.Vector3;
 }
 
+/** The sheet where it stops, in pixels of the page. */
+export interface Reading {
+	canvas: HTMLCanvasElement;
+	left: number;
+	top: number;
+	width: number;
+}
+
 export type FilledBox = ReturnType<typeof createFilledBox>;
 
 /** The box of a project, it stays empty until it is loaded. */
@@ -205,6 +213,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	// Where it stops, as seen from the camera, and where that is
 	const sheetClose = new THREE.Vector3();
 	const eye = new THREE.Vector3();
+	let drawn: HTMLCanvasElement | undefined;
+	const shown = { left: 0, top: 0, width: 0 };
 	sheet.rotation.set(-Math.PI / 2, 0, -0.06);
 	sheet.position.copy(sheetRest);
 	sheet.visible = false;
@@ -227,7 +237,15 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			fitPhoto();
 		}
 		if (written) {
-			const map = new THREE.CanvasTexture(written);
+			drawn = written;
+			// In the 3D view there are not as many pixels anyway
+			const small = document.createElement('canvas');
+			small.width = written.width / 2;
+			small.height = written.height / 2;
+			const ctx = small.getContext('2d')!;
+			ctx.imageSmoothingQuality = 'high';
+			ctx.drawImage(written, 0, 0, small.width, small.height);
+			const map = new THREE.CanvasTexture(small);
 			map.colorSpace = THREE.SRGBColorSpace;
 			map.anisotropy = 8;
 			sheet.material.map = map;
@@ -319,6 +337,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			print.needsUpdate = true;
 			fitPhoto();
 		},
+		/** The sheet to read it, once the camera is there. */
+		reading: (): Reading | undefined => (drawn && stay ? { canvas: drawn, ...shown } : undefined),
 		/** What is playing on the floor of the box. */
 		film: () => film && video,
 
@@ -370,14 +390,20 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				const far = (SHEET.width * height) / size / (2 * top);
 				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
 				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, far, 0);
+				let lower = 0;
 				if (beneath) {
-					// What is left is above and below the two
+					// The sheet is at the bottom, what is left is around the box
 					const start = NAV + STACK.gap + (room - size * sheet.scale.y) / 3;
 					const up = height / 2 - start - (wide * shape) / 2;
-					const lower = start + wide * shape + STACK.gap - over + (room - size * sheet.scale.y) / 3 + (size * sheet.scale.y) / 2 - height / 2;
+					lower = height / 2 - buttons - STACK.gap - (size * sheet.scale.y) / 2;
 					sheetClose.z = (lower / size) * SHEET.width;
 					camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
 				}
+				Object.assign(shown, {
+					left: width / 2 + (beneath ? 0 : aside) - size / 2,
+					top: height / 2 + lower - (size * sheet.scale.y) / 2,
+					width: size
+				});
 				eye.copy(camera.position);
 			}
 			return rise;

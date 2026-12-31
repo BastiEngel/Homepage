@@ -19,8 +19,8 @@ export function flyIn(tile: HTMLImageElement, src: string) {
 	const { innerWidth: width, innerHeight: height } = window;
 	const layer = document.createElement('div');
 	layer.setAttribute('aria-hidden', 'true');
-	// Below the navigation
-	layer.style.cssText = 'position:fixed;inset:0;z-index:45;overflow:hidden;pointer-events:none';
+	// Below the navigation, and higher than the window because of Safari, see ArchiveStairs.svelte
+	layer.style.cssText = 'position:fixed;inset:0 0 -10%;z-index:45;overflow:hidden;pointer-events:none';
 	// Like the 3D view it always fills the height, on very wide windows also the width
 	const high = Math.max(height, width / ratio);
 	const wide = high * ratio;
