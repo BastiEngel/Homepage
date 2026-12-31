@@ -434,6 +434,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			sheet.rotation.set(-Math.PI / 2 + sway * 0.22, sway * 0.28, -0.06 * (1 - read) - sway * 0.12);
 			// Otherwise the glow of the tube beside the box would be on top of it
 			sheet.material.transparent = read > 0;
+			// The camera ends so deep in the box that a wall would cut through it, the things are gone by then
+			sheet.material.depthTest = read < 0.35;
 			paper.visible = !stay && time > arrival - 0.55;
 			page.opacity = phase(time, arrival - 0.4, arrival);
 			// On top of everything while the box around it disappears
