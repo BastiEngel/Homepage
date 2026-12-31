@@ -7,10 +7,14 @@ export async function soon<T>(make: () => T) {
 }
 
 let since = 0;
+let busy = 5;
+
+/** Somebody waits for a box, so more is done per frame. */
+export const hurry = (on: boolean) => (busy = on ? 40 : 5);
 
 /** For long loops, waits for the next frame as soon as this one had enough to do. */
 export async function rest() {
-	if (performance.now() - since < 5) return;
+	if (performance.now() - since < busy) return;
 	await nextFrame();
 	since = performance.now();
 }

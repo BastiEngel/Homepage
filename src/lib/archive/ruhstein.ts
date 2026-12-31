@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { group, plain, type Item } from './contents';
-import { soon } from './soon';
+import { rest, soon } from './soon';
 
 // Modeled after photos of the stone and its prototype
 const HEIGHT = 190;
@@ -75,20 +75,16 @@ function stoneGeometry() {
 
 // Colors each point by its place in space, so the pattern isn't stretched at the ends
 async function paint(color: (at: THREE.Vector3) => number[]) {
-	const width = 720;
-	const height = 540;
+	const width = 560;
+	const height = 420;
 	const source = document.createElement('canvas');
 	source.width = width;
 	source.height = height;
 	const pixels = new ImageData(width, height);
 	const at = new THREE.Vector3();
-	let started = performance.now();
 	for (let y = 0; y < height; y++) {
 		// Takes a while, the page has to answer in between
-		if (performance.now() - started > 5) {
-			await new Promise((done) => setTimeout(done, 12));
-			started = performance.now();
-		}
+		await rest();
 		for (let x = 0; x < width; x++) {
 			surface(Math.round((1 - y / (height - 1)) * RINGS), x / width, at);
 			pixels.data.set([...color(at), 255], (y * width + x) * 4);
