@@ -62,7 +62,7 @@
 			// Going back would also jump back to where the box was opened
 			replaceState('', { closed: true });
 		}
-		const distance = spacerEl.offsetHeight - stageEl.offsetHeight;
+		const distance = (entries.length - 1) * SCROLL_PER_BOX;
 		const scrolled = -spacerEl.getBoundingClientRect().top;
 		stairs?.scrollTo(distance > 0 ? Math.min(1, Math.max(0, scrolled / distance)) : 0, jump);
 	}
@@ -190,6 +190,8 @@
 
 	// Every way back to the archive leads to the box where it was left. SvelteKit has scrolled to the top before this
 	afterNavigate(() => {
+		// Loaded again while a box was open, it is closed now
+		if (history.state?.['sveltekit:states']?.box !== undefined && opening < 0) replaceState('', { closed: true });
 		let place = 0;
 		try {
 			place = Number(sessionStorage.getItem(PLACE_KEY)) || 0;
@@ -207,7 +209,7 @@
 		darkMode.addEventListener('change', updateColors);
 		let first = true;
 		const observer = new ResizeObserver(() => {
-			stairs?.resize(stageEl.clientWidth, stageEl.clientHeight);
+			stairs?.resize(stageEl.clientWidth, stageEl.clientHeight, canvasEl?.clientHeight);
 			updateScroll(first);
 			first = false;
 		});
@@ -258,7 +260,7 @@
 
 <svelte:window onscroll={() => updateScroll()} onpagehide={remember} onpageshow={onPageShow} onkeydown={onKey} />
 
-<div bind:this={spacerEl} style="height: calc(100svh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
+<div bind:this={spacerEl} class="spacer" style="height: calc(100lvh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
 	<div bind:this={stageEl} class="stage" data-ready={ready || failed || undefined}>
 		{#key attempt}
 			<canvas
@@ -278,7 +280,8 @@
 						<span aria-hidden="true">←</span> back to box
 					</button>
 				{:else}
-					<button class="back-pill back-to-archive" onclick={leave}>
+					<!-- Phones have their own way back, and a tap closes the box as well -->
+					<button class="back-pill back-to-archive leave" onclick={leave}>
 						<span aria-hidden="true">←</span> back to archive
 					</button>
 					{#if scan}
@@ -329,18 +332,29 @@
 </div>
 
 <style>
+	/* The browser's bar on phones is see-through, the room goes on behind it */
+	.spacer {
+		padding-bottom: calc(100lvh - 100svh);
+		background: #8e979d;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.spacer {
+			background: #050608;
+		}
+	}
+
 	.stage {
 		position: sticky;
 		top: 0;
 		height: 100svh;
-		overflow: hidden;
 		view-transition-name: archive-hero;
 	}
 
 	canvas {
 		display: block;
 		width: 100%;
-		height: 100%;
+		height: 100lvh;
 		opacity: 0;
 		transition: opacity 0.4s;
 	}
@@ -370,6 +384,13 @@
 		position: static;
 		translate: none;
 		pointer-events: auto;
+	}
+
+	/* As in filled-box.ts */
+	@media (max-width: 719px) and (orientation: portrait) {
+		.pills > .leave {
+			display: none;
+		}
 	}
 
 	.fallback {

@@ -128,6 +128,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let path: LightPath | undefined;
 	let tubes: LightRoom | undefined;
 	let narrow: boolean | undefined;
+	// The canvas goes on below the part that is always visible
+	let shownHeight = 1;
 	let look = DAY;
 
 	function build(isNarrow: boolean) {
@@ -322,7 +324,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		}
 		if (opening) {
 			const { placeCamera, at } = boxes[opening.index];
-			rise = placeCamera(camera, orbit, time, canvas.clientWidth, canvas.clientHeight);
+			rise = placeCamera(camera, orbit, time, canvas.clientWidth, shownHeight);
 			camera.position.add(at);
 			point.lerp(at, rise);
 		} else {
@@ -572,14 +574,16 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			fillNext();
 			wake();
 		},
-		resize(width: number, height: number) {
+		/** The view fits into this height, what is below it lies behind the bar of a phone's browser. */
+		resize(width: number, height: number, full = height) {
 			if (!width || !height) return;
+			shownHeight = height;
 			camera.aspect = width / height;
-			camera.updateProjectionMatrix();
+			camera.setViewOffset(width, height, 0, 0, width, full);
 			build(camera.aspect < 1);
 			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);
-			renderer.setSize(width, height, false);
+			renderer.setSize(width, full, false);
 			wake();
 		},
 		setDark(dark: boolean) {

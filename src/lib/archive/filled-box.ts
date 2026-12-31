@@ -20,7 +20,7 @@ import { pneuItems } from './pneu';
 import { propertygunItems } from './propertygun';
 import { ruhsteinItems } from './ruhstein';
 import { drawSheet } from './sheet';
-import { coatItems, vestItems } from './skinned';
+import { coatItems, isTouch, vestItems } from './skinned';
 import { sozoItems } from './sozo';
 import { taktwechselItems } from './taktwechsel';
 
@@ -48,8 +48,9 @@ const BACK = 1.3;
 const UNFOLD_BACK = { sheet: 0.5, coat: 1.6 };
 // The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
 const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
-// On phones the box and the sheet below it are equally wide, with this much space around them. There are two rows of buttons for the coats
-const STACK = { width: 0.88, gap: 14, buttons: 90, more: 158 };
+// In portrait the box is as wide as the screen and the sheet below it takes the rest, at least a part of the height is left for it.
+// Phones have no button to close the box, so there is only a row of them if there is something else
+const STACK = { gap: 12, buttons: 90, larger: 112, phone: 720, box: 0.62 };
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 const FILL: Record<string, () => Filling | Promise<Filling>> = {
@@ -333,14 +334,15 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			const tip = lerp(down, Math.PI / 2, rise);
 			let above = summit(camera.aspect);
 			const top = Math.tan((FOV * Math.PI) / 360);
-			// On narrow screens the sheet is below the box
-			const beneath = stay && width < 720 && height > width;
-			const free = height - NAV - (unfolds ? STACK.more : STACK.buttons) - STACK.gap * 2;
+			// In portrait the sheet is below the box
+			const beneath = stay && height > width;
+			const buttons = width >= STACK.phone ? STACK.larger : unfolds || 'website' in project ? STACK.buttons : 0;
+			const free = height - NAV - buttons - STACK.gap * 3;
 			const shape = BOX.depth / BOX.width;
-			const stacked = Math.min(SHEET.largest, width * STACK.width, free / (shape + sheet.scale.y));
+			const wide = Math.min(width, (free * STACK.box) / shape);
 			if (beneath) {
-				// Closer, until the edge of the box is as wide as the sheet
-				const near = BOX.height + (BOX.width * height) / stacked / (2 * top);
+				// Closer, until the edge of the box is at the edge of the screen
+				const near = BOX.height + (BOX.width * height) / wide / (2 * top);
 				above = lerp(above, near, phase(time, arrival - SHEET.rise, arrival));
 			}
 			if (unfolds) {
@@ -359,15 +361,16 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				target.z * (1 - rise) + Math.cos(turn) * flat + end * dive
 			);
 			if (stay) {
-				const size = beneath ? stacked : Math.min(SHEET.largest, width * 0.8, (height - NAV * 2.2) / sheet.scale.y);
+				const room = beneath ? free - wide * shape : height - NAV * 2.2;
+				const size = Math.min(beneath ? width - STACK.gap * 2 : Math.min(SHEET.largest, width * 0.8), room / sheet.scale.y);
 				const far = (SHEET.width * height) / size / (2 * top);
 				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
 				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, far, 0);
 				if (beneath) {
 					// What is left is above and below the two
-					const start = NAV + STACK.gap / 2 + (free - size * (shape + sheet.scale.y)) / 2;
-					const up = height / 2 - start - (size * shape) / 2;
-					const lower = start + size * shape + STACK.gap + (size * sheet.scale.y) / 2 - height / 2;
+					const start = NAV + STACK.gap + (room - size * sheet.scale.y) / 3;
+					const up = height / 2 - start - (wide * shape) / 2;
+					const lower = start + wide * shape + STACK.gap + (room - size * sheet.scale.y) / 3 + (size * sheet.scale.y) / 2 - height / 2;
 					sheetClose.z = (lower / size) * SHEET.width;
 					camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
 				}
@@ -418,8 +421,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 						at.y + lift * (UNFOLD_LIFT - at.y) + leave * closer,
 						at.z + away.y * aside
 					);
-					// Leans from side to side while it turns
-					const lean = phase(turning, 0.8, 2.6);
+					// Leans from side to side while it turns, on phones and tablets it only turns
+					const lean = isTouch ? 0 : phase(turning, 0.8, 2.6);
 					tilt.set(Math.sin(turning * 0.9) * 0.1 * lean - leave * 0.5, 0, Math.sin(turning * 1.25 - 0.6) * 0.15 * lean);
 					spin.setFromAxisAngle(axis.set(0, 1, 0), around);
 					object.quaternion.copy(turn).multiply(leaning.setFromEuler(tilt)).multiply(spin);
