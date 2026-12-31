@@ -1,3 +1,4 @@
+import { keytagColor } from '$lib/keytags/colors';
 import { encode } from 'uqr';
 import { base } from '$app/paths';
 import { boxes, projects, site } from '$lib/content';
@@ -19,7 +20,8 @@ export const CARD_RATIO = COLUMNS / ROWS;
 
 export const INK = '#16181b';
 export const PAPER = '#f5f5f3';
-export const SIGNAL = '#ff3d1f';
+// The red of the archive's keytag
+export const SIGNAL = keytagColor('archive');
 
 // North and east in degrees
 const PLACES: Record<string, { country: string; north: number; east: number }> = {

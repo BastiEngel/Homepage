@@ -1,11 +1,12 @@
 import { site } from '$lib/content';
 import type { Box } from '$lib/types';
 import { INK, PAPER, SIGNAL } from './card';
-import { pixelText, textWidth } from './pixels';
 
 const WIDTH = 1000;
 const HEIGHT = 1400;
-const LEFT = 70;
+// Of the line around everything
+const FRAME = { inset: 28, line: 4 };
+const LEFT = 80;
 const RIGHT = WIDTH - LEFT;
 
 /** The sheet of paper in the box of a project that has no page yet, with everything about it in short. */
@@ -20,13 +21,16 @@ export async function drawSheet(project: Box) {
 	ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
 	ctx.fillStyle = SIGNAL;
-	ctx.fillRect(0, 0, WIDTH, 120);
+	ctx.fillRect(FRAME.inset, FRAME.inset, WIDTH - FRAME.inset * 2, 112);
 	ctx.fillStyle = PAPER;
-	pixelText(ctx, 'Coming soon', LEFT, 36, 7);
+	ctx.font = font(50, 700);
+	ctx.fillText('Coming soon', LEFT, 102);
 
 	ctx.fillStyle = INK;
-	const size = Math.min(11, Math.floor((RIGHT - LEFT) / textWidth(project.name, 1)));
-	pixelText(ctx, project.name, LEFT, 180, size, 'left', 11);
+	ctx.fillRect(FRAME.inset, FRAME.inset + 112, WIDTH - FRAME.inset * 2, FRAME.line);
+	ctx.font = font(100, 700);
+	ctx.font = font(Math.min(100, (100 * (RIGHT - LEFT)) / ctx.measureText(project.name).width), 700);
+	ctx.fillText(project.name, LEFT, 258);
 
 	function paragraph(text: string, y: number, height: number) {
 		let line = '';
@@ -64,7 +68,11 @@ export async function drawSheet(project: Box) {
 	// Cut off below the text
 	const sheet = document.createElement('canvas');
 	sheet.width = WIDTH;
-	sheet.height = Math.min(HEIGHT, y + 10);
-	sheet.getContext('2d')!.drawImage(canvas, 0, 0);
+	sheet.height = Math.min(HEIGHT, y + 30);
+	const paper = sheet.getContext('2d')!;
+	paper.drawImage(canvas, 0, 0);
+	paper.strokeStyle = INK;
+	paper.lineWidth = FRAME.line;
+	paper.strokeRect(FRAME.inset, FRAME.inset, WIDTH - FRAME.inset * 2, sheet.height - FRAME.inset * 2);
 	return sheet;
 }
