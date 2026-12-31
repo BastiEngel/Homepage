@@ -5,7 +5,7 @@ import { BOX } from './eurobox';
 import { FOV, STEP, createFilledBox, type BoxSources, type Orbit } from './filled-box';
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
-import { createLightRooms, type LightRooms } from './light-room';
+import { createLightRoom, type LightRoom } from './light-room';
 
 // The boxes of the archive on a stair of light that comes down towards the viewer
 export interface ArchiveBox {
@@ -25,8 +25,6 @@ const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
 const FRAME = { every: 3, height: 2.6 };
 // Stands next to the box before it instead of below, the two belong together
 const BESIDE = 'skinned';
-// Three steps of the stair share a room, its wall is behind the first box and its floor below the last
-const ROOM = { steps: 3, back: 3.2, up: 1.2, width: 6, narrow: 2.7 };
 // Only what is close enough to be seen is drawn and filled
 const NEAR = 4;
 const FILLED = 5;
@@ -43,7 +41,7 @@ const SINK = 34;
 const CLOSING = 1.3;
 
 const DAY = { room: '#b3babf', sky: 0.95, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff' };
-const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#a9bfee' };
+const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#e4ecff' };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -93,7 +91,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	// ── Way ───────────────────────────────────────────────────────────────
 
 	let path: LightPath | undefined;
-	let rooms: LightRooms | undefined;
+	let tubes: LightRoom | undefined;
 	let narrow: boolean | undefined;
 	let look = DAY;
 
@@ -160,26 +158,25 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		path.setLook(look);
 		boxes.forEach((box, i) => (box.lit = path!.lengths[corners[i] - 1]));
 		scene.add(path.group);
-		if (rooms) {
-			scene.remove(rooms.mesh);
-			rooms.dispose();
+		if (tubes) {
+			scene.remove(tubes.mesh);
+			tubes.dispose();
 		}
-		rooms = createLightRooms(roomCorners(), narrow ? ROOM.narrow : ROOM.width);
-		rooms.setColor(look.lines);
-		scene.add(rooms.mesh);
+		tubes = createLightRoom(
+			boxes.filter(({ at }, i) => !i || at.y !== boxes[i - 1].at.y).map(({ at }) => at),
+			taken()
+		);
+		tubes.setColor(look.lines);
+		scene.add(tubes.mesh);
 	}
 
-	// The corners of the rooms, also of some that are above the first box and below the last
-	function roomCorners() {
-		const steps = boxes.filter(({ at }, i) => !i || at.y !== boxes[i - 1].at.y).map(({ at }) => at);
-		const end = steps[steps.length - 1];
-		const result: { y: number; z: number }[] = [];
-		for (let i = -ROOM.steps; i < steps.length + 2 * ROOM.steps; i += ROOM.steps) {
-			const at = steps[i] ?? (i < 0 ? steps[0] : end);
-			const beyond = i < 0 ? i : Math.max(0, i - steps.length + 1);
-			result.push({ y: at.y - beyond * DOWN + ROOM.up, z: at.z + beyond * FORWARD - ROOM.back });
-		}
-		return result;
+	// Where the boxes and the path around them are
+	function taken() {
+		return boxes.map(({ at, below }) => {
+			const height = (below.length + 1) * STEP;
+			const middle = new THREE.Vector3(at.x, at.y + STEP - height / 2, at.z);
+			return new THREE.Box3().setFromCenterAndSize(middle, new THREE.Vector3(BOX.width, height, BOX.depth));
+		});
 	}
 
 	// ── Movement ──────────────────────────────────────────────────────────
@@ -281,7 +278,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		const length = lerp(boxes[index].lit, boxes[next].lit, t) + EDGE.x * 2;
 		path!.light(length);
 		const sink = SINK * rise;
-		path!.group.position.y = rooms!.mesh.position.y = -sink;
+		path!.group.position.y = tubes!.mesh.position.y = -sink;
 
 		sun.target.position.copy(point);
 		sun.position.set(-4, 8, 3).add(point);
@@ -448,7 +445,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
 			path?.setLook(look);
-			rooms?.setColor(look.lines);
+			tubes?.setColor(look.lines);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
 			wake();
@@ -485,7 +482,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			cancelAnimationFrame(frame);
 			frame = -1;
 			path?.dispose();
-			rooms?.dispose();
+			tubes?.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}

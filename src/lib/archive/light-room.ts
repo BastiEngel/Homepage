@@ -1,47 +1,71 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const LINE = 0.07;
-// How far a path goes back when it leaves the wall
-const DEEP = 3.4;
+const LINE = 0.065;
+// All tubes are on the same grid, so they look like parts of one room
+const GRID = 0.9;
+const PER_STEP = 20;
+// They fill the space so far to the sides, below the stair and above it
+const WIDE = 10;
+const BELOW = 11;
+const ABOVE = 5;
+// Nothing hangs between the viewer and the boxes
+const CLEAR = 3.2;
+const AIR = 0.7;
 
-type Way = 'down' | 'across' | 'behind' | 'back';
-// Together the paths draw the edges of the rooms, but they change sides, so no edge belongs to one of them.
-// The first two swap in the same room: one goes along the wall, the other behind it.
-const PATHS: { side: number; inset: number; back: number; ways: Way[] }[] = [
-	{ side: -1, inset: 0, back: 0, ways: ['across', 'down', 'behind', 'back'] },
-	{ side: 1, inset: 0.45, back: 0.45, ways: ['behind', 'back', 'across', 'down'] },
-	{ side: 1, inset: 1.5, back: 4.6, ways: ['down', 'behind', 'down', 'across', 'back'] }
-];
+export type LightRoom = ReturnType<typeof createLightRoom>;
 
-export type LightRooms = ReturnType<typeof createLightRooms>;
+/** Single tubes of light that hang around the stair, together they form a room. */
+export function createLightRoom(steps: THREE.Vector3[], boxes: THREE.Box3[]) {
+	// Always the same ones
+	let seed = 7;
+	const random = () => {
+		seed = (seed * 16807) % 2147483647;
+		return seed / 2147483647;
+	};
+	const between = (from: number, to: number) => from + random() * (to - from);
+	const snap = (value: number) => Math.round(value / GRID) * GRID;
 
-/** Angular paths of light that form rooms, each corner is where the wall of a room meets the floor of the one above it. */
-export function createLightRooms(corners: { y: number; z: number }[], width: number) {
-	const lines: THREE.BufferGeometry[] = [];
-	for (const { side, inset, back, ways } of PATHS) {
-		const reach = width * (1 - inset / 6);
-		const at = [side * reach, corners[0].y + inset, corners[0].z - back];
-		const go = (axis: number, value: number) => {
-			const size = [LINE, LINE, LINE];
-			size[axis] += Math.abs(value - at[axis]);
-			const middle = [...at];
-			middle[axis] = (at[axis] + value) / 2;
-			lines.push(new THREE.BoxGeometry(size[0], size[1], size[2]).translate(middle[0], middle[1], middle[2]));
-			at[axis] = value;
-		};
-		corners.slice(1).forEach((next, i) => {
-			const way = ways[i % ways.length];
-			const floor = next.y + inset;
-			if (way === 'behind' || way === 'back') go(2, at[2] - DEEP);
-			if (way === 'behind') go(1, (at[1] + floor) / 2);
-			if (way === 'behind' || way === 'across') go(0, -at[0]);
-			go(1, floor);
-			go(2, next.z - back);
-		});
+	const [first, last] = [steps[0], steps[steps.length - 1]];
+	const stair = (z: number) => {
+		const i = steps.findIndex((step) => step.z > z);
+		if (i < 1) {
+			const [from, to] = i ? [steps[steps.length - 2], last] : [first, steps[1]];
+			return from.y + ((z - from.z) / (to.z - from.z)) * (to.y - from.y);
+		}
+		return THREE.MathUtils.mapLinear(z, steps[i - 1].z, steps[i].z, steps[i - 1].y, steps[i].y);
+	};
+	const tube = new THREE.Box3();
+	const isFree = (from: THREE.Vector3, to: THREE.Vector3) => {
+		tube.setFromPoints([from, to]).expandByScalar(AIR);
+		if (boxes.some((box) => box.intersectsBox(tube))) return false;
+		// The viewer looks from the left, on the right there is space next to the boxes
+		return [from, to].every(({ x, y, z }) => y < stair(z) - CLEAR || (x > CLEAR + 1 && y < stair(z) + ABOVE));
+	};
+
+	const tubes: THREE.BufferGeometry[] = [];
+	const count = PER_STEP * (steps.length + 8);
+	for (let i = 0; i < count; i++) {
+		const z = snap(between(first.z - 14, last.z + 8));
+		let from = new THREE.Vector3(snap(between(-WIDE, WIDE)), snap(stair(z) + between(-BELOW, ABOVE)), z);
+		let before = '';
+		// Some meet another one at a right angle
+		for (let parts = random() < 0.35 ? 2 : 1; parts > 0; parts--) {
+			const pick = random();
+			let axis: 'x' | 'y' | 'z' = pick < 0.5 ? 'x' : pick < 0.75 ? 'y' : 'z';
+			if (axis === before) axis = axis === 'x' ? 'y' : 'x';
+			before = axis;
+			const to = from.clone();
+			to[axis] += Math.round(between(2, 5)) * GRID * (random() < 0.5 ? -1 : 1);
+			if (!isFree(from, to)) break;
+			const size = to.clone().sub(from);
+			const middle = from.clone().add(to).multiplyScalar(0.5);
+			tubes.push(new THREE.BoxGeometry(Math.abs(size.x) + LINE, Math.abs(size.y) + LINE, Math.abs(size.z) + LINE).translate(middle.x, middle.y, middle.z));
+			from = to;
+		}
 	}
 	const material = new THREE.MeshBasicMaterial({ toneMapped: false });
-	const mesh = new THREE.Mesh(mergeGeometries(lines), material);
+	const mesh = new THREE.Mesh(mergeGeometries(tubes), material);
 	mesh.frustumCulled = false;
 	return {
 		mesh,
