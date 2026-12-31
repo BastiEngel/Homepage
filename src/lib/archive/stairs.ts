@@ -37,11 +37,13 @@ const ROUND = 0.75;
 const FOLLOW = 9;
 // Everything else goes down so far while a box is open
 const SINK = 34;
+// The tube of light beside an open box, around its corner behind the rim
+const TUBE = { x: 1.5, front: 0.75, back: -1.02, y: BOX.height + 0.05, rise: 2.4 };
 // The things fly back into the box in this time, in seconds
 const CLOSING = 1.3;
 
-const DAY = { room: '#b3babf', sky: 0.95, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff' };
-const NIGHT = { room: '#0b0c0f', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#e4ecff' };
+const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', tube: 2.4 };
+const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', tube: 5 };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -75,6 +77,21 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	// Always the same number of lamps, they move to the boxes in sight
 	const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#fff1dd', 0, 6, 1.6));
 	scene.add(...lamps);
+
+	const { x, front, back, y: rimHeight } = TUBE;
+	const tube = createLightPath(
+		[
+			[-x, rimHeight, front],
+			[-x, rimHeight, back],
+			[x, rimHeight, back]
+		].map((corner) => new THREE.Vector3(...corner)),
+		environment
+	);
+	const tubeLength = tube.lengths[2];
+	// The lamps that shine from its two parts
+	const shining = [new THREE.Vector3(-x, rimHeight + 0.25, 0), new THREE.Vector3(0.3, rimHeight + 0.25, back)];
+	tube.group.visible = false;
+	scene.add(tube.group);
 
 	const boxes = entries.map(({ project, number, sources }) => {
 		const box = createFilledBox(project, number, sources);
@@ -190,7 +207,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let hovered = -1;
 	let frame = 0;
 	let last = 0;
-	let opening: { index: number; time: number; from: Orbit; closing: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
+	let runs = 0;
+	let opening: { index: number; time: number; closing: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
 
 	const point = new THREE.Vector3();
 	const orbit: Orbit = { around: 0, down: 0, distance: 0, target: new THREE.Vector3() };
@@ -263,8 +281,12 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		view();
 		let rise = 0;
 		if (opening) {
+			// The view goes on behind the flight, so that both are the same when the box is closed
+			orbit.target.sub(boxes[opening.index].at);
+		}
+		if (opening) {
 			const { placeCamera, at } = boxes[opening.index];
-			rise = placeCamera(camera, opening.from, time, canvas.clientWidth, canvas.clientHeight);
+			rise = placeCamera(camera, orbit, time, canvas.clientWidth, canvas.clientHeight);
 			camera.position.add(at);
 			point.lerp(at, rise);
 		} else {
@@ -286,14 +308,30 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		rim.position.set(3, 3, -5).add(point);
 
 		const closest = boxes.map((_, i) => i).sort((a, b) => Math.abs(a - place) - Math.abs(b - place));
+		if (opening) closest.sort((a, b) => Number(b === opening!.index) - Number(a === opening!.index));
+		const early = phase(time, 0, 0.9);
+		const shine = phase(time, 1, 2.4);
+		tube.group.visible = shine > 0;
+		if (opening) {
+			// Comes up behind the box while everything else goes down
+			tube.group.position.copy(boxes[opening.index].at).y -= (1 - phase(time, 0.9, 1.9)) * TUBE.rise;
+			tube.light(shine * (tubeLength + 0.2));
+		}
 		lamps.forEach((lamp, i) => {
-			const box = boxes[opening ? (i ? -1 : opening.index) : closest[i]];
 			lamp.intensity = 0;
+			if (opening && i && shine > 0) {
+				lamp.position.copy(shining[i - 1]).add(tube.group.position);
+				lamp.intensity = look.tube * shine;
+				return;
+			}
+			const box = boxes[closest[i]];
 			if (!box) return;
 			lamp.position.copy(box.lamp).add(box.at);
 			// Fades in with the light, and out before the lamp is needed at another box
-			const reach = opening ? 1 : clamp(1.6 - Math.abs(closest[i] - place) * 1.05);
-			lamp.intensity = look.glow * reach * clamp((length - box.lit) / 1.2 + 0.4) * (1 + box.lift * 4);
+			const reach = clamp(1.6 - Math.abs(closest[i] - place) * 1.05);
+			const lit = reach * clamp((length - box.lit) / 1.2 + 0.4) * (1 + box.lift * 0.5);
+			// An open box is always lit, the others go out for the tube
+			lamp.intensity = look.glow * (opening ? (i ? lit * (1 - early) : lerp(lit, 0.7, early)) : lit);
 		});
 		boxes.forEach((box, i) => {
 			const own = opening?.index === i;
@@ -386,6 +424,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	const pointer = new THREE.Vector2();
 
 	function pick(x: number, y: number) {
+		// First the open box has to be closed
+		if (opening) return -1;
 		const rect = canvas.getBoundingClientRect();
 		pointer.set(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2);
 		raycaster.setFromCamera(pointer, camera);
@@ -433,6 +473,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			fog.near = distance + 4;
 			fog.far = distance + 20;
 			path!.setFog(fog.near, fog.far);
+			tube.setFog(fog.near, fog.far);
 			renderer.setSize(width, height, false);
 			wake();
 		},
@@ -445,6 +486,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			rim.intensity = look.rim;
 			scene.environmentIntensity = look.env;
 			path?.setLook(look);
+			tube.setLook(look);
 			tubes?.setColor(look.lines);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
@@ -454,17 +496,19 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		async open(index: number) {
 			const box = boxes[index];
 			hovered = -1;
+			const run = ++runs;
 			await fill(box);
-			view();
-			const from = { ...orbit, target: orbit.target.clone().sub(box.at) };
+			// Closed again before it was loaded
+			if (run !== runs) return;
 			return new Promise<HTMLVideoElement | undefined>((done) => {
-				opening = { index, time: 0, from, closing: false, done };
+				opening = { index, time: 0, closing: false, done };
 				box.play();
 				wake();
 			});
 		},
 		/** Everything flies back, or is back at once. */
 		close(jump = false) {
+			runs++;
 			if (!opening) return;
 			const box = boxes[opening.index];
 			box.stop();
@@ -483,6 +527,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			frame = -1;
 			path?.dispose();
 			tubes?.dispose();
+			tube.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 		}
