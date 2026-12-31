@@ -3,7 +3,9 @@
 	import { fade } from 'svelte/transition';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { land } from '$lib/archive/fly-in';
 	import { handOver } from '$lib/archive/handoff';
+	import { PLACE_KEY } from '$lib/archive/place';
 	import { largest } from '$lib/content';
 	import type { ArchiveBox, createStairs } from '$lib/archive/stairs';
 	import type { Box, Project } from '$lib/types';
@@ -20,9 +22,6 @@
 	const SCROLL_TO_CLOSE = 40;
 	// So often the scene is built again when the graphics card has dropped it
 	const ATTEMPTS = 3;
-
-	// The box in the middle when the page was left
-	const PLACE_KEY = 'archive-place';
 
 	let spacerEl: HTMLDivElement;
 	let stageEl: HTMLDivElement;
@@ -198,7 +197,7 @@
 		async function start() {
 			const { createStairs } = await import('$lib/archive/stairs');
 			if (destroyed || !canvasEl) return;
-			stairs = createStairs(canvasEl, boxes, { onLost });
+			stairs = createStairs(canvasEl, boxes, { onLost, onFilled: land });
 			updateColors();
 			first = true;
 			observer.disconnect();
@@ -216,17 +215,19 @@
 			opening = -1;
 			runs++;
 			opened = away = scanning = false;
-			if (attempt >= ATTEMPTS) {
-				failed = true;
-				return;
-			}
+			if (attempt >= ATTEMPTS) return fail();
 			// A lost canvas can't be used again
 			attempt++;
 			await tick();
-			start().catch(() => (failed = true));
+			start().catch(fail);
 		}
 
-		start().catch(() => (failed = true));
+		function fail() {
+			failed = true;
+			land();
+		}
+
+		start().catch(fail);
 
 		return () => {
 			destroyed = true;

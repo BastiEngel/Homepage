@@ -3,6 +3,7 @@
 	import { site } from '$lib/content';
 	import { generateCssVars } from '$lib/utils/theme';
 	import { onNavigate } from '$app/navigation';
+	import { flying } from '$lib/archive/fly-in';
 
 	let { children } = $props();
 
@@ -10,6 +11,9 @@
 
 	// View Transitions API — instant-feeling page navigation
 	onNavigate((navigation) => {
+		// The main page stays until the picture of the archive covers it
+		const growing = flying();
+		if (growing) return growing.then(() => {});
 		if (!document.startViewTransition) return;
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {

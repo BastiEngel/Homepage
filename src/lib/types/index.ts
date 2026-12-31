@@ -67,6 +67,8 @@ export interface Project {
 	cover: string;
 	coverType: 'image' | 'video';
 	tile: string;
+	/** The same picture for the dark mode. */
+	tileDark?: string;
 	emoji?: string;
 	emojiText?: string;
 	heroPath?: HeroPath;

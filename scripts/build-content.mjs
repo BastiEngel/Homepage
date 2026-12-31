@@ -201,6 +201,7 @@ async function readEntry(folder, id, media) {
 		cover: cover.src,
 		coverType: cover.kind,
 		tile: tile.src,
+		tileDark: meta['tile-dark'] && (await media(meta['tile-dark'], file)).src,
 		emoji: await optional('emoji.svg'),
 		emojiText: meta.emoji,
 		heroPath: heroPath && {

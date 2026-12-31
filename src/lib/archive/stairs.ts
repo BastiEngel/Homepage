@@ -56,7 +56,7 @@ const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow:
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
 
-export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost }: { onLost: () => void }) {
+export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], { onLost, onFilled }: { onLost: () => void; onFilled?: () => void }) {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 	// Asking for errors waits for the graphics card
 	renderer.debug.checkShaderErrors = false;
@@ -473,6 +473,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	}
 
 	// One after the other, the closest first
+	// The boxes that are in sight at first
+	const FIRST = 1.5;
 	async function fillNext() {
 		if (filling || disposed || opening) return;
 		filling = true;
@@ -483,8 +485,9 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 				.sort((a, b) => a.far - b.far);
 			// The flight out of a box would falter
 			if (!rest.length || disposed || opening) break;
+			if (rest[0].far > FIRST) onFilled?.();
 			// What isn't in sight yet can wait until nobody scrolls
-			if (rest[0].far > 1.5 && Math.abs(speed) > 0.2) {
+			if (rest[0].far > FIRST && Math.abs(speed) > 0.2) {
 				await new Promise((done) => setTimeout(done, 100));
 				continue;
 			}

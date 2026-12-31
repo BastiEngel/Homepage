@@ -3,6 +3,9 @@
 	import { responsive } from '$lib/content';
 	import { registerScaleTile } from '$lib/utils/tileScaleEffect';
 	import { base } from '$app/paths';
+	import { preloadCode } from '$app/navigation';
+	import { flyIn } from '$lib/archive/fly-in';
+	import { startOver } from '$lib/archive/place';
 
 	interface Props {
 		project: Project;
@@ -13,10 +16,27 @@
 
 	const reversed = index % 2 === 0;
 	const cover = responsive(project.tile, '(min-width: 1024px) 680px, 100vw');
+	const dark = project.tileDark && responsive(project.tileDark, '(min-width: 1024px) 680px, 100vw');
 	const isArchiveTile = project.id === 'archive';
 	const projectHref = isArchiveTile ? `${base}/archive` : `${base}/projects/${project.id}`;
 
 	let rowEl: HTMLElement | undefined = $state();
+	let pictureEl: HTMLImageElement | undefined = $state();
+
+	// Into the picture, the archive opens behind it
+	function onArchiveClick(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || !pictureEl?.naturalWidth) return;
+		startOver();
+		onArchiveNear();
+		const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+		flyIn(pictureEl, (isDark && project.tileDark) || project.tile);
+	}
+
+	// The 3D view is big, it starts loading when somebody is about to open it
+	function onArchiveNear() {
+		preloadCode(projectHref);
+		import('$lib/archive/stairs');
+	}
 
 	// Continuous scroll-linked scale (see tileScaleEffect.ts) — all project
 	// tiles share ONE batched read/write loop instead of each running its
@@ -60,15 +80,24 @@
 				class="project-tile overflow-hidden rounded-2xl"
 				class:lg:order-2={reversed}
 			>
-				<a href={projectHref} data-sveltekit-reload={isArchiveTile ? undefined : true}>
-					<img
-						{...cover}
-						alt="{project.name} cover"
-						loading="lazy"
-						decoding="async"
-						class="aspect-[3/2] w-full object-cover"
-						style={isArchiveTile ? 'view-transition-name: archive-hero;' : ''}
-					/>
+				<a
+					href={projectHref}
+					data-sveltekit-reload={isArchiveTile ? undefined : true}
+					onclick={isArchiveTile ? onArchiveClick : undefined}
+					onpointerenter={isArchiveTile ? onArchiveNear : undefined}
+				>
+					<picture>
+						{#if dark}<source media="(prefers-color-scheme: dark)" srcset={dark.srcset} sizes={dark.sizes} />{/if}
+						<img
+							bind:this={pictureEl}
+							{...cover}
+							alt="{project.name} cover"
+							loading="lazy"
+							decoding="async"
+							class="aspect-[3/2] w-full object-cover"
+							style={isArchiveTile ? 'view-transition-name: archive-hero;' : ''}
+						/>
+					</picture>
 				</a>
 				<div class="bevel-edge"></div>
 			</div>
