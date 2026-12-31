@@ -9,7 +9,7 @@ import { LAND } from './land';
 import { barcode, pixelText, textWidth } from './pixels';
 
 // All sizes in cells
-const CELL = 10;
+export const CELL = 10;
 const COLUMNS = 120;
 const ROWS = 100;
 const LEFT = 2;
@@ -24,8 +24,8 @@ export const PAPER = '#f5f5f3';
 export const SIGNAL = keytagColor('archive');
 
 // North and east in degrees
-const PLACES: Record<string, { country: string; north: number; east: number }> = {
-	Braunschweig: { country: 'Germany', north: 52.26, east: 10.52 },
+export const PLACES: Record<string, { country: string; north: number; east: number }> = {
+	Brunswick: { country: 'Germany', north: 52.26, east: 10.52 },
 	Essen: { country: 'Germany', north: 51.46, east: 7.01 },
 	Kyoto: { country: 'Japan', north: 35.01, east: 135.77 },
 	Vienna: { country: 'Austria', north: 48.21, east: 16.37 }
@@ -40,7 +40,7 @@ export async function cardArt({ emoji }: Project | Box) {
 }
 
 // As large as possible in a square around the middle, in one color
-function drawIcon(ctx: CanvasRenderingContext2D, icon: HTMLImageElement, x: number, y: number, size: number, color: string) {
+export function drawIcon(ctx: CanvasRenderingContext2D, icon: HTMLImageElement, x: number, y: number, size: number, color: string) {
 	const scale = size / Math.max(icon.width, icon.height);
 	const tinted = document.createElement('canvas');
 	tinted.width = icon.width * scale;
@@ -101,7 +101,7 @@ function globe(ctx: CanvasRenderingContext2D, x: number, y: number, size: number
 }
 
 // Winter terms span two years, the label names the one in which they end
-const year = (project: Project | Box) => yearText(project).replace(/\d\d\/(?=\d\d$)/, '');
+export const year = (project: Project | Box) => yearText(project).replace(/\d\d\/(?=\d\d$)/, '');
 
 const degreesText = (value: number, directions: string) =>
 	`${Math.abs(value).toFixed(2)} ${directions[value < 0 ? 1 : 0]}`;

@@ -3,7 +3,7 @@ name: Sozo
 description: A modular construction kit made of wood that lets children build their own seats and much more.
 short: Construction Kit for Kindergartens
 subtitle: WiSe 2022/23
-place: Braunschweig
+place: Brunswick
 category: Product Design
 tile: image.jpg
 ---

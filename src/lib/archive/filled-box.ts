@@ -131,6 +131,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	const printed = cardArt(project).then((art) => {
 		group.add(label(project, number, names, art));
 		below.forEach((neighbour, i) => neighbour.add(label(project, number, NEIGHBOURS[i].names, art)));
+		return art;
 	});
 
 	const neighbours: THREE.Object3D[] = [];
@@ -195,7 +196,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		const [filling, loaded, written] = await Promise.all([
 			FILL[project.id]?.() ?? [],
 			poster ? new THREE.TextureLoader().loadAsync(poster) : undefined,
-			'blocks' in project ? undefined : drawSheet(project),
+			'blocks' in project ? undefined : printed.then((art) => drawSheet(project, number, art)),
 			printed
 		]);
 		if (loaded) {
