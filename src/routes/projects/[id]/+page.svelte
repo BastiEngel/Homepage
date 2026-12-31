@@ -29,6 +29,13 @@
 		clearHandoff();
 	});
 
+	// Back to the same place on the stair, a link alone would start at its top
+	function backToArchive(event: MouseEvent) {
+		if (!fromArchive || event.metaKey || event.ctrlKey || event.shiftKey) return;
+		event.preventDefault();
+		history.back();
+	}
+
 	const blocks = project.blocks.filter((b) => b.layout !== 'floating' && b.layout !== 'end-gallery');
 	const floating = project.blocks.filter((b) => b.layout === 'floating');
 	const endGalleries = project.blocks.filter((b) => b.layout === 'end-gallery');
@@ -86,6 +93,10 @@
 {/snippet}
 
 <Nav />
+
+{#if fromArchive}
+	<a href="{base}/archive" class="back-pill back-to-archive" onclick={backToArchive}><span aria-hidden="true">←</span> back to archive</a>
+{/if}
 
 <main class="relative overflow-x-clip pt-16">
 	{#if heroPath?.style === 'mycelium'}
@@ -242,6 +253,7 @@
 		<a
 			href="{base}/{fromArchive ? 'archive' : ''}"
 			class="back-pill"
+			onclick={backToArchive}
 		>
 			<span>back to {fromArchive ? 'archive' : 'projects'}</span>
 			<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -363,24 +375,6 @@
 	@keyframes parallax-img {
 		from { transform: translateY(10%); }
 		to   { transform: translateY(-10%); }
-	}
-
-	.back-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.75rem 1.5rem;
-		border-radius: 9999px;
-		border: 1.5px solid var(--color-text-muted);
-		color: var(--color-text);
-		font-size: 0.875rem;
-		font-weight: 400;
-		text-decoration: none;
-		transition: opacity 0.2s;
-	}
-
-	.back-pill:hover {
-		opacity: 0.6;
 	}
 
 	.hero-gif-wrapper {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import { base } from '$app/paths';
 	import { handOver } from '$lib/archive/handoff';
 	import { largest } from '$lib/content';
@@ -27,7 +28,10 @@
 	let ready = $state(false);
 	let failed = $state(false);
 	let pointing = $state(false);
+	// While a box is open or on its way
+	let away = $state(false);
 	let opening = -1;
+	let runs = 0;
 	let opened = false;
 	let openedAt = 0;
 
@@ -60,12 +64,14 @@
 		if (opening >= 0) return;
 		const { project, page } = entries[index];
 		opening = index;
+		away = true;
+		const run = ++runs;
 		openedAt = scrollY;
 		pointing = false;
 		if (stairs && !(page && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
 			const video = await stairs.open(index);
 			// Closed again in the meantime
-			if (opening !== index) return;
+			if (run !== runs) return;
 			if (page && video) handOver(project.id, video);
 		}
 		// A full page load like all other project links, the project pages rely on it
@@ -75,7 +81,8 @@
 
 	function close(jump = false) {
 		opening = -1;
-		opened = false;
+		runs++;
+		opened = away = false;
 		stairs?.close(jump);
 	}
 
@@ -106,7 +113,7 @@
 	}
 
 	function onKey({ key }: KeyboardEvent) {
-		if (key === 'Escape' && opening >= 0 && !entries[opening].page) close();
+		if (key === 'Escape' && opening >= 0) close();
 	}
 
 	function onFocus(event: FocusEvent, index: number) {
@@ -151,7 +158,8 @@
 			ready = false;
 			if (page) return location.assign(href(page));
 			opening = -1;
-			opened = false;
+			runs++;
+			opened = away = false;
 			if (attempt >= ATTEMPTS) {
 				failed = true;
 				return;
@@ -188,6 +196,11 @@
 				onclick={onClick}
 			></canvas>
 		{/key}
+		{#if away}
+			<button class="back-pill back-to-archive" onclick={() => close()} transition:fade={{ duration: 250 }}>
+				<span aria-hidden="true">←</span> back to archive
+			</button>
+		{/if}
 		<!-- For keyboards and screen readers, and visible if 3D isn't available -->
 		<ul class={failed ? 'fallback' : 'sr-only'}>
 			{#each entries as { project, page }, i}
