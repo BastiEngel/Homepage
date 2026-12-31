@@ -43,7 +43,7 @@ async function load(modelUrl: string, mapUrl: string) {
 
 async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
 	const { geometry, fur } = await load(modelUrl, mapUrl);
-	const unfold = await soon(() => drape(geometry, SIZE));
+	const unfold = await soon(() => drape(geometry, SIZE, matchMedia('(pointer: coarse)').matches));
 	await nextFrame();
 	unfold(0, new THREE.Matrix4());
 	const mesh = new THREE.Mesh(geometry, fur);
