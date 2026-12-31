@@ -56,6 +56,10 @@
 		return name ? entries.findIndex(({ project }, i) => i !== shown && series(project.name) === name) : -1;
 	});
 
+	// Phones also show what is above the visible part, there has to be some of the page for that
+	const above = () => -(canvasEl?.offsetTop ?? 0);
+	const scrollOf = (index: number) => spacerEl.offsetTop + above() + index * SCROLL_PER_BOX;
+
 	function updateScroll(jump = false) {
 		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) {
 			close();
@@ -63,8 +67,13 @@
 			replaceState('', { closed: true });
 		}
 		const distance = (entries.length - 1) * SCROLL_PER_BOX;
-		const scrolled = -spacerEl.getBoundingClientRect().top;
+		const scrolled = -spacerEl.getBoundingClientRect().top - above();
 		stairs?.scrollTo(distance > 0 ? Math.min(1, Math.max(0, scrolled / distance)) : 0, jump);
+	}
+
+	// At the very top the room would end below the status bar, it looks the same a bit further down
+	function onScrollEnd() {
+		if (opening < 0 && scrollY < scrollOf(0)) window.scrollTo({ top: scrollOf(0), behavior: 'instant' });
 	}
 
 	async function open(index: number) {
@@ -130,7 +139,7 @@
 	// The camera moves over while this box closes
 	function goTo(index: number) {
 		close();
-		window.scrollTo({ top: spacerEl.offsetTop + index * SCROLL_PER_BOX, behavior: 'instant' });
+		window.scrollTo({ top: scrollOf(index), behavior: 'instant' });
 		open(index);
 	}
 
@@ -169,7 +178,7 @@
 
 	function onFocus(event: FocusEvent, index: number) {
 		if (!(event.target as HTMLElement).matches(':focus-visible')) return;
-		window.scrollTo({ top: spacerEl.offsetTop + index * SCROLL_PER_BOX, behavior: 'instant' });
+		window.scrollTo({ top: scrollOf(index), behavior: 'instant' });
 		stairs?.hover(index);
 	}
 
@@ -180,7 +189,7 @@
 
 	function remember() {
 		try {
-			sessionStorage.setItem(PLACE_KEY, String((scrollY - spacerEl.offsetTop) / SCROLL_PER_BOX));
+			sessionStorage.setItem(PLACE_KEY, String((scrollY - scrollOf(0)) / SCROLL_PER_BOX));
 		} catch {
 			// Without storage the archive just starts at the newest box
 		}
@@ -196,11 +205,11 @@
 		});
 		let place = 0;
 		try {
-			place = Number(sessionStorage.getItem(PLACE_KEY)) || 0;
+			place = Math.max(0, Number(sessionStorage.getItem(PLACE_KEY)) || 0);
 		} catch {
 			// Blocked storage
 		}
-		if (place > 0) window.scrollTo({ top: spacerEl.offsetTop + place * SCROLL_PER_BOX, behavior: 'instant' });
+		window.scrollTo({ top: scrollOf(place), behavior: 'instant' });
 		updateScroll(true);
 	});
 
@@ -211,7 +220,7 @@
 		darkMode.addEventListener('change', updateColors);
 		let first = true;
 		const observer = new ResizeObserver(() => {
-			stairs?.resize(stageEl.clientWidth, stageEl.clientHeight, canvasEl?.clientHeight);
+			stairs?.resize(stageEl.clientWidth, stageEl.clientHeight, canvasEl?.clientHeight, above());
 			updateScroll(first);
 			first = false;
 		});
@@ -260,9 +269,9 @@
 	});
 </script>
 
-<svelte:window onscroll={() => updateScroll()} onpagehide={remember} onpageshow={onPageShow} onkeydown={onKey} />
+<svelte:window onscroll={() => updateScroll()} onscrollend={onScrollEnd} onpagehide={remember} onpageshow={onPageShow} onkeydown={onKey} />
 
-<div bind:this={spacerEl} class="spacer" data-archive style="height: calc(100lvh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
+<div bind:this={spacerEl} class="spacer" data-archive style="height: calc(100lvh + var(--above) + {(entries.length - 1) * SCROLL_PER_BOX}px)">
 	<div bind:this={stageEl} class="stage" data-ready={ready || failed || undefined}>
 		{#key attempt}
 			<canvas
@@ -336,15 +345,22 @@
 <style>
 	/* The browser's bar on phones is see-through, the room goes on behind it */
 	.spacer {
+		--above: 0px;
 		--behind: 0px;
 		padding-bottom: calc(100lvh + var(--behind) - 100svh);
 	}
 
-	/* Safari shows the page below the visible part as well, and fills the rest with the color of the body */
+	/* Safari shows the page above and below the visible part as well, and fills the rest with the color of the body */
 	@media (pointer: coarse) {
 		.spacer {
+			--above: 90px;
 			--behind: 90px;
 		}
+	}
+
+	/* The archive opens where it was left, without a way there */
+	:global(html:has([data-archive])) {
+		scroll-behavior: auto;
 	}
 
 	:global(html:has([data-archive]), html:has([data-archive]) body) {
@@ -365,9 +381,11 @@
 	}
 
 	canvas {
+		position: absolute;
+		top: calc(-1 * var(--above));
 		display: block;
 		width: 100%;
-		height: calc(100lvh + var(--behind));
+		height: calc(100lvh + var(--above) + var(--behind));
 		opacity: 0;
 		transition: opacity 0.4s;
 	}

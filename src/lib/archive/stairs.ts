@@ -610,12 +610,12 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			fillNext();
 			wake();
 		},
-		/** The view fits into this height, what is below it lies behind the bar of a phone's browser. */
-		resize(width: number, height: number, full = height) {
+		/** The view fits into this height, what is `above` and below it lies behind the bars of a phone. */
+		resize(width: number, height: number, full = height, above = 0) {
 			if (!width || !height) return;
 			shownHeight = height;
 			camera.aspect = width / height;
-			camera.setViewOffset(width, height, 0, 0, width, full);
+			camera.setViewOffset(width, height, 0, -above, width, full);
 			build(camera.aspect < 1);
 			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);

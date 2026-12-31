@@ -20,7 +20,8 @@
 		projectsOpen = false;
 		menuOpen = false;
 	});
-	const showBg = $derived(scrolled);
+	// The archive goes on up to the edge of the screen
+	const showBg = $derived(scrolled && !isArchive);
 
 	const navProjects = [...projects, archive];
 
