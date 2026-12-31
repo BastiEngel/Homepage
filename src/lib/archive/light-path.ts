@@ -5,21 +5,43 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export const PROFILE = 0.12;
 const EDGE = 0.026;
 const CORE = PROFILE - 0.016;
+// Radius of a tube without a profile
+const TUBE = 0.036;
 // How far the air around it shines
 const GLOW = 1.3;
 
 export type LightPath = ReturnType<typeof createLightPath>;
 
-/** Runs from point to point, always along one of the axes, and lights up from its beginning. */
-export function createLightPath(points: THREE.Vector3[], environment: THREE.Texture) {
+// A cube that joins the profiles, with the hole for the screw in each of its sides
+function connectorGeometry(size: number) {
+	const half = size / 2;
+	const deep = 0.022;
+	const plate = new THREE.Shape([[-half, -half], [half, -half], [half, half], [-half, half]].map(([x, y]) => new THREE.Vector2(x, y)));
+	plate.holes.push(new THREE.Path().absarc(0, 0, size * 0.27, 0, Math.PI * 2, true));
+	const side = () => new THREE.ExtrudeGeometry(plate, { depth: deep, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, half - deep);
+	return mergeGeometries([
+		...[0, 1, 2, 3].map((turn) => side().rotateY((turn * Math.PI) / 2)),
+		side().rotateX(Math.PI / 2),
+		side().rotateX(-Math.PI / 2)
+	]);
+}
+
+/** Runs from point to point, always along one of the axes, and lights up from its beginning. A bare one is only a tube without the aluminum. */
+export function createLightPath(points: THREE.Vector3[], environment: THREE.Texture, bare = false) {
 	const metal: THREE.BufferGeometry[] = [];
 	const light: THREE.BufferGeometry[] = [];
+	const holes: THREE.BufferGeometry[] = [];
 	const halo = { position: [] as number[], start: [] as number[], end: [] as number[], corner: [] as number[], along: [] as number[], index: [] as number[] };
 	const lengths = [0];
 
 	// The core runs through the connectors, so that no gap is left in the corners
 	const connector = PROFILE + 0.012;
-	for (const { x, y, z } of points) metal.push(new THREE.BoxGeometry(connector, connector, connector).translate(x, y, z));
+	const cube = connectorGeometry(connector);
+	const inside = connector - 0.03;
+	for (const { x, y, z } of bare ? [] : points) {
+		metal.push(cube.clone().translate(x, y, z));
+		holes.push(new THREE.BoxGeometry(inside, inside, inside).translate(x, y, z));
+	}
 	const along = new THREE.Vector3();
 	for (let i = 1; i < points.length; i++) {
 		const [from, to] = [points[i - 1], points[i]];
@@ -30,13 +52,13 @@ export function createLightPath(points: THREE.Vector3[], environment: THREE.Text
 		const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), along.divideScalar(length));
 		const lay = (geometry: THREE.BufferGeometry) =>
 			geometry.translate(length / 2, 0, 0).applyQuaternion(turn).translate(from.x, from.y, from.z);
-		for (const y of [-1, 1]) {
+		for (const y of bare ? [] : [-1, 1]) {
 			for (const z of [-1, 1]) {
 				const side = (PROFILE - EDGE) / 2;
-				metal.push(lay(new THREE.BoxGeometry(length, EDGE, EDGE).translate(0, y * side, z * side)));
+				metal.push(lay(new THREE.BoxGeometry(length, EDGE, EDGE).toNonIndexed().translate(0, y * side, z * side)));
 			}
 		}
-		const core = new THREE.BoxGeometry(length, CORE, CORE);
+		const core = bare ? new THREE.CylinderGeometry(TUBE, TUBE, length, 16).rotateZ(Math.PI / 2) : new THREE.BoxGeometry(length, CORE, CORE);
 		const place = core.attributes.position;
 		core.setAttribute('along', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, k) => passed + place.getX(k) + length / 2), 1));
 		light.push(lay(core));
@@ -125,9 +147,12 @@ export function createLightPath(points: THREE.Vector3[], environment: THREE.Text
 	}
 	glow.setIndex(halo.index);
 
-	const frame = new THREE.Mesh(mergeGeometries(metal), aluminum);
-	frame.castShadow = frame.receiveShadow = true;
-	const group = new THREE.Group().add(frame, new THREE.Mesh(mergeGeometries(light), strip), new THREE.Mesh(glow, air));
+	const group = new THREE.Group().add(new THREE.Mesh(mergeGeometries(light), strip), new THREE.Mesh(glow, air));
+	if (!bare) {
+		const frame = new THREE.Mesh(mergeGeometries(metal), aluminum);
+		frame.castShadow = frame.receiveShadow = true;
+		group.add(frame, new THREE.Mesh(mergeGeometries(holes), new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.8 })));
+	}
 	for (const child of group.children) child.frustumCulled = false;
 
 	return {

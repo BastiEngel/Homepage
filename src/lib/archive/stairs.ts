@@ -36,14 +36,15 @@ const HOVER = 0.09;
 const ROUND = 0.75;
 const FOLLOW = 9;
 // Everything else goes down so far while a box is open
-const SINK = 34;
-// The tube of light beside an open box, around its corner behind the rim
-const TUBE = { x: 1.5, front: 0.75, back: -1.02, y: BOX.height + 0.05, rise: 2.4 };
+const SINK = 16;
+const CLEARER = 9;
+// The tube of light beside an open box, it comes from behind the viewer
+const TUBE = { x: 1.42, y: BOX.height + 0.05, half: 1.25, way: 13 };
 // The things fly back into the box in this time, in seconds
 const CLOSING = 1.3;
 
-const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', tube: 2.4 };
-const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', tube: 5 };
+const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', tube: 2.4, plastic: 0.85 };
+const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', tube: 5, plastic: 0.34 };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -78,18 +79,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#fff1dd', 0, 6, 1.6));
 	scene.add(...lamps);
 
-	const { x, front, back, y: rimHeight } = TUBE;
-	const tube = createLightPath(
-		[
-			[-x, rimHeight, front],
-			[-x, rimHeight, back],
-			[x, rimHeight, back]
-		].map((corner) => new THREE.Vector3(...corner)),
-		environment
-	);
-	const tubeLength = tube.lengths[2];
-	// The lamps that shine from its two parts
-	const shining = [new THREE.Vector3(-x, rimHeight + 0.25, 0), new THREE.Vector3(0.3, rimHeight + 0.25, back)];
+	const tube = createLightPath([-1, 1].map((end) => new THREE.Vector3(TUBE.x, TUBE.y, end * TUBE.half)), environment, true);
+	tube.light(TUBE.half * 2 + 0.2);
+	// Two lamps shine along it
+	const shining = [-0.6, 0.6].map((z) => new THREE.Vector3(TUBE.x, TUBE.y + 0.4, z));
 	tube.group.visible = false;
 	scene.add(tube.group);
 
@@ -103,6 +96,9 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		scene.add(tower);
 		return { ...box, project, tower, hit, at: new THREE.Vector3(), lit: 0, full: false, stay: sources.stay, lift: 0 };
 	});
+	// All boxes share it, it reflects more of the room than everything else
+	const plastic = boxes[0].lid.material as THREE.MeshPhysicalMaterial;
+	plastic.envMap = environment;
 	type Entry = (typeof boxes)[number];
 
 	// ── Way ───────────────────────────────────────────────────────────────
@@ -300,6 +296,11 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		const length = lerp(boxes[index].lit, boxes[next].lit, t) + EDGE.x * 2;
 		path!.light(length);
 		const sink = SINK * rise;
+		// The archive stays in sight in the distance below an open box
+		fog.near = distance + 4 + rise * CLEARER;
+		fog.far = distance + 20 + rise * CLEARER;
+		path!.setFog(fog.near, fog.far);
+		tube.setFog(fog.near, fog.far);
 		path!.group.position.y = tubes!.mesh.position.y = -sink;
 
 		sun.target.position.copy(point);
@@ -311,11 +312,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		if (opening) closest.sort((a, b) => Number(b === opening!.index) - Number(a === opening!.index));
 		const early = phase(time, 0, 0.9);
 		const shine = phase(time, 1, 2.4);
-		tube.group.visible = shine > 0;
+		const near = phase(time, 0.6, 2.1);
+		tube.group.visible = near > 0;
 		if (opening) {
-			// Comes up behind the box while everything else goes down
-			tube.group.position.copy(boxes[opening.index].at).y -= (1 - phase(time, 0.9, 1.9)) * TUBE.rise;
-			tube.light(shine * (tubeLength + 0.2));
+			tube.group.position.copy(boxes[opening.index].at).z += (1 - near) * TUBE.way;
 		}
 		lamps.forEach((lamp, i) => {
 			lamp.intensity = 0;
@@ -335,7 +335,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		});
 		boxes.forEach((box, i) => {
 			const own = opening?.index === i;
-			box.tower.visible = own || (rise < 0.98 && Math.abs(i - place) < NEAR);
+			box.tower.visible = own || Math.abs(i - place) < NEAR;
 			box.tower.position.y = box.at.y - (own ? 0 : sink);
 			for (const neighbour of box.below) neighbour.visible = !own || rise < 0.3;
 			const lift = i === hovered && !opening ? 1 : 0;
@@ -470,10 +470,6 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			build(camera.aspect < 1);
 			const wide = 2 * Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			distance = Math.max(11, (narrow ? 3.1 : 6) / wide + 1);
-			fog.near = distance + 4;
-			fog.far = distance + 20;
-			path!.setFog(fog.near, fog.far);
-			tube.setFog(fog.near, fog.far);
 			renderer.setSize(width, height, false);
 			wake();
 		},
@@ -487,6 +483,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			scene.environmentIntensity = look.env;
 			path?.setLook(look);
 			tube.setLook(look);
+			plastic.envMapIntensity = look.plastic;
 			tubes?.setColor(look.lines);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
