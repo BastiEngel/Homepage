@@ -31,7 +31,7 @@ The high demand for carbon fiber, particularly in lightweight applications, lead
 
 ## CONCEPT
 
-Enjo is a simple home for refugees and homeless people who are always on the move. It is made from discarded products such as old bicycle frames, fishing rods and oars, and combines a tent, a camp bed and a bicycle trailer. The tent has space for one person and offers privacy and protection from bad weather. Luggage can be stored under the bed.
+Enjo is a mobile shelter for camping by bicycle. It is made from discarded products such as old bicycle frames, fishing rods and oars, and combines a tent, a camp bed and a bicycle trailer. The tent has space for one person and offers privacy and protection from bad weather. Luggage can be stored under the bed.
 
 ---
 
@@ -66,4 +66,4 @@ Enjo folds up for transport and becomes a bicycle trailer for the luggage. The t
 
 ## VISION
 
-Enjo should be available to people in need free of charge. Fees for the disposal of carbon fiber products could cover the costs. Enjo could be assembled in an inclusive workshop together with the people who need it.
+Fees for the disposal of carbon fiber products could cover the costs. Enjo could be assembled in an inclusive workshop.
