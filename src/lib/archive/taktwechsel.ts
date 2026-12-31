@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { assemble } from './assemble';
 import { plain, type Item } from './contents';
+import { nextFrame, rest, soon } from './soon';
 
 // Modeled after the renderings, the real size is estimated and everything has the same scale
 const SIZE = 0.3;
@@ -164,15 +165,17 @@ function front(name: Name, length: number, side: number): Parts {
 	return parts;
 }
 
-function bench(all: Materials) {
+async function bench(all: Materials) {
 	const parts: Parts = [...front('steel', LENGTH, 1), ...front('steel', LENGTH, -1)];
 	for (const side of [-1, 1]) parts.push(['steel', rounded([POST, FRAME + SLAT.high, DEPTH], [(side * (LENGTH - POST)) / 2, (SLAT.high - FRAME) / 2, 0], 4)]);
-	SLIDERS.forEach(([row, z], i) => {
+	for (const [i, [row, z]] of SLIDERS.entries()) {
+		await rest();
 		const x = (i - 9.5) * STEP;
 		parts.push(['steel', rounded([SLAT.wide, SLAT.high, DEPTH + 8], [x, SLAT.high / 2 + 0.4, 0], 4)]);
 		for (const part of sleeve()) parts.push(['tint', tinted(part, row).translate(x, SLAT.high + 2, z)]);
 		for (const [name, geometry] of colored(row)) parts.push([name, geometry.translate(x, -PITCHES[row] - 5, z)]);
-	});
+	}
+	await nextFrame();
 	const seat = assemble(all, parts);
 	seat.position.y = PIVOT;
 	const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL, 40, 28), all.ball);
@@ -263,7 +266,7 @@ function samples(all: Materials) {
 }
 
 /** The box of Taktwechsel: the bench, the model that tested it and its tubes, in the order in which they leave the box. */
-export function taktwechselItems(): Item[] {
+export async function taktwechselItems(): Promise<Item[]> {
 	const all = materials();
 	const lay = (object: THREE.Object3D, x: number, z: number, turn = 0) => {
 		object.scale.setScalar(SIZE);
@@ -273,7 +276,7 @@ export function taktwechselItems(): Item[] {
 	};
 	const away = (x: number, z: number) => new THREE.Vector2(x, z).normalize();
 
-	const { object, move } = bench(all);
+	const { object, move } = await bench(all);
 	const lying = PITCHES.map((length, row) => {
 		const inner = assemble(all, colored(row));
 		inner.position.y = -length / 2;
@@ -286,8 +289,8 @@ export function taktwechselItems(): Item[] {
 	});
 	return [
 		{ object: lay(object, 0, -98), away: away(-0.1, 1), profile: true, move },
-		{ object: lay(model(all), 195, 88, -0.35), away: away(1, 0.5) },
-		...samples(all).map((sample, i): Item => ({ object: lay(sample, -14 + i * 29, 62 + (i % 2) * 26, 0.2 - i * 0.12), away: away(-0.2 + i * 0.2, 1) })),
+		{ object: lay(await soon(() => model(all)), 195, 88, -0.35), away: away(1, 0.5) },
+		...(await soon(() => samples(all))).map((sample, i): Item => ({ object: lay(sample, -14 + i * 29, 62 + (i % 2) * 26, 0.2 - i * 0.12), away: away(-0.2 + i * 0.2, 1) })),
 		...lying.map((tube, i): Item => ({ object: tube, away: away(-1, 0.8 - i * 0.25) }))
 	];
 }

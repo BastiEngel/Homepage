@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { plain, type Item } from './contents';
+import { soon } from './soon';
 
 // Modeled after the two renderings, further developed into a trailer for camping by bike.
 // In real millimeters, the head end and the bike are to the left, the ground is at 0
@@ -602,15 +603,15 @@ function closed(all: Materials) {
 }
 
 /** The box of Enjo: the shelter unfolded and another one folded behind a bike. */
-export function enjoItems(): Item[] {
+export async function enjoItems(): Promise<Item[]> {
 	const all = materials();
 	const lay = (object: THREE.Object3D, x: number, z: number) => {
 		object.scale.setScalar(SIZE);
 		object.position.set(x, 0, z);
 		return new THREE.Group().add(object);
 	};
-	const shelter = lay(open(all), 58, 78);
-	const trailer = lay(closed(all), 82, -92);
+	const shelter = lay(await soon(() => open(all)), 58, 78);
+	const trailer = lay(await soon(() => closed(all)), 82, -92);
 	// They turn around their own middle on the way out
 	for (const object of [shelter, trailer]) {
 		const middle = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());

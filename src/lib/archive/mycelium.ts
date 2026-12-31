@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/examples/jsm/math/ImprovedNoise.js';
+import { nextFrame, rest } from './soon';
 
 const noise = new ImprovedNoise();
 // The distance to the surface in millimeters, negative inside
@@ -7,11 +8,12 @@ type Shape = (x: number, y: number, z: number) => number;
 type Paint = (color: THREE.Color, x: number, y: number, z: number) => void;
 
 /** Turns a shape into a surface of small squares, each corner with its own color. */
-function grow([low, high]: [number[], number[]], step: number, shape: Shape, paint: Paint) {
+async function grow([low, high]: [number[], number[]], step: number, shape: Shape, paint: Paint) {
 	const [nx, ny, nz] = low.map((from, i) => Math.ceil((high[i] - from) / step) + 1);
 	const index = (x: number, y: number, z: number) => x + nx * (y + ny * z);
 	const values = new Float32Array(nx * ny * nz);
 	for (let z = 0; z < nz; z++) {
+		await rest();
 		for (let y = 0; y < ny; y++) {
 			for (let x = 0; x < nx; x++) {
 				values[index(x, y, z)] = shape(low[0] + x * step, low[1] + y * step, low[2] + z * step);
@@ -25,8 +27,14 @@ function grow([low, high]: [number[], number[]], step: number, shape: Shape, pai
 	const colors: number[] = [];
 	const color = new THREE.Color();
 	for (let z = 0; z < nz - 1; z++) {
+		await rest();
 		for (let y = 0; y < ny - 1; y++) {
 			for (let x = 0; x < nx - 1; x++) {
+				// Most of them are completely inside or outside
+				const first = values[index(x, y, z)] < 0;
+				let crossed = false;
+				for (let a = 1; a < 8 && !crossed; a++) crossed = values[index(x + (a & 1), y + ((a >> 1) & 1), z + (a >> 2))] < 0 !== first;
+				if (!crossed) continue;
 				const sum = [0, 0, 0];
 				let count = 0;
 				for (let a = 0; a < 8; a++) {
@@ -43,7 +51,6 @@ function grow([low, high]: [number[], number[]], step: number, shape: Shape, pai
 						count++;
 					}
 				}
-				if (!count) continue;
 				points[index(x, y, z)] = positions.length / 3;
 				const at = [x, y, z].map((cell, i) => low[i] + (cell + sum[i] / count) * step) as [number, number, number];
 				positions.push(...at);
@@ -57,6 +64,7 @@ function grow([low, high]: [number[], number[]], step: number, shape: Shape, pai
 	const faces: number[] = [];
 	const strides = [1, nx, nx * ny];
 	for (let z = 1; z < nz - 1; z++) {
+		await rest();
 		for (let y = 1; y < ny - 1; y++) {
 			for (let x = 1; x < nx - 1; x++) {
 				const i = index(x, y, z);
@@ -72,6 +80,7 @@ function grow([low, high]: [number[], number[]], step: number, shape: Shape, pai
 			}
 		}
 	}
+	await nextFrame();
 	const geometry = new THREE.BufferGeometry();
 	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 	geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

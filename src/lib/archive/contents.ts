@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { rest } from './soon';
 
 // Everything in millimeters like the box, the origin is the middle of its floor
 const BLACK = '#17171a';
@@ -39,7 +40,7 @@ export function group(...parts: [THREE.BufferGeometry, THREE.Material][]) {
 // ── Football ──────────────────────────────────────────────────────────────
 
 // The classic ball is a blown up truncated icosahedron, so each point belongs to its nearest face
-function ballTextures() {
+async function ballTextures() {
 	const { position } = new THREE.IcosahedronGeometry(1).attributes;
 	const faces: { at: THREE.Vector3; black: boolean }[] = [];
 	const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i);
@@ -63,6 +64,7 @@ function ballTextures() {
 		return { source, pixels: new ImageData(width, height) };
 	});
 	for (let y = 0; y < height; y++) {
+		await rest();
 		const down = ((y + 0.5) / height) * Math.PI;
 		const ring = Math.sin(down);
 		for (let x = 0; x < width; x++) {
@@ -97,8 +99,8 @@ function ballTextures() {
 	});
 }
 
-function football() {
-	const [map, bumpMap] = ballTextures();
+async function football() {
+	const [map, bumpMap] = await ballTextures();
 	map.colorSpace = THREE.SRGBColorSpace;
 	const leather = new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 4, roughness: 0.42 });
 	return group([new THREE.SphereGeometry(110, 64, 40), leather]);
@@ -222,7 +224,7 @@ export function split(object: THREE.Object3D) {
 }
 
 /** A football and what a workshop needs, in the order in which it leaves the box. */
-export function workshopItems(): Item[] {
+export async function workshopItems(): Promise<Item[]> {
 	const place = (object: THREE.Object3D, at: [number, number, number], turn = [0, 0, 0]) => {
 		object.position.set(...at);
 		object.rotation.set(turn[0], turn[1], turn[2]);
@@ -232,7 +234,7 @@ export function workshopItems(): Item[] {
 	const [cup, ...cupPens] = split(place(penCup(), [86, 0, 128]));
 	const order: [THREE.Object3D, number, number][] = [
 		[pens[0], -0.5, 1],
-		[place(football(), [168, 110, -20], [0.5, 0.4, 0.2]), 1, -0.2],
+		[place(await football(), [168, 110, -20], [0.5, 0.4, 0.2]), 1, -0.2],
 		[cupPens[1], 0.2, 1],
 		[place(paperRoll(350, 27), [-244, 5, -146], [0.02, 0, -0.14]), -1, -0.3],
 		[pens[2], -0.1, 1],

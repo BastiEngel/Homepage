@@ -4,6 +4,7 @@ import { group, lathe, type Item } from './contents';
 import copperUrl from './ato.webp?url';
 // How far the copper is away from the middle, in micrometers, row by row from the top
 import radiiUrl from './ato.bin?url';
+import { soon } from './soon';
 
 const AROUND = 320;
 const ROWS = 200;
@@ -151,7 +152,7 @@ export async function atoItems(): Promise<Item[]> {
 		}
 		return geometry;
 	};
-	const wall = rings(Array.from({ length: ROWS }, (_, row) => ({ row, y: HEIGHT * (1 - row / (ROWS - 1)) })));
+	const wall = await soon(() => rings(Array.from({ length: ROWS }, (_, row) => ({ row, y: HEIGHT * (1 - row / (ROWS - 1)) }))));
 	const edge = rings([{ row: 0, y: HEIGHT + 0.9, less: 0.9 }, { row: 0, y: HEIGHT }]);
 	const top = rings([{ row: 0, y: HEIGHT + 0.9, scale: 0 }, { row: 0, y: HEIGHT + 0.9, less: 0.9 }]);
 	const bottom = rings([{ row: ROWS - 1, y: 0 }, { row: ROWS - 1, y: 0, scale: 0 }]);
@@ -172,9 +173,9 @@ export async function atoItems(): Promise<Item[]> {
 		return { object: thing, away: new THREE.Vector2(awayX, awayZ).normalize() };
 	};
 	return [
-		place(cup(5, '#c9c6a8'), 58, 116, 0.4, 0.2, 1),
-		place(cup(31, '#8fa08c'), 158, 138, 2.1, 0.9, 0.8),
-		place(teapot(), 206, 12, 2.98, 1, 0.1),
+		place(await soon(() => cup(5, '#c9c6a8')), 58, 116, 0.4, 0.2, 1),
+		place(await soon(() => cup(31, '#8fa08c')), 158, 138, 2.1, 0.9, 0.8),
+		place(await soon(() => teapot()), 206, 12, 2.98, 1, 0.1),
 		{ object, away: new THREE.Vector2(0.4, 1).normalize(), profile: true }
 	];
 }

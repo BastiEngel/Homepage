@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { group, plain, type Item } from './contents';
 import { drawApp, SCREEN } from './gado-app';
+import { nextFrame, rest, soon } from './soon';
 
 // Modeled after the renderings and photos, the device measures 44 x 44 x 12 mm and its front looks along z.
 // Bigger than in real life, otherwise everything would get lost in the box. The phone a bit more,
@@ -406,7 +407,7 @@ interface Rest {
 }
 
 /** The whole wearable and how its strap moves in the seconds since it left. */
-function wearable(color: string, thread: string, { left, right, sink = 0, flipped }: Rest) {
+async function wearable(color: string, thread: string, { left, right, sink = 0, flipped }: Rest) {
 	const fabric = webbing();
 	const bands: THREE.BufferGeometry[] = [];
 	const threads: THREE.BufferGeometry[] = [];
@@ -417,6 +418,7 @@ function wearable(color: string, thread: string, { left, right, sink = 0, flippe
 		);
 	const slope = 0.36;
 	for (const side of [-1, 1]) {
+		await rest();
 		// Around the bar and back over itself
 		const z = (x: number) => WIRE_Z - (x - BAR) * slope;
 		const flap = [[45, z(45) + 0.5], [38, z(38) + 0.55], [31, z(31) + 1], [27, z(27) + 1.6], [BAR, WIRE_Z + 1.7]];
@@ -426,7 +428,9 @@ function wearable(color: string, thread: string, { left, right, sink = 0, flippe
 		for (const x of [42.6, 38, 33.4]) threads.push(...seam(side * x, z(x) + (x < 34 ? 1.3 : 1.05)));
 	}
 	const yarn = plain(thread, 0.8);
+	await nextFrame();
 	const object = new THREE.Group().add(device(color), frame());
+	await nextFrame();
 	object.add(group([mergeGeometries(bands), fabric], [mergeGeometries(threads), yarn]));
 	const sewn = group([mergeGeometries([-1, 1].flatMap((face) => [...seam(-5, face), ...seam(-8.5, face)])), yarn]);
 	const ends = [
@@ -530,10 +534,10 @@ function phone() {
 // ── Box ───────────────────────────────────────────────────────────────────
 
 /** Two chest straps, two of the printed prototypes and a phone with the app, all at the same scale. */
-export function gadoItems(): Item[] {
+export async function gadoItems(): Promise<Item[]> {
 	const half = [-0.3803, -0.5029, -0.7162, -1.0087, -1.3619, -1.7517, -2.1497, -2.5241, -2.8399, -3.0591, -Math.PI, -Math.PI];
 	// Stands there closed to a ring, as it's worn around the chest
-	const green = wearable(GREEN, '#0f7d55', {
+	const green = await wearable(GREEN, '#0f7d55', {
 		// Both ends meet in the middle of the back, there the hook holds the loop
 		left: half,
 		right: half,
@@ -545,7 +549,7 @@ export function gadoItems(): Item[] {
 	ring.rotation.y = -0.05;
 
 	// Lies on its front, so that the sensors on the back can be seen
-	const violet = wearable(VIOLET, '#8d2aa8', {
+	const violet = await wearable(VIOLET, '#8d2aa8', {
 		// Too long for the box, so the strap lies there in loose folds
 		left: [0.32, 0.43, 0.15, -0.07, -0.04, 0.11, -0.07, -0.93, -2.11, -3.19, -3.77, -3.83, -3.5, -3.15, -2.9, -2.85],
 		right: [0.71, 0.22, -0.11, -0.02, 0.16, -1.08, -2.65, -3.9, -3.53, -3.37, -2.86, -1.6, -0.09, 0.6, 0.1, -0.5],
@@ -557,7 +561,7 @@ export function gadoItems(): Item[] {
 	back.position.set(10, 14 * SIZE, 136);
 	back.rotation.set(-Math.PI / 2, 0, 0.015);
 
-	const app = phone();
+	const app = await soon(phone);
 	app.scale.setScalar(PHONE);
 	const screen = new THREE.Group().add(app);
 	screen.position.set(-150, 107, -96);
@@ -569,8 +573,8 @@ export function gadoItems(): Item[] {
 		return object;
 	};
 	const pad: Shape = { width: 22, height: 22, radius: 9 };
-	const dents = lay(prototype({ ...pad, ridge: 4, dips: 'round' }, [-14]), -206, 34, 0.1);
-	const layers = lay(prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true), -136, 52, -0.25);
+	const dents = lay(await soon(() => prototype({ ...pad, ridge: 4, dips: 'round' }, [-14])), -206, 34, 0.1);
+	const layers = lay(await soon(() => prototype({ ...pad, radius: 5, ridge: 6, layers: true }, [], true)), -136, 52, -0.25);
 	return [
 		{ object: dents, away: new THREE.Vector2(-1, 0.6).normalize() },
 		{ object: layers, away: new THREE.Vector2(-0.5, 1).normalize() },

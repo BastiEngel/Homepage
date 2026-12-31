@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { group, lathe, metal, plain, type Item } from './contents';
 import { flatMushroom, mushroom, sample } from './mycelium';
+import { soon } from './soon';
 
 // Everything a bit larger than in reality, because the objects are small
 const SIZE = 1.45;
@@ -198,7 +199,7 @@ function jarLid() {
 }
 
 /** Mushrooms from the printer and what they grew in, in the order in which it leaves the box. */
-export function myzelfusionItems(): Item[] {
+export async function myzelfusionItems(): Promise<Item[]> {
 	const items: Item[] = [];
 	// Away is an angle seen from above, 0 is to the right and a quarter turn is towards the viewer
 	function add(object: THREE.Object3D, [x, y, z]: number[], away: number, [a, b, c] = [0, 0, 0]) {
@@ -212,19 +213,19 @@ export function myzelfusionItems(): Item[] {
 	const shown = [34, 0, 24];
 	const stack = [-138, 0, 62];
 
-	add(jarLid(), container, -2);
+	add(await soon(jarLid), container, -2);
 	// Lies in front, on the rim of its barrel
-	add(syringe(), [-20, 15, 107], 0.6, [0, 0.07, -Math.PI / 2 + 0.074]);
-	add(petriDish(flatMushroom(), 0.5), [stack[0] - 2, 40, stack[2]], 3);
+	add(await soon(syringe), [-20, 15, 107], 0.6, [0, 0.07, -Math.PI / 2 + 0.074]);
+	add(petriDish(await flatMushroom(), 0.5), [stack[0] - 2, 40, stack[2]], 3);
 	add(bell(), [shown[0], 2, shown[2]], -2.8);
-	add(bottle(96), [22, 0, -80], -1.3, [0, -0.5, 0]);
-	add(mushroom(11.3), [container[0], 21, container[2]], -2.6, [0, -0.6, 0]);
-	add(mushroom(3.7), [shown[0], 3, shown[2]], 1.2, [0, -0.3, 0]);
+	add(await soon(() => bottle(96)), [22, 0, -80], -1.3, [0, -0.5, 0]);
+	add(await mushroom(11.3), [container[0], 21, container[2]], -2.6, [0, -0.6, 0]);
+	add(await mushroom(3.7), [shown[0], 3, shown[2]], 1.2, [0, -0.3, 0]);
 	items[items.length - 1].profile = true;
-	add(bottle(78), [122, 0, -78], -0.5, [0, -0.7, 0]);
-	add(petriDish(sample(3.4, -0.1), 3.4), [stack[0] + 2, 20, stack[2] + 1], 1.9);
-	add(jar(), container, 3.6);
-	add(petriDish(sample(1.3, 0.3), 1.3), stack, 2.7);
+	add(await soon(() => bottle(78)), [122, 0, -78], -0.5, [0, -0.7, 0]);
+	add(petriDish(await sample(3.4, -0.1), 3.4), [stack[0] + 2, 20, stack[2] + 1], 1.9);
+	add(await soon(jar), container, 3.6);
+	add(petriDish(await sample(1.3, 0.3), 1.3), stack, 2.7);
 	add(dish(61, 15), shown, 1.1);
 	// The mushroom that turns to the camera is slower
 	items[items.length - 1].wait = 0.25;

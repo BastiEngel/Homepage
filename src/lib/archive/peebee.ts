@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { group, lathe, plain, type Item } from './contents';
 import { glass } from './myzelfusion';
 import { person } from './people';
+import { nextFrame, soon } from './soon';
 
 // Modeled after the renderings. The vehicle is 555 units high, it drives along x and
 // stands on y = 0, the cabin is in front and the tanks are at the back.
@@ -252,7 +253,7 @@ function plate(width: number, low: number, high: number, radius: number, out: nu
 	return new THREE.ExtrudeGeometry(shape, { depth: out + 9, bevelEnabled: false }).rotateY(Math.PI / 2).translate(FRONT - 9, 0, 0);
 }
 
-function cabinParts(): Part[] {
+async function cabinParts(): Promise<Part[]> {
 	const silver = new THREE.MeshStandardMaterial({ color: '#bcbbba', roughness: 0.36, metalness: 0.5 });
 	const door = new THREE.MeshStandardMaterial({ color: '#c3c1bf', roughness: 0.42, metalness: 0.4 });
 	const frosted = new THREE.MeshStandardMaterial({ color: '#d9dcde', roughness: 0.55, metalness: 0.15 });
@@ -262,9 +263,13 @@ function cabinParts(): Part[] {
 	pierced.alphaMap = windowHole();
 	pierced.alphaTest = 0.5;
 	const { width, depth } = CHAMFER;
-	const chamfers = both((side) => around(side, [[0, 1, 0], [width, 1, -depth]]));
-	const lips = both((side) => around(side, [[-4, 1, 0.25], [0, 1, 0]]));
-	const panes = both((side) => around(side, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [width, scale, -depth])));
+	const chamfers = await soon(() => both((side) => around(side, [[0, 1, 0], [width, 1, -depth]])));
+	const lips = await soon(() => both((side) => around(side, [[-4, 1, 0.25], [0, 1, 0]])));
+	const panes: THREE.BufferGeometry[] = [];
+	for (const side of [1, -1]) {
+		panes.push(await soon(() => around(side, [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((scale) => [width, scale, -depth]))));
+	}
+	await nextFrame();
 	const base = new RoundedBoxGeometry(187, 128, 176, 4, 5).translate(128.5, 118, 0);
 	return [
 		[cabin(), pierced],
@@ -562,14 +567,14 @@ function wheels() {
 	return result.add(group([mergeGeometries(springs), plain('#ecd51c', 0.4)], [mergeGeometries(axles), plain('#232427', 0.5)]));
 }
 
-function vehicle() {
+async function vehicle() {
 	const light = both((side) => pipe(bumper(side, 174, 9), 5.3, false, 22));
 	return new THREE.Group().add(
-		group(...cabinParts(), [frame(), plain(BLUE, 0.38)], [mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#ff3320', emissive: '#ff2410', emissiveIntensity: 0.5 })], ...sprayer()),
-		tanks(),
-		machinery(),
-		toilet(),
-		wheels()
+		group(...(await cabinParts()), [frame(), plain(BLUE, 0.38)], [mergeGeometries(light), new THREE.MeshStandardMaterial({ color: '#ff3320', emissive: '#ff2410', emissiveIntensity: 0.5 })], ...sprayer()),
+		await soon(tanks),
+		await soon(machinery),
+		await soon(toilet),
+		await soon(wheels)
 	);
 }
 
@@ -682,14 +687,14 @@ function tree(height: number, radius: number, seed: number) {
 }
 
 /** The vehicle and parts of the city model, in the order in which they leave the box. */
-export function peebeeItems(): Item[] {
+export async function peebeeItems(): Promise<Item[]> {
 	const place = (object: THREE.Object3D, x: number, z: number, turn = 0) => {
 		object.position.set(x, 0, z);
 		object.rotation.y = turn;
 		return object;
 	};
 	// Turns around its middle and shows the cabin from its corner when it faces the camera
-	const car = vehicle();
+	const car = await vehicle();
 	car.scale.setScalar(SIZE);
 	const middle = 278 * SIZE;
 	car.position.y = -middle;
@@ -701,14 +706,14 @@ export function peebeeItems(): Item[] {
 	big.rotation.y = 0.14 - corner;
 
 	const order: [THREE.Object3D, number, number][] = [
-		[place(tree(150, 48, 5), -226, 4), -1, 0.2],
-		[place(tree(128, 42, 23), -132, -46), -0.5, -1],
-		[place(smallVehicle(), -120, 92, 0.5), -0.3, 1],
-		[place(house(88, 206, 88, 3), -226, -118, 0.06), -1, -0.6],
+		[place(await soon(() => tree(150, 48, 5)), -226, 4), -1, 0.2],
+		[place(await soon(() => tree(128, 42, 23)), -132, -46), -0.5, -1],
+		[place(await soon(smallVehicle), -120, 92, 0.5), -0.3, 1],
+		[place(await soon(() => house(88, 206, 88, 3)), -226, -118, 0.06), -1, -0.6],
 		[place(person(30), -178, 62, 2), -0.8, 0.7],
-		[place(smallVehicle(), -222, 118, -0.7), -1, 0.7],
+		[place(await soon(smallVehicle), -222, 118, -0.7), -1, 0.7],
 		[place(person(28, true), -166, 70, 2.4), -0.2, 1],
-		[place(house(84, 128, 84, 8), -122, -132, -0.05), -0.2, -1],
+		[place(await soon(() => house(84, 128, 84, 8)), -122, -132, -0.05), -0.2, -1],
 		[place(person(29), -92, 138, -1), 0.3, 1],
 		[place(person(30, true), -190, 84, 1.4), -0.9, 0.4]
 	];

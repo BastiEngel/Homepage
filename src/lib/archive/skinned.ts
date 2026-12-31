@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { drape } from './cloth';
 import type { Item } from './contents';
+import { nextFrame, soon } from './soon';
 // Cut out of the 3D scans, front towards the viewer, in millimeters
 import sleevesUrl from './skinned-1.glb?url';
 import sleevesMap from './skinned-1.webp?url';
@@ -43,7 +44,8 @@ async function load(modelUrl: string, mapUrl: string) {
 
 async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
 	const { geometry, fur } = await load(modelUrl, mapUrl);
-	const unfold = drape(geometry, SIZE);
+	const unfold = await soon(() => drape(geometry, SIZE));
+	await nextFrame();
 	unfold(0, new THREE.Matrix4());
 	const mesh = new THREE.Mesh(geometry, fur);
 	mesh.castShadow = mesh.receiveShadow = true;

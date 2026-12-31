@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { group, plain, type Item } from './contents';
+import { soon } from './soon';
 
 // Modeled after photos of the stone and its prototype
 const HEIGHT = 190;
@@ -177,7 +178,7 @@ function yogaMat() {
 
 /** The stone made of cork in three positions, with a mat and a block for the yoga exercises it times. */
 export async function ruhsteinItems(): Promise<Item[]> {
-	const geometry = stoneGeometry();
+	const geometry = await soon(stoneGeometry);
 	const map = await paint(cork);
 	const material = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.2, roughness: 0.85 });
 	const stone = (at: [number, number, number], turn: [number, number, number]) => {
@@ -192,7 +193,7 @@ export async function ruhsteinItems(): Promise<Item[]> {
 	const block = yogaBlock();
 	block.position.set(134, 0, 62);
 	block.rotation.y = 0.16;
-	const { object: mat, radius } = yogaMat();
+	const { object: mat, radius } = await soon(yogaMat);
 	mat.position.set(0, radius, -108);
 	mat.rotation.x = -0.9;
 

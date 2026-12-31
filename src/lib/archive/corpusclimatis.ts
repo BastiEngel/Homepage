@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Item } from './contents';
+import { nextFrame, rest } from './soon';
 
 // Modeled after photos, both bodies are much smaller than in real life
 const RINGS = 260;
@@ -27,11 +28,16 @@ interface Shape {
 function curve(values: number[]) {
 	const points = values.map((value, i) => new THREE.Vector3(i / (values.length - 1), value, 0));
 	const spline = new THREE.CatmullRomCurve3(points);
-	return (at: number) => spline.getPoint(at).y;
+	// Asked for the same places again and again
+	const known = new Map<number, number>();
+	return (at: number) => {
+		if (!known.has(at)) known.set(at, spline.getPoint(at).y);
+		return known.get(at)!;
+	};
 }
 
 // Two halves of fabric, sewn together along both sides and flat at the ends like a pillow
-function body({ length, width, height, ribs, points, corner, bend }: Shape) {
+async function body({ length, width, height, ribs, points, corner, bend }: Shape) {
 	const [wide, high] = [curve(width), curve(height)];
 	const at = (along: number, around: number) => {
 		const end = Math.min(along, 1 - along);
@@ -72,6 +78,7 @@ function body({ length, width, height, ribs, points, corner, bend }: Shape) {
 	const uvs: number[] = [];
 	const index: number[] = [];
 	for (let i = 0; i <= RINGS; i++) {
+		await rest();
 		// Closer together at the ends
 		const along = 0.5 - 0.5 * Math.cos((Math.PI * i) / RINGS);
 		for (let j = 0; j <= AROUND; j++) {
@@ -82,12 +89,14 @@ function body({ length, width, height, ribs, points, corner, bend }: Shape) {
 			index.push(a, a + 1, a + AROUND + 1, a + 1, a + AROUND + 2, a + AROUND + 1);
 		}
 	}
+	await nextFrame();
 	const geometry = new THREE.BufferGeometry();
 	geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 	geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
 	geometry.setIndex(index);
 	geometry.computeVertexNormals();
 
+	await nextFrame();
 	// Along one side, across the end, back along the other side and across the other end
 	const seam = [0, 1, 2, 3].flatMap((side) =>
 		Array.from({ length: 100 }, (_, i) => {
@@ -142,8 +151,8 @@ function tag() {
 	return mesh;
 }
 
-function sewn(shape: Shape, color: string, bumpMap: THREE.Texture) {
-	const { geometry, thread, at, bottom } = body(shape);
+async function sewn(shape: Shape, color: string, bumpMap: THREE.Texture) {
+	const { geometry, thread, at, bottom } = await body(shape);
 	const fabric = new THREE.MeshPhysicalMaterial({
 		color,
 		bumpMap,
@@ -161,9 +170,9 @@ function sewn(shape: Shape, color: string, bumpMap: THREE.Texture) {
 }
 
 /** The two inflated bodies, the small gray one lies in front of the white one. */
-export function corpusclimatisItems(): Item[] {
+export async function corpusclimatisItems(): Promise<Item[]> {
 	const bumpMap = weave();
-	const white = sewn(
+	const white = await sewn(
 		{
 			length: 430,
 			width: [62, 84, 92, 90, 84, 72, 60, 62, 62],
@@ -176,7 +185,7 @@ export function corpusclimatisItems(): Item[] {
 		'#d9d9e6',
 		bumpMap
 	);
-	const gray = sewn(
+	const gray = await sewn(
 		{
 			length: 170,
 			width: [32, 37, 38, 37, 34, 32, 32],

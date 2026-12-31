@@ -3,6 +3,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { assemble } from './assemble';
 import { metal, plain, type Item } from './contents';
+import { nextFrame, rest, soon } from './soon';
 
 // Measured in the photo of all parts next to one another, everything has the same scale
 const SIZE = 0.7;
@@ -273,13 +274,14 @@ function around(reach: number, height: number, top: (at: number) => number) {
 // ── Stool ─────────────────────────────────────────────────────────────────
 
 /** Stands on the ground, its seat is woven from six straps. */
-function stool(all: Materials) {
+async function stool(all: Materials) {
 	const [wide, deep] = [LONG / 2 - 5 - HALF, SHORT / 2 - 5 - HALF];
 	const [seat, lower] = [LONG - 5 - HALF, 112];
 	const parts: Parts = [];
 	let count = 0;
 	for (const x of [-wide, wide]) {
 		for (const z of [-deep, deep]) {
+			await rest();
 			for (const y of [lower, seat]) {
 				// The rods only fit if all blocks lie on the same diagonal
 				const side = y === lower && z < 0 ? -1 : 1;
@@ -294,6 +296,7 @@ function stool(all: Materials) {
 		for (const x of [-wide, wide]) parts.push(['rod', rod(SHORT, count++ * 0.23).rotateX(Math.PI / 2).translate(x - BESIDE, y - BESIDE, 0)]);
 	}
 
+	await nextFrame();
 	// The rods lie at two heights, the straps meet between them
 	const middle = 8;
 	const weave = 2.6;
@@ -396,7 +399,7 @@ function key(all: Materials) {
 // ── Box ───────────────────────────────────────────────────────────────────
 
 /** The box of SōZō: a stool and more parts of the kit, in the order in which they leave the box. */
-export function sozoItems(): Item[] {
+export async function sozoItems(): Promise<Item[]> {
 	const all = materials();
 	const lay = (object: THREE.Object3D, x: number, z: number, turn = 0, y = 0) => {
 		object.scale.setScalar(SIZE);
@@ -417,7 +420,7 @@ export function sozoItems(): Item[] {
 	};
 	const away = (x: number, z: number) => new THREE.Vector2(x, z).normalize();
 
-	const seat = lay(stool(all), 136, -68);
+	const seat = lay(await stool(all), 136, -68);
 	// It turns around its own middle on the way out
 	const chair = new THREE.Group().add(seat);
 	const middle = new THREE.Box3().setFromObject(chair).getCenter(new THREE.Vector3());
@@ -426,14 +429,14 @@ export function sozoItems(): Item[] {
 
 	return [
 		{ object: chair, away: away(0.8, -0.6), profile: true },
-		{ object: cube('violet', [1, 1, 1], -225, -20, 0.3, 0.2), away: away(-1, 0) },
-		{ object: cube('red', [1, 1, 1], -235, 60, -0.25, 0.5), away: away(-1, 0.5) },
-		{ object: cube('yellow', [-1, 1, 1], -165, 25, 0.5, 0.8), away: away(-0.6, 0.7) },
-		{ object: lay(disc(all), -210, -115, 0.4), away: away(-1, -0.7) },
+		{ object: await soon(() => cube('violet', [1, 1, 1], -225, -20, 0.3, 0.2)), away: away(-1, 0) },
+		{ object: await soon(() => cube('red', [1, 1, 1], -235, 60, -0.25, 0.5)), away: away(-1, 0.5) },
+		{ object: await soon(() => cube('yellow', [-1, 1, 1], -165, 25, 0.5, 0.8)), away: away(-0.6, 0.7) },
+		{ object: lay(await soon(() => disc(all)), -210, -115, 0.4), away: away(-1, -0.7) },
 		{ object: stick(LONG, -100, -30, 1.5, 0.1), away: away(-0.4, -1) },
 		{ object: stick(SHORT, -65, -30, 1.62, 0.6), away: away(0.1, -1) },
-		{ object: lay(strut(all), 110, 90, 0.06), away: away(0.5, 1) },
-		{ object: lay(strut(all), 140, 140, -0.05), away: away(0.8, 1) },
-		{ object: lay(key(all), -120, 140, 0.5), away: away(-0.2, 1) }
+		{ object: lay(await soon(() => strut(all)), 110, 90, 0.06), away: away(0.5, 1) },
+		{ object: lay(await soon(() => strut(all)), 140, 140, -0.05), away: away(0.8, 1) },
+		{ object: lay(await soon(() => key(all)), -120, 140, 0.5), away: away(-0.2, 1) }
 	];
 }
