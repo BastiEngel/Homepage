@@ -1,6 +1,6 @@
 import { boxes, projects, site } from '$lib/content';
 import type { Box } from '$lib/types';
-import { CELL, INK, PAPER, PLACES, SIGNAL, drawIcon, globe, year, type CardArt } from './card';
+import { CELL, INK, PAPER, PLACES, SIGNAL, drawIcon, globe, wrap, year, type CardArt } from './card';
 import { barcode, pixelText, textWidth } from './pixels';
 
 // All sizes in cells, as on the label
@@ -15,9 +15,7 @@ const EDGE = 1.2;
 const COLUMN = [2, 26, 50, 74];
 
 /** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. */
-export async function drawSheet(project: Box, number: number, { logo, icon }: CardArt) {
-	const font = `500 ${3.5 * CELL}px '${site.fonts.body}', sans-serif`;
-	await document.fonts.load(font).catch(() => {});
+export function drawSheet(project: Box, number: number, { logo, icon }: CardArt) {
 	const canvas = document.createElement('canvas');
 	canvas.width = COLUMNS * CELL;
 	canvas.height = ROWS * CELL;
@@ -97,25 +95,17 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 	across(y, 1.2);
 	y += 1.2;
 
-	// Longer texts are meant to be read, so they keep the font of the site
-	ctx.font = font;
-	for (const [i, paragraph] of [project.description, project.about].filter((text) => !!text).entries()) {
+	// In short what it is, then smaller the longer text
+	for (const [i, paragraph] of [project.description, project.about].entries()) {
+		if (!paragraph) continue;
 		if (i) across(y);
-		y += 5.6;
-		let line = '';
-		const print = () => {
-			ctx.fillText(line, MARGIN * CELL, y * CELL);
-			y += 4.8;
-		};
-		for (const word of paragraph!.split(/\s+/)) {
-			const longer = line ? `${line} ${word}` : word;
-			if (line && ctx.measureText(longer).width > width * CELL) {
-				print();
-				line = word;
-			} else line = longer;
+		y += 2.4;
+		const cell = i ? 3.4 : 4;
+		for (const line of wrap(paragraph, Math.floor((width * CELL) / (6 * cell)))) {
+			text(line, MARGIN, y, cell);
+			y += cell * 1.15;
 		}
-		print();
-		y -= 1.8;
+		y += 1;
 	}
 
 	// The same code as on the label, all boxes with this one marked, and its number

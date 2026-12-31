@@ -106,7 +106,7 @@ export const year = (project: Project | Box) => yearText(project).replace(/\d\d\
 const degreesText = (value: number, directions: string) =>
 	`${Math.abs(value).toFixed(2)} ${directions[value < 0 ? 1 : 0]}`;
 
-function wrap(text: string, letters: number) {
+export function wrap(text: string, letters: number) {
 	const lines = [''];
 	for (const word of text.split(/\s+/)) {
 		const last = lines[lines.length - 1];
