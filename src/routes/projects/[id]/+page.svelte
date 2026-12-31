@@ -22,11 +22,17 @@
 	let heroVideo = $state<HTMLVideoElement>();
 	let lightboxSrc = $state('');
 	let fromArchive = $state(false);
+	// The link at the end of the page takes over
+	let endLink: HTMLAnchorElement;
+	let atEnd = $state(false);
 
 	onMount(() => {
 		fromArchive = document.referrer.replace(/\/$/, '') === `${location.origin}${base}/archive`;
 		if (handoff && heroVideo) continueAt(heroVideo, handoff.time);
 		clearHandoff();
+		const observer = new IntersectionObserver(([{ boundingClientRect }]) => (atEnd = boundingClientRect.top < innerHeight));
+		observer.observe(endLink);
+		return () => observer.disconnect();
 	});
 
 	// Back to the same place on the stair, a link alone would start at its top
@@ -94,7 +100,7 @@
 
 <Nav />
 
-{#if fromArchive}
+{#if fromArchive && !atEnd}
 	<a href="{base}/archive" class="back-pill back-to-archive" onclick={backToArchive}><span aria-hidden="true">←</span> back to archive</a>
 {/if}
 
@@ -252,6 +258,7 @@
 	<div class="flex justify-center py-24">
 		<a
 			href="{base}/{fromArchive ? 'archive' : ''}"
+			bind:this={endLink}
 			class="back-pill"
 			onclick={backToArchive}
 		>
