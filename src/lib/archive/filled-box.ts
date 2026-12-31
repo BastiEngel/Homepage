@@ -41,8 +41,8 @@ const UNFOLD_LEAVE = 6.5;
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
 const UNFOLD_CLOSER = 1700;
-// The sheet with the text comes up to the camera when everything else is gone, up to this size in pixels
-const SHEET = { width: 0.86, rise: 1, largest: 380 };
+// The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
+const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
 // The space for the buttons below it
 const BUTTONS = 110;
 // On phones there are two rows of them for the coats
@@ -180,7 +180,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		new THREE.MeshBasicMaterial({ toneMapped: false, fog: false })
 	);
 	const sheetRest = new THREE.Vector3(BOX.inner.width / 2 - SHEET.width / 2 - 0.12, BOX.inner.floor + 0.0045, 0.03);
+	// Where it stops, as seen from the camera, and where that is
 	const sheetClose = new THREE.Vector3();
+	const eye = new THREE.Vector3();
 	sheet.rotation.set(-Math.PI / 2, 0, -0.06);
 	sheet.position.copy(sheetRest);
 	sheet.visible = false;
@@ -228,7 +230,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		// The camera waits above the box until it's almost empty and arrives at the picture then
 		unfolds = items.some(({ unfold }) => unfold);
 		const gone = Math.max(...items.map(({ profile, unfold }, i) => starts[i] + (unfold ? UNFOLD_FLIGHT : profile ? PROFILE_FLIGHT : FLIGHT)));
-		if (items.length) arrival = gone + (unfolds ? (stay ? 1.1 : 0.2) : 0.9);
+		if (items.length) arrival = gone + (unfolds ? (stay ? 1.6 : 0.2) : 0.9);
 	}
 	let filled: Promise<void> | undefined;
 
@@ -302,7 +304,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				const view = Math.tan((FOV * Math.PI) / 360) * Math.min(1, camera.aspect);
 				const high = (UNFOLD_LIFT + UNFOLD_VIEW / 2 / view) * SCALE;
 				// Comes closer again when the coat is gone
-				above = lerp(Math.max(above, high), above, phase(time, arrival - 1, arrival));
+				above = lerp(Math.max(above, high), above, phase(time, arrival - (stay ? 1.6 : 1), arrival));
 			}
 			const away = lerp(lerp(distance, above, rise), picture.scale.x / 2 / half, dive);
 			const flat = Math.cos(tip) * away;
@@ -320,13 +322,14 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				const size = Math.min(SHEET.largest, width * 0.8, (height - NAV * 2.2) / sheet.scale.y);
 				const far = (SHEET.width * height) / size / (2 * top);
 				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
-				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, above - far, 0);
+				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, far, 0);
 				if (beneath) {
 					const up = height * 0.24 * ((2 * top * (above - picture.position.y)) / height);
 					const lower = height / 2 - (unfolds ? MORE_BUTTONS : BUTTONS) - (size * sheet.scale.y) / 2;
-					sheetClose.z = up + (lower / size) * SHEET.width;
-					camera.position.z += up * phase(time, arrival - SHEET.rise, arrival);
+					sheetClose.z = (lower / size) * SHEET.width;
+					camera.position.z += up * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
 				}
+				eye.copy(camera.position);
 			}
 			return rise;
 		},
@@ -372,12 +375,25 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);
 				if (object.visible) move?.(Math.max(0, time - starts[i]));
 			});
-			const read = phase(time, arrival - SHEET.rise, arrival);
-			sheet.position.lerpVectors(sheetRest, sheetClose, read);
-			sheet.rotation.z = -0.06 * (1 - read);
+			const read = phase(time, arrival - SHEET.rise, arrival, 1);
+			sheet.position.copy(sheetRest);
+			if (read) {
+				// Even in the picture and not in the room, otherwise it would shoot up right in front of the camera
+				const deep = eye.y - sheetRest.y;
+				const far = 1 / lerp(1 / deep, 1 / sheetClose.y, read);
+				// Straight up at first because of the walls, like the objects
+				const bend = read ** 1.5;
+				sheet.position.set(
+					eye.x + far * lerp((sheetRest.x - eye.x) / deep, sheetClose.x / sheetClose.y, bend),
+					eye.y - far,
+					eye.z + far * lerp((sheetRest.z - eye.z) / deep, sheetClose.z / sheetClose.y, bend)
+				);
+			}
+			// Leans into the curve and comes to rest flat
+			const sway = Math.sin(Math.PI * read);
+			sheet.rotation.set(-Math.PI / 2 + sway * 0.22, sway * 0.28, -0.06 * (1 - read) - sway * 0.12);
 			// Otherwise the glow of the tube beside the box would be on top of it
 			sheet.material.transparent = read > 0;
-			sheet.material.depthTest = !read;
 			paper.visible = !stay && time > arrival - 0.55;
 			page.opacity = phase(time, arrival - 0.4, arrival);
 			// On top of everything while the box around it disappears
