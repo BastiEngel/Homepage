@@ -48,10 +48,8 @@ const BACK = 1.3;
 const UNFOLD_BACK = { sheet: 0.5, coat: 1.6 };
 // The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
 const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
-// The space for the buttons below it
-const BUTTONS = 110;
-// On phones there are two rows of them for the coats
-const MORE_BUTTONS = 165;
+// On phones the box and the sheet below it are equally wide, with this much space around them. There are two rows of buttons for the coats
+const STACK = { width: 0.88, gap: 14, buttons: 90, more: 158 };
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 const FILL: Record<string, () => Filling | Promise<Filling>> = {
@@ -334,6 +332,17 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			const turn = around * (1 - rise);
 			const tip = lerp(down, Math.PI / 2, rise);
 			let above = summit(camera.aspect);
+			const top = Math.tan((FOV * Math.PI) / 360);
+			// On narrow screens the sheet is below the box
+			const beneath = stay && width < 720 && height > width;
+			const free = height - NAV - (unfolds ? STACK.more : STACK.buttons) - STACK.gap * 2;
+			const shape = BOX.depth / BOX.width;
+			const stacked = Math.min(SHEET.largest, width * STACK.width, free / (shape + sheet.scale.y));
+			if (beneath) {
+				// Closer, until the edge of the box is as wide as the sheet
+				const near = BOX.height + (BOX.width * height) / stacked / (2 * top);
+				above = lerp(above, near, phase(time, arrival - SHEET.rise, arrival));
+			}
 			if (unfolds) {
 				const view = Math.tan((FOV * Math.PI) / 360) * Math.min(1, camera.aspect);
 				const high = (UNFOLD_LIFT + UNFOLD_VIEW / 2 / view) * SCALE;
@@ -350,18 +359,17 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				target.z * (1 - rise) + Math.cos(turn) * flat + end * dive
 			);
 			if (stay) {
-				const top = Math.tan((FOV * Math.PI) / 360);
-				// Beside the picture, on narrow screens below it, the box moves up for that
-				const beneath = width < 720 && height > width;
-				const size = Math.min(SHEET.largest, width * 0.8, (height - NAV * 2.2) / sheet.scale.y);
+				const size = beneath ? stacked : Math.min(SHEET.largest, width * 0.8, (height - NAV * 2.2) / sheet.scale.y);
 				const far = (SHEET.width * height) / size / (2 * top);
 				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
 				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, far, 0);
 				if (beneath) {
-					const up = height * 0.24 * ((2 * top * (above - picture.position.y)) / height);
-					const lower = height / 2 - (unfolds ? MORE_BUTTONS : BUTTONS) - (size * sheet.scale.y) / 2;
+					// What is left is above and below the two
+					const start = NAV + STACK.gap / 2 + (free - size * (shape + sheet.scale.y)) / 2;
+					const up = height / 2 - start - (size * shape) / 2;
+					const lower = start + size * shape + STACK.gap + (size * sheet.scale.y) / 2 - height / 2;
 					sheetClose.z = (lower / size) * SHEET.width;
-					camera.position.z += up * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
+					camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
 				}
 				eye.copy(camera.position);
 			}
