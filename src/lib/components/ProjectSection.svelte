@@ -5,7 +5,6 @@
 	import { base } from '$app/paths';
 	import { preloadCode } from '$app/navigation';
 	import { flyIn } from '$lib/archive/fly-in';
-	import { startOver } from '$lib/archive/place';
 
 	interface Props {
 		project: Project;
@@ -17,6 +16,9 @@
 	const reversed = index % 2 === 0;
 	const cover = responsive(project.tile, '(min-width: 1024px) 680px, 100vw');
 	const dark = project.tileDark && responsive(project.tileDark, '(min-width: 1024px) 680px, 100vw');
+	const phone = project.tilePhone && responsive(project.tilePhone, '100vw');
+	const phoneDark = project.tilePhoneDark && responsive(project.tilePhoneDark, '100vw');
+	const PHONE = '(max-width: 767px) and (orientation: portrait)';
 	const isArchiveTile = project.id === 'archive';
 	const projectHref = isArchiveTile ? `${base}/archive` : `${base}/projects/${project.id}`;
 
@@ -26,10 +28,10 @@
 	// Into the picture, the archive opens behind it
 	function onArchiveClick(event: MouseEvent) {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || !pictureEl?.naturalWidth) return;
-		startOver();
 		onArchiveNear();
 		const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
-		flyIn(pictureEl, (isDark && project.tileDark) || project.tile);
+		const [light, dark] = matchMedia(PHONE).matches ? [project.tilePhone, project.tilePhoneDark] : [project.tile, project.tileDark];
+		flyIn(pictureEl, (isDark && dark) || light || project.tile);
 	}
 
 	// The 3D view is big, it starts loading when somebody is about to open it
@@ -87,6 +89,8 @@
 					onpointerenter={isArchiveTile ? onArchiveNear : undefined}
 				>
 					<picture>
+						{#if phoneDark}<source media="{PHONE} and (prefers-color-scheme: dark)" srcset={phoneDark.srcset} sizes={phoneDark.sizes} />{/if}
+						{#if phone}<source media={PHONE} srcset={phone.srcset} sizes={phone.sizes} />{/if}
 						{#if dark}<source media="(prefers-color-scheme: dark)" srcset={dark.srcset} sizes={dark.sizes} />{/if}
 						<img
 							bind:this={pictureEl}
@@ -95,6 +99,7 @@
 							loading="lazy"
 							decoding="async"
 							class="aspect-[3/2] w-full object-cover"
+							class:archive-tile={isArchiveTile}
 							style={isArchiveTile ? 'view-transition-name: archive-hero;' : ''}
 						/>
 					</picture>
@@ -119,6 +124,14 @@
 	section > div:first-child {
 		@media (min-width: 1024px) {
 			grid-template-columns: var(--cols);
+		}
+	}
+
+	/* The whole box in front */
+	@media (max-width: 767px) and (orientation: portrait) {
+		.archive-tile {
+			aspect-ratio: 1;
+			object-position: 50% 38%;
 		}
 	}
 

@@ -1,6 +1,7 @@
 // Captures the first view of the archive for its tile on the main page, once
-// light and once dark. Run it again when a new box is in front:
+// light and once dark, and the same for phones. Run it again when a new box is in front:
 //   node scripts/capture-archive-tile.mjs
+// With an address and `phone` behind it only the ones for phones.
 // The dev server has to be running, and a computer with a graphics card.
 import { writeFile } from 'node:fs/promises';
 import puppeteer from 'puppeteer';
@@ -10,11 +11,19 @@ const OUT = 'content/archive/images';
 
 const browser = await puppeteer.launch({ headless: 'shell', args: ['--use-angle=metal', '--enable-gpu'] });
 const pictures = [];
-for (const [scheme, name] of [['light', 'tile'], ['dark', 'tile-dark']]) {
+// Wider than most windows, the picture fills their height when it is opened
+const WIDE = { width: 1600, height: 800, deviceScaleFactor: 1.5 };
+const PHONE = { width: 402, height: 720, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+for (const [scheme, name, size] of [
+	['light', 'tile', WIDE],
+	['dark', 'tile-dark', WIDE],
+	['light', 'tile-phone', PHONE],
+	['dark', 'tile-phone-dark', PHONE]
+]) {
+	if (process.argv[3] && !name.includes(process.argv[3])) continue;
 	const page = await browser.newPage();
 	await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
-	// Wider than most windows, the picture fills their height when it is opened
-	await page.setViewport({ width: 1600, height: 800, deviceScaleFactor: 1.5 });
+	await page.setViewport(size);
 	await page.goto(URL, { waitUntil: 'load', timeout: 30000 });
 	await page.waitForSelector('[data-ready]', { timeout: 60000 });
 	// The boxes get their contents one after the other

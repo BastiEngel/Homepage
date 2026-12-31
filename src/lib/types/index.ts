@@ -69,6 +69,9 @@ export interface Project {
 	tile: string;
 	/** The same picture for the dark mode. */
 	tileDark?: string;
+	/** Both for phones, higher than wide. */
+	tilePhone?: string;
+	tilePhoneDark?: string;
 	emoji?: string;
 	emojiText?: string;
 	heroPath?: HeroPath;

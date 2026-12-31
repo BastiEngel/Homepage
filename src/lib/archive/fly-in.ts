@@ -33,15 +33,17 @@ export function flyIn(tile: HTMLImageElement, src: string) {
 	layer.append(picture);
 	document.body.append(layer);
 
-	const scale = from.height / high;
+	// The tile shows only a part of it
+	const scale = Math.max(from.width / wide, from.height / high);
+	const cutX = Math.max(0, wide - from.width / scale) / 2;
+	const cutY = Math.max(0, high - from.height / scale);
+	const cutTop = (cutY * parseFloat(getComputedStyle(tile).objectPosition.split(' ')[1])) / 100;
 	const x = from.left + from.width / 2 - width / 2;
-	const y = from.top + from.height / 2 - height / 2;
-	// The tile shows only the middle of it
-	const cut = Math.max(0, (wide - from.width / scale) / 2);
+	const y = from.top - cutTop * scale + (high * scale) / 2 - height / 2;
 	const growing = picture.animate(
 		[
-			{ transform: `translate(${x}px, ${y}px) scale(${scale})`, clipPath: `inset(0px ${cut}px round ${16 / scale}px)` },
-			{ transform: 'none', clipPath: 'inset(0px 0px round 0px)' }
+			{ transform: `translate(${x}px, ${y}px) scale(${scale})`, clipPath: `inset(${cutTop}px ${cutX}px ${cutY - cutTop}px round ${16 / scale}px)` },
+			{ transform: 'none', clipPath: 'inset(0px 0px 0px round 0px)' }
 		],
 		{ duration: SECONDS * 1000, easing: 'cubic-bezier(0.6, 0, 0.2, 1)', fill: 'both' }
 	);
