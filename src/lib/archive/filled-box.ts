@@ -49,8 +49,8 @@ const UNFOLD_BACK = { sheet: 0.5, coat: 1.6 };
 // The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
 const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
 // In portrait the box is as wide as the screen and the sheet below it takes the rest, at least a part of the height is left for it.
-// Phones have no buttons, only a link if there is a website. A long sheet covers a part of the box there
-const STACK = { gap: 12, buttons: 90, larger: 112, phone: 720, box: 0.62, over: 0.16 };
+// Phones have no buttons, only a link if there is a website. The sheet is as wide as the picture there, which begins at `top`
+const STACK = { gap: 12, buttons: 58, larger: 112, phone: 720, box: 0.62, top: 68 };
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 const FILL: Record<string, () => Filling | Promise<Filling>> = {
@@ -221,11 +221,28 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	sheet.renderOrder = 12;
 	group.add(sheet);
 
-	async function fill() {
+	/** In portrait: how wide the box is, how large the picture in it and how much is left for the sheet, all in pixels. */
+	function stack(width: number, height: number) {
+		const phone = width < STACK.phone;
+		const buttons = !phone ? STACK.larger : 'website' in project ? STACK.buttons : 0;
+		const free = height - NAV - buttons - STACK.gap * 3;
+		const shape = BOX.depth / BOX.width;
+		const wide = Math.min(width, (free * STACK.box) / shape);
+		// The camera is so high above the box then
+		const top = Math.tan((FOV * Math.PI) / 360);
+		const near = BOX.height + (BOX.width * height) / wide / (2 * top);
+		const pixels = height / (2 * top * (near - picture.position.y));
+		const [across, down] = [BOX.inner.width * pixels, BOX.inner.depth * pixels];
+		return { phone, buttons, free, wide, high: wide * shape, near, across, down, room: height - STACK.top - down - buttons - STACK.gap * 2 };
+	}
+
+	async function fill(width: number, height: number) {
+		const { phone, across, room } = stack(width, height);
+		const tallest = phone && height > width ? room / across : undefined;
 		const [filling, loaded, written] = await Promise.all([
 			FILL[project.id]?.() ?? [],
 			poster ? new THREE.TextureLoader().loadAsync(poster) : undefined,
-			'blocks' in project ? undefined : printed.then((art) => drawSheet(project, number, art, Math.min(innerWidth, innerHeight) < STACK.phone)),
+			'blocks' in project ? undefined : printed.then((art) => drawSheet(project, number, art, tallest)),
 			printed
 		]);
 		if (loaded) {
@@ -302,7 +319,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		/** When the camera is at the picture, known once the box is loaded. */
 		arrival: () => arrival,
 		/** Everything stays hidden until it is shown, so that it can be prepared for drawing. */
-		load: () => (filled ??= fill()),
+		load: (width = innerWidth, height = innerHeight) => (filled ??= fill(width, height)),
 		show() {
 			for (const content of [contents, ...neighbours]) content.visible = true;
 			picture.visible = !!print.map?.image;
@@ -343,7 +360,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		film: () => film && video,
 
 		/** From the given view up above the open box, then down until the picture lies where the project page shows it. */
-		placeCamera(camera: THREE.PerspectiveCamera, { around, down, distance, target }: Orbit, time: number, width: number, height: number) {
+		placeCamera(camera: THREE.PerspectiveCamera, { around, down, distance, target }: Orbit, time: number, width: number, height: number, bar = 0) {
 			const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			const rise = unfolds ? phase(time, 0.3, 2.6) : phase(time, 0.3, arrival - (stay ? 1.8 : 1.1), 1.1);
 			const dive = stay ? 0 : unfolds ? phase(time, arrival - 1.15, arrival) : phase(time, arrival - DIVE, arrival, 1.1);
@@ -356,14 +373,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			const top = Math.tan((FOV * Math.PI) / 360);
 			// In portrait the sheet is below the box
 			const beneath = stay && height > width;
-			const phone = width < STACK.phone;
-			const buttons = !phone ? STACK.larger : 'website' in project ? STACK.buttons : 0;
-			const free = height - NAV - buttons - STACK.gap * 3;
-			const shape = BOX.depth / BOX.width;
-			const wide = Math.min(width, (free * STACK.box) / shape);
+			const { phone, buttons, free, high: boxHigh, near, across, down: pictureHigh, room: left } = stack(width, height);
 			if (beneath) {
 				// Closer, until the edge of the box is at the edge of the screen
-				const near = BOX.height + (BOX.width * height) / wide / (2 * top);
 				above = lerp(above, near, phase(time, arrival - SHEET.rise, arrival));
 			}
 			if (unfolds) {
@@ -382,22 +394,26 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				target.z * (1 - rise) + Math.cos(turn) * flat + end * dive
 			);
 			if (stay) {
-				let room = beneath ? free - wide * shape : height - NAV * 2.2;
-				const widest = beneath ? width - STACK.gap * 2 : Math.min(SHEET.largest, width * 0.8);
-				const over = beneath && phone ? Math.max(0, Math.min(wide * shape * STACK.over + STACK.gap, widest * sheet.scale.y - room)) : 0;
-				const size = Math.min(widest, (room + over) / sheet.scale.y);
-				room += over;
+				const room = !beneath ? height - NAV * 2.2 : phone ? left : free - boxHigh;
+				const widest = !beneath ? Math.min(SHEET.largest, width * 0.8) : phone ? across : width - STACK.gap * 2;
+				const size = Math.min(widest, room / sheet.scale.y);
 				const far = (SHEET.width * height) / size / (2 * top);
 				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
 				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, far, 0);
 				let lower = 0;
 				if (beneath) {
 					// The sheet is at the bottom, what is left is around the box
-					const start = NAV + STACK.gap + (room - size * sheet.scale.y) / 3;
-					const up = height / 2 - start - (wide * shape) / 2;
+					const spare = (room - size * sheet.scale.y) / 3;
+					const start = phone ? STACK.top + spare + pictureHigh / 2 : NAV + STACK.gap + spare + boxHigh / 2;
+					const up = height / 2 - start;
+					const moved = phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
 					lower = height / 2 - buttons - STACK.gap - (size * sheet.scale.y) / 2;
-					sheetClose.z = (lower / size) * SHEET.width;
-					camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * phase(time, arrival - SHEET.rise, arrival, 1) ** 1.5;
+					sheetClose.z = ((lower + (phone ? up : 0)) / size) * SHEET.width;
+					if (phone && camera.view) {
+						// Only the picture moves, from further down the wall of the box would cover the photo
+						camera.view.offsetY = up * moved - bar;
+						camera.updateProjectionMatrix();
+					} else camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * moved;
 				}
 				Object.assign(shown, {
 					left: width / 2 + (beneath ? 0 : aside) - size / 2,

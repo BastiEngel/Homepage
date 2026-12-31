@@ -28,6 +28,7 @@
 	let spacerEl: HTMLDivElement;
 	let stageEl: HTMLDivElement;
 	let viewEl: HTMLDivElement;
+	let scrollerEl: HTMLDivElement;
 	let canvasEl = $state<HTMLCanvasElement>();
 	let stairs: ReturnType<typeof createStairs> | undefined;
 	let attempt = $state(1);
@@ -69,25 +70,28 @@
 
 	// Phones also show what is above the visible part, there has to be some of the page for that
 	const above = () => viewEl.offsetTop;
-	const scrollOf = (index: number) => scrollY + spacerEl.getBoundingClientRect().top + above() * 2 + index * SCROLL_PER_BOX;
+	// Phones and tablets scroll something invisible over the 3D view and the page stands still
+	const isStill = () => scrollerEl.clientHeight > 0;
+	const scrolled = () => (isStill() ? scrollerEl.scrollTop : scrollY);
+
+	function scrollToBox(index: number) {
+		if (isStill()) scrollerEl.scrollTop = index * SCROLL_PER_BOX;
+		window.scrollTo({ top: isStill() ? above() : index * SCROLL_PER_BOX, behavior: 'instant' });
+	}
 
 	function updateScroll(jump = false) {
-		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) {
+		if (opening >= 0 && !entries[opening].page && Math.abs(scrolled() - openedAt) > SCROLL_TO_CLOSE) {
 			close();
 			// Going back would also jump back to where the box was opened
 			replaceState('', { closed: true });
 		}
 		const distance = (entries.length - 1) * SCROLL_PER_BOX;
-		const scrolled = -spacerEl.getBoundingClientRect().top - above() * 2;
-		stairs?.scrollTo(distance > 0 ? Math.min(1, Math.max(0, scrolled / distance)) : 0, jump);
+		stairs?.scrollTo(distance > 0 ? Math.min(1, Math.max(0, scrolled() / distance)) : 0, jump);
 	}
 
-	// At the very top the room would end below the status bar, it looks the same a bit further down
+	// A tap on the status bar still moves the page
 	function onScrollEnd() {
-		if (opening >= 0) return;
-		// The picture is higher than the window on phones and would stay moved at both ends
-		const top = Math.min(scrollOf(entries.length - 1), Math.max(scrollOf(0), scrollY));
-		if (Math.abs(top - scrollY) > 1) window.scrollTo({ top, behavior: 'instant' });
+		if (isStill() && Math.abs(scrollY - above()) > 1) window.scrollTo({ top: above(), behavior: 'instant' });
 	}
 
 	async function open(index: number) {
@@ -97,7 +101,7 @@
 		away = true;
 		website = 'website' in project ? project.website : undefined;
 		const run = ++runs;
-		openedAt = scrollY;
+		openedAt = scrolled();
 		pointing = false;
 		if (!page) {
 			// The browser's back button closes the box
@@ -153,7 +157,7 @@
 	// The camera moves over while this box closes
 	function goTo(index: number) {
 		close();
-		window.scrollTo({ top: scrollOf(index), behavior: 'instant' });
+		scrollToBox(index);
 		open(index);
 	}
 
@@ -192,7 +196,7 @@
 
 	function onFocus(event: FocusEvent, index: number) {
 		if (!(event.target as HTMLElement).matches(':focus-visible')) return;
-		window.scrollTo({ top: scrollOf(index), behavior: 'instant' });
+		scrollToBox(index);
 		stairs?.hover(index);
 	}
 
@@ -203,7 +207,7 @@
 
 	function remember() {
 		try {
-			sessionStorage.setItem(PLACE_KEY, String((scrollY - scrollOf(0)) / SCROLL_PER_BOX));
+			sessionStorage.setItem(PLACE_KEY, String(scrolled() / SCROLL_PER_BOX));
 		} catch {
 			// Without storage the archive just starts at the newest box
 		}
@@ -223,7 +227,7 @@
 		} catch {
 			// Blocked storage
 		}
-		window.scrollTo({ top: scrollOf(place), behavior: 'instant' });
+		scrollToBox(place);
 		updateScroll(true);
 	});
 
@@ -245,6 +249,7 @@
 				screenHeight = Math.max(innerHeight, isPortrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height));
 				spacerEl.style.setProperty('--screen', `${screenHeight}px`);
 			} else shown.height = height;
+			onScrollEnd();
 			stairs?.resize(width, shown.height, stageEl.clientHeight, above());
 			updateScroll(first);
 			first = false;
@@ -315,6 +320,11 @@
 				onclick={onClick}
 			></canvas>
 		{/key}
+		<!-- Browsers put a plain color behind their bars if the 3D view was fixed or sticky, so the page stays where it is on phones -->
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+		<div bind:this={scrollerEl} class="scroller" class:failed aria-hidden="true" onscroll={() => updateScroll()} onclick={onClick}>
+			<div></div>
+		</div>
 		<!-- The part that is always in sight -->
 		<div bind:this={viewEl} class="view">
 			{#if reading}
@@ -387,16 +397,11 @@
 <style>
 	.spacer {
 		--above: 0px;
-		height: calc(var(--above) * 2 + var(--screen, 100lvh) + var(--way));
-		margin-top: calc(-1 * var(--above));
+		height: calc(100lvh + var(--way));
 	}
 
-	/* The bars of phones are see-through, the room goes on behind them. Safari covers that with a plain color
-	   if something sticky is about as large as the visible part, so this has to be higher */
-	@media (pointer: coarse) {
-		.spacer {
-			--above: 90px;
-		}
+	.scroller {
+		display: none;
 	}
 
 	/* The archive opens where it was left, without a way there */
@@ -417,9 +422,39 @@
 
 	.stage {
 		position: sticky;
-		top: calc(-1 * var(--above));
-		height: calc(var(--above) + var(--screen, 100svh));
+		top: 0;
+		height: 100svh;
 		view-transition-name: archive-hero;
+	}
+
+	/* The bars of phones are see-through and the room goes on behind them. Safari cuts off everything fixed and sticky there */
+	@media (pointer: coarse) {
+		.spacer {
+			--above: 90px;
+			height: calc(var(--above) * 2 + var(--screen, 100lvh));
+		}
+
+		.stage {
+			position: relative;
+			height: 100%;
+		}
+
+		.scroller:not(.failed) {
+			display: block;
+			position: absolute;
+			inset: 0;
+			overflow-y: scroll;
+			overscroll-behavior: contain;
+			scrollbar-width: none;
+		}
+
+		.scroller > div {
+			height: calc(100% + var(--way));
+		}
+
+		.pills {
+			touch-action: none;
+		}
 	}
 
 	canvas {
@@ -483,6 +518,10 @@
 
 	/* As in filled-box.ts */
 	@media (max-width: 719px) and (orientation: portrait) {
+		.pills {
+			bottom: max(0.75rem, env(safe-area-inset-bottom));
+		}
+
 		.pills > .wide {
 			display: none;
 		}

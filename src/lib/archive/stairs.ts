@@ -135,6 +135,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let narrow: boolean | undefined;
 	// The canvas goes on below the part that is always visible
 	let shownHeight = 1;
+	let barAbove = 0;
 	let look = DAY;
 
 	function build(isNarrow: boolean) {
@@ -318,6 +319,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			moving = true;
 			if (opening.time <= 0) {
 				boxes[opening.index].move(0, camera);
+				if (camera.view) camera.view.offsetY = -barAbove;
+				camera.updateProjectionMatrix();
 				reveal(boxes[opening.index], false);
 				opening = undefined;
 				closed?.();
@@ -334,7 +337,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		}
 		if (opening) {
 			const { placeCamera, at } = boxes[opening.index];
-			rise = placeCamera(camera, orbit, time, canvas.clientWidth, shownHeight);
+			rise = placeCamera(camera, orbit, time, canvas.clientWidth, shownHeight, barAbove);
 			camera.position.add(at);
 			point.lerp(at, rise);
 		} else {
@@ -496,7 +499,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 
 	async function prepare(box: Entry) {
 		if (box.full) return;
-		await box.load();
+		await box.load(canvas.clientWidth, shownHeight);
 		box.built = true;
 		if (disposed) return;
 		// Its materials are prepared while the page still answers
@@ -620,6 +623,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		resize(width: number, height: number, full = height, above = 0) {
 			if (!width || !height) return;
 			shownHeight = height;
+			barAbove = above;
 			camera.aspect = width / height;
 			camera.setViewOffset(width, height, 0, -above, width, full);
 			build(camera.aspect < 1);

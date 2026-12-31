@@ -14,11 +14,14 @@ const EDGE = 1.2;
 // Twice as many pixels as the label, small letters are read here
 const FINE = 2;
 const FONT = 'Satoshi';
+// The part with the barcode is so high, and the text gets this small at most
+const CODE = 13.2;
+const SMALLEST = 0.72;
 // All fields begin at one of four columns
 const COLUMN = [2, 26, 50, 74];
 
-/** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. Long ones have no code on small screens. */
-export async function drawSheet(project: Box, number: number, { logo, icon }: CardArt, small = false) {
+/** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. It gets smaller letters and no code if it would be higher than `tallest`, as a share of its width. */
+export async function drawSheet(project: Box, number: number, { logo, icon }: CardArt, tallest = Infinity) {
 	const canvas = document.createElement('canvas');
 	canvas.width = COLUMNS * CELL * FINE;
 	canvas.height = ROWS * CELL * FINE;
@@ -94,10 +97,10 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 	const term = project.subtitle?.replace('SoSe', 'Summer Semester').replace('WiSe', 'Winter Semester');
 	const place = [project.place, where?.country].filter(Boolean).join(', ');
 	// Two names below each other rather than small
-	const size = 3.9;
+	const size = tallest < 1.6 ? 3.5 : 3.9;
 	const facts = Object.entries({ Time: term, Place: place, With: project.team })
 		.filter(([, value]) => value)
-		.map(([name, value]) => ({ name, rows: lines(value!, RIGHT - COLUMN[2] - 3, size) }));
+		.map(([name, value]) => ({ name, rows: lines(value!, RIGHT - COLUMN[2] - 4, size) }));
 	const needed = facts.map(({ rows }) => 4.6 + rows.length * size);
 	const sum = needed.reduce((all, one) => all + one, 0);
 	const height = Math.max(side, sum);
@@ -127,21 +130,24 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 	y += 1.2;
 
 	// In short what it is, then smaller the longer text
-	for (const [i, paragraph] of [project.description, project.about].entries()) {
-		if (!paragraph) continue;
+	const paragraphs = [project.description, project.about].flatMap((paragraph, i) => (paragraph ? { paragraph, size: i ? 4.9 : 5.6 } : []));
+	const most = tallest * COLUMNS - TOP - y;
+	const high = (share: number) => paragraphs.reduce((sum, { paragraph, size }) => sum + 3.6 + lines(paragraph, width, size * share).length * size * share * 1.28, 0);
+	let share = 1;
+	while (share > SMALLEST && high(share) + EDGE > most) share -= 0.02;
+	const isShort = high(share) + CODE > most;
+	paragraphs.forEach(({ paragraph, size }, i) => {
 		if (i) across(y);
 		y += 2;
-		const size = i ? 4.9 : 5.6;
-		for (const line of lines(paragraph, width, size)) {
-			write(line, MARGIN, y, size);
-			y += size * 1.28;
+		for (const line of lines(paragraph, width, size * share)) {
+			write(line, MARGIN, y, size * share);
+			y += size * share * 1.28;
 		}
 		y += 1.6;
-	}
+	});
 
 	// The same code as on the label, all boxes with this one marked, and its number
-	const isShort = small && !!project.about;
-	const end = y + (isShort ? EDGE : 13.2);
+	const end = y + (isShort ? EDGE : CODE);
 	if (!isShort) {
 		across(y, 1.2);
 		const code = `${year(project)}-${count}`;

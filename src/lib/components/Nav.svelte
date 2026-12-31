@@ -368,9 +368,9 @@
 		-webkit-backdrop-filter: blur(12px);
 	}
 
-	/* Safari puts a plain color behind the status bar if the navigation begins at the upper edge */
+	/* Safari puts a plain color behind the status bar if the navigation begins at the upper edge. The page behind it stays where it is */
 	@media (pointer: coarse) {
-		.nav-bar.on-archive { inset: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) auto env(safe-area-inset-left); height: 44px; }
+		.nav-bar.on-archive { inset: calc(10px + env(safe-area-inset-top)) env(safe-area-inset-right) auto env(safe-area-inset-left); height: 44px; touch-action: none; }
 	}
 
 	@media (min-width: 768px) {
