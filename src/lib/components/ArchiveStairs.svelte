@@ -5,6 +5,7 @@
 	import { base } from '$app/paths';
 	import { handOver } from '$lib/archive/handoff';
 	import { largest } from '$lib/content';
+	import ScanView from './ScanView.svelte';
 	import type { ArchiveBox, createStairs } from '$lib/archive/stairs';
 	import type { Box, Project } from '$lib/types';
 
@@ -58,6 +59,17 @@
 	);
 
 	let website = $state<string>();
+	// Projects with a 3D scan to look at
+	const SCANS = ['skinned', 'skinned-2'];
+	let shown = $state(-1);
+	let scanning = $state(false);
+	const scan = $derived(SCANS.includes(entries[shown]?.project.id) ? entries[shown].project : undefined);
+	// The other box of a project that has two, they are named 1/2 and 2/2
+	const series = (name = '') => name.match(/^(.+) \d\/\d$/)?.[1];
+	const partner = $derived.by(() => {
+		const name = series(entries[shown]?.project.name);
+		return name ? entries.findIndex(({ project }, i) => i !== shown && series(project.name) === name) : -1;
+	});
 
 	function updateScroll(jump = false) {
 		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) close();
@@ -69,7 +81,7 @@
 	async function open(index: number) {
 		if (opening >= 0) return;
 		const { project, page } = entries[index];
-		opening = index;
+		opening = shown = index;
 		away = true;
 		website = 'website' in project ? project.website : undefined;
 		const run = ++runs;
@@ -89,8 +101,15 @@
 	function close(jump = false) {
 		opening = -1;
 		runs++;
-		opened = away = false;
+		opened = away = scanning = false;
 		stairs?.close(jump);
+	}
+
+	// The camera moves over while this box closes
+	function goTo(index: number) {
+		close();
+		window.scrollTo({ top: spacerEl.offsetTop + index * SCROLL_PER_BOX, behavior: 'instant' });
+		open(index);
 	}
 
 	function onLinkClick(event: MouseEvent, index: number) {
@@ -120,7 +139,9 @@
 	}
 
 	function onKey({ key }: KeyboardEvent) {
-		if (key === 'Escape' && opening >= 0) close();
+		if (key !== 'Escape' || opening < 0) return;
+		if (scanning) scanning = false;
+		else close();
 	}
 
 	function onFocus(event: FocusEvent, index: number) {
@@ -188,7 +209,7 @@
 			if (page) return location.assign(href(page));
 			opening = -1;
 			runs++;
-			opened = away = false;
+			opened = away = scanning = false;
 			if (attempt >= ATTEMPTS) {
 				failed = true;
 				return;
@@ -225,11 +246,28 @@
 				onclick={onClick}
 			></canvas>
 		{/key}
+		{#if scanning && scan}
+			<ScanView id={scan.id} name={scan.name} />
+		{/if}
 		{#if away}
 			<div class="pills" transition:fade={{ duration: 250 }}>
-				<button class="back-pill back-to-archive" onclick={() => close()}>
-					<span aria-hidden="true">←</span> back to archive
-				</button>
+				{#if scanning}
+					<button class="back-pill back-to-archive" onclick={() => (scanning = false)}>
+						<span aria-hidden="true">←</span> back to box
+					</button>
+				{:else}
+					<button class="back-pill back-to-archive" onclick={() => close()}>
+						<span aria-hidden="true">←</span> back to archive
+					</button>
+					{#if scan}
+						<button class="back-pill back-to-archive" onclick={() => (scanning = true)}>view 3d scan</button>
+					{/if}
+					{#if partner >= 0}
+						<button class="back-pill back-to-archive" onclick={() => goTo(partner)}>
+							go to {entries[partner].project.name.split(' ').pop()} <span aria-hidden="true">→</span>
+						</button>
+					{/if}
+				{/if}
 				{#if website}
 					<a class="back-pill back-to-archive" href={website} target="_blank" rel="noopener">
 						visit website <span aria-hidden="true">↗</span>

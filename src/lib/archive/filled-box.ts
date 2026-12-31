@@ -45,7 +45,8 @@ const UNFOLD_CLOSER = 1700;
 const SHEET = { width: 0.86, rise: 1, largest: 380 };
 // The space for the buttons below it
 const BUTTONS = 110;
-
+// On phones there are two rows of them for the coats
+const MORE_BUTTONS = 165;
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 const FILL: Record<string, () => Filling | Promise<Filling>> = {
@@ -322,7 +323,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, above - far, 0);
 				if (beneath) {
 					const up = height * 0.24 * ((2 * top * (above - picture.position.y)) / height);
-					const lower = height / 2 - BUTTONS - (size * sheet.scale.y) / 2;
+					const lower = height / 2 - (unfolds ? MORE_BUTTONS : BUTTONS) - (size * sheet.scale.y) / 2;
 					sheetClose.z = up + (lower / size) * SHEET.width;
 					camera.position.z += up * phase(time, arrival - SHEET.rise, arrival);
 				}

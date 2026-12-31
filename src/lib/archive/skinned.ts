@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { drape } from './cloth';
 import type { Item } from './contents';
 // Cut out of the 3D scans, front towards the viewer, in millimeters
@@ -13,7 +14,7 @@ import vestMap from './skinned-2.webp?url';
 const SIZE = 0.6;
 const LINING = '#33241f';
 
-async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
+async function load(modelUrl: string, mapUrl: string) {
 	const [{ scene }, map] = await Promise.all([
 		new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl),
 		new THREE.TextureLoader().loadAsync(mapUrl)
@@ -37,6 +38,11 @@ async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
 	scene.traverse((child) => {
 		if (child instanceof THREE.Mesh) geometry = child.geometry;
 	});
+	return { geometry, fur };
+}
+
+async function coat(modelUrl: string, mapUrl: string, x = 0): Promise<Item[]> {
+	const { geometry, fur } = await load(modelUrl, mapUrl);
 	const unfold = drape(geometry, SIZE);
 	unfold(0, new THREE.Matrix4());
 	const mesh = new THREE.Mesh(geometry, fur);
@@ -56,3 +62,22 @@ export const coatItems = () => coat(sleevesUrl, sleevesMap);
 
 /** The one without, it is narrower and would hide behind the label. */
 export const vestItems = () => coat(vestUrl, vestMap, 70);
+
+/** The scan of a project as it is, without folds. */
+export async function scanOf(id: string) {
+	const { geometry, fur } = await (id === 'skinned' ? load(sleevesUrl, sleevesMap) : load(vestUrl, vestMap));
+	const { count } = geometry.getAttribute('position');
+	geometry.setAttribute('shade', new THREE.BufferAttribute(new Float32Array(count).fill(1), 1));
+	// The texture splits points at its seams, without it they share their normal
+	const bare = new THREE.BufferGeometry().setAttribute('position', geometry.getAttribute('position')).setIndex(geometry.index);
+	const whole = mergeVertices(bare, 0.1);
+	whole.computeVertexNormals();
+	const normals = new Float32Array(count * 3);
+	geometry.index!.array.forEach((point, i) => {
+		const same = whole.index!.getX(i);
+		for (let axis = 0; axis < 3; axis++) normals[point * 3 + axis] = whole.getAttribute('normal').getComponent(same, axis);
+	});
+	geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+	geometry.center();
+	return new THREE.Mesh(geometry, fur);
+}
