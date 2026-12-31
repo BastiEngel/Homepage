@@ -125,6 +125,27 @@ function lidGeometry() {
 	]).scale(SCALE, SCALE, SCALE);
 }
 
+// Blurs what is behind the plastic with many samples of a fine image. The single one of a coarse image that three.js
+// takes jumps from pixel to pixel, so bright lines behind the boxes would flicker while scrolling
+const SAMPLES = 20;
+const SMOOTH_BLUR = /* glsl */ `
+	vec4 getTransmissionSample( const in vec2 fragCoord, const in float roughness, const in float ior ) {
+		float lod = log2( transmissionSamplerSize.x ) * applyIorToRoughness( roughness, ior );
+		vec2 reach = 1.5 * exp2( lod ) / transmissionSamplerSize;
+		float fine = max( 0.0, lod - 2.0 );
+		vec4 sum = vec4( 0.0 );
+		float weights = 0.0;
+		for ( int i = 0; i < ${SAMPLES}; i ++ ) {
+			float away = ( float( i ) + 0.5 ) / ${SAMPLES}.0;
+			float angle = float( i ) * 2.39996;
+			float weight = exp( - 2.5 * away );
+			sum += weight * textureLod( transmissionSamplerMap, fragCoord + sqrt( away ) * reach * vec2( cos( angle ), sin( angle ) ), fine );
+			weights += weight;
+		}
+		return sum / weights;
+	}
+`;
+
 let shapes: { body: THREE.BufferGeometry; lid: THREE.BufferGeometry; plastic: THREE.Material } | undefined;
 
 // All boxes are alike
@@ -138,6 +159,10 @@ function shared() {
 		thickness: 0.12,
 		ior: 1.45
 	});
+	plastic.onBeforeCompile = (shader) => {
+		const chunk = THREE.ShaderChunk.transmission_pars_fragment.replace(/vec4 getTransmissionSample\([^{]*\{[^}]*\}/, SMOOTH_BLUR);
+		shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_pars_fragment>', chunk);
+	};
 	return { body: boxGeometry(), lid: lidGeometry(), plastic };
 }
 
