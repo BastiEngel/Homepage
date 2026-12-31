@@ -3,10 +3,9 @@ import * as THREE from 'three';
 // All in millimeters and seconds, the cloth hangs from the top of its geometry
 const COLUMNS = 44;
 const ROWS = 34;
-// The drawn surface is this much finer than the one that is calculated, and so long is a step. Phones and tablets
-// get by with less, they can't keep up otherwise
-const DETAIL = { fine: 3, step: 1 / 240 };
-const LIGHT = { fine: 2, step: 1 / 120 };
+// The drawn surface is this much finer than the one that is calculated, and so long is a step
+const FINE = 3;
+const STEP = 1 / 240;
 // Its middle line is walked along in this many steps
 const LINE = 400;
 // After a long break it catches up only so many seconds
@@ -37,8 +36,7 @@ const mod = (value: number) => ((value % 1) + 1) % 1;
  * Turns a garment, that is open at the front, into cloth that is folded twice like a letter at 0 seconds.
  * It unfolds in a fixed way, the matrix places it, and once it hangs it swings behind the movement.
  */
-export function drape(geometry: THREE.BufferGeometry, size: number, light = false) {
-	const { fine, step: tick } = light ? LIGHT : DETAIL;
+export function drape(geometry: THREE.BufferGeometry, size: number) {
 	const scanned = geometry.getAttribute('position');
 	const { count } = scanned;
 	const index = geometry.index!.array;
@@ -249,11 +247,11 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 
 	function step(time: number, part: number) {
 		const free = freeAt(time);
-		const pull = GRAVITY * tick * tick * free;
-		const keep = Math.exp(-lerp(12, 2.2, free) * tick);
+		const pull = GRAVITY * STEP * STEP * free;
+		const keep = Math.exp(-lerp(12, 2.2, free) * STEP);
 		for (let r = 0; r < ROWS; r++) {
 			// Without speed it doesn't bounce like rubber
-			const rate = lerp(GUIDED, lerp(FIRM, LOOSE, r / (ROWS - 1)), free) * tick;
+			const rate = lerp(GUIDED, lerp(FIRM, LOOSE, r / (ROWS - 1)), free) * STEP;
 			for (let i = r * COLUMNS * 3; i < (r + 1) * COLUMNS * 3; i++) {
 				const goal = from[i] + (to[i] - from[i]) * part;
 				if (r < held) {
@@ -288,8 +286,8 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 
 	// ── The surface ─────────────────────────────────────────────────────────
 
-	const wide = (COLUMNS - 1) * fine + 1;
-	const high = (ROWS - 1) * fine + 1;
+	const wide = (COLUMNS - 1) * FINE + 1;
+	const high = (ROWS - 1) * FINE + 1;
 	const local = new Float64Array(nodes * 3);
 	const half = new Float64Array(wide * ROWS * 3);
 	const net = new Float64Array(wide * high * 3);
@@ -301,12 +299,12 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 
 	// Each point of a finer line is a mix of four points of the coarse one, like a spline
 	function spline(size: number) {
-		const count = (size - 1) * fine + 1;
+		const count = (size - 1) * FINE + 1;
 		const from = new Uint32Array(count * 4);
 		const share = new Float64Array(count * 4);
 		for (let i = 0; i < count; i++) {
-			const k = Math.min(size - 2, Math.floor(i / fine));
-			const t = i / fine - k;
+			const k = Math.min(size - 2, Math.floor(i / FINE));
+			const t = i / FINE - k;
 			const w = [(1 - t) ** 3 / 6, (3 * t ** 3 - 6 * t * t + 4) / 6, (-3 * t ** 3 + 3 * t * t + 3 * t + 1) / 6, t ** 3 / 6];
 			// Continues straight over the edges
 			if (!k) {
@@ -407,7 +405,7 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 				ups[n + 1] = ny;
 				ups[n + 2] = nz;
 				// Less light gets into the valleys between the folds
-				const reach = Math.round(fine * 1.7);
+				const reach = Math.round(FINE * 1.7);
 				let deep = 0;
 				if (c >= reach && c < wide - reach) {
 					const p = n - reach * 3;
@@ -558,8 +556,15 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 	let clock = -1;
 	// Its shape when it was called back, as seen from the object
 	let kept: Float64Array | undefined;
+	/** Its shape at this time if it was stiff, to be kept. */
+	const shape = (time: number) => {
+		pose(time, inverse.identity());
+		now.set(to);
+		draw(time, new THREE.Matrix4());
+		return { position: position.clone(), normal: normal.clone(), shade: shade.clone() };
+	};
 	/** On the way back it is folded the same way, and has left the shape it had until then when back is 1. */
-	return (time: number, matrix: THREE.Matrix4, back?: number) => {
+	const unfold = (time: number, matrix: THREE.Matrix4, back?: number) => {
 		if (back !== undefined && time) {
 			kept ??= local.slice();
 			pose(time, matrix);
@@ -582,14 +587,15 @@ export function drape(geometry: THREE.BufferGeometry, size: number, light = fals
 		}
 		// It could have been moved since it was folded
 		if (!clock) lay(matrix);
-		const steps = Math.floor((time - clock) / tick);
+		const steps = Math.floor((time - clock) / STEP);
 		if (!steps) return;
 		from.set(to);
 		pose(time, matrix);
-		const taken = Math.min(steps, Math.round(CATCH_UP / tick));
+		const taken = Math.min(steps, Math.round(CATCH_UP / STEP));
 		blow(time);
-		for (let i = 1; i <= taken; i++) step(time - (taken - i) * tick, i / taken);
-		clock += steps * tick;
+		for (let i = 1; i <= taken; i++) step(time - (taken - i) * STEP, i / taken);
+		clock += steps * STEP;
 		draw(time, matrix);
 	};
+	return { unfold, shape };
 }
