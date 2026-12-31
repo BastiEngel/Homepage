@@ -467,7 +467,24 @@ export function drape(geometry: THREE.BufferGeometry, size: number) {
 	}
 
 	let clock = -1;
-	return (time: number, matrix: THREE.Matrix4) => {
+	// Its shape when it was called back, as seen from the object
+	let kept: Float64Array | undefined;
+	/** On the way back it is folded the same way, and has left the shape it had until then when back is 1. */
+	return (time: number, matrix: THREE.Matrix4, back?: number) => {
+		if (back !== undefined && time) {
+			kept ??= local.slice();
+			pose(time, matrix);
+			for (let i = 0; i < now.length; i += 3) {
+				at.set(kept[i], -kept[i + 1], kept[i + 2]).applyMatrix4(matrix);
+				now[i] = lerp(at.x, to[i], back);
+				now[i + 1] = lerp(at.y, to[i + 1], back);
+				now[i + 2] = lerp(at.z, to[i + 2], back);
+			}
+			before.set(now);
+			clock = time;
+			return draw(time, matrix);
+		}
+		kept = undefined;
 		if (!time) {
 			if (!clock) return;
 			clock = 0;

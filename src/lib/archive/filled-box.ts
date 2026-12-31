@@ -41,6 +41,11 @@ const UNFOLD_LEAVE = 6.5;
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
 const UNFOLD_CLOSER = 1700;
+// From here on only the coat moves until the sheet rises, this is left out on the way back
+const UNFOLD_SETTLED = 2.6;
+// So long the things take back into the box, for the coats first the sheet and then the coat
+const BACK = 1.3;
+const UNFOLD_BACK = { sheet: 0.5, coat: 1.6 };
 // The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
 const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
 // The space for the buttons below it
@@ -144,6 +149,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	const spin = new THREE.Quaternion();
 	const tilt = new THREE.Euler();
 	const leaning = new THREE.Quaternion();
+	// Where a coat was when it was called back
+	let recalled: (Pose & { time: number; bright: number }) | undefined;
+	let glare = 1;
 
 	// The picture of the project page lies on the floor of the box
 	let photo = new THREE.Texture();
@@ -343,9 +351,18 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			return rise;
 		},
 
+		/** The time after so many seconds of flying back. */
+		rewind(time: number, seconds: number) {
+			if (!unfolds) return time - (seconds * arrival) / BACK;
+			const leaving = arrival - SHEET.rise;
+			if (time > leaving) return Math.max(leaving, time - (seconds * SHEET.rise) / UNFOLD_BACK.sheet);
+			return Math.min(time, UNFOLD_SETTLED) - (seconds * UNFOLD_SETTLED) / UNFOLD_BACK.coat;
+		},
+
 		/** Moves the lid and everything in the box, returns how bright the lamp may be. */
-		move(time: number, camera: THREE.PerspectiveCamera) {
+		move(time: number, camera: THREE.PerspectiveCamera, closing = false) {
 			let bright = 1;
+			if (!closing) recalled = undefined;
 			// The lid goes up and behind the box
 			const up = phase(time, 0.1, 0.9);
 			const back = phase(time, 0.4, 1.4);
@@ -354,6 +371,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			const height = (summit(camera.aspect) - contents.position.y) / SCALE;
 			items.forEach(({ object, away, profile, move, unfold }, i) => {
 				if (unfold) {
+					// Waits where it is until the sheet is back
+					if (closing && time > UNFOLD_SETTLED) return void (bright = glare);
+					if (closing) recalled ??= { at: object.position.clone(), turn: object.quaternion.clone(), time, bright: glare };
 					const since = Math.max(0, time - starts[i]);
 					const { at, turn } = rest[i];
 					const out = clamp((since - UNFOLD_LEAVE) / (UNFOLD_FLIGHT - UNFOLD_LEAVE));
@@ -375,10 +395,21 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					spin.setFromAxisAngle(axis.set(0, 1, 0), around);
 					object.quaternion.copy(turn).multiply(leaning.setFromEuler(tilt)).multiply(spin);
 					object.visible = since < UNFOLD_FLIGHT;
-					object.updateMatrix();
-					if (object.visible) unfold(since, object.matrix);
 					// The coat comes so close to the lamp in the box that it would be dazzling
 					bright = 1 - phase(since, 0, 0.25) * (1 - phase(since, UNFOLD_LEAVE, UNFOLD_FLIGHT));
+					let back: number | undefined;
+					if (recalled) {
+						// From where it was it turns the short way to the pose in which it came out
+						const way = clamp(1 - time / recalled.time);
+						const eased = phase(way, 0, 0.5, 1);
+						object.position.lerpVectors(recalled.at, object.position, eased);
+						object.quaternion.slerp(recalled.turn, 1 - eased);
+						bright = lerp(recalled.bright, bright, eased);
+						back = phase(way, 0, 0.35, 1);
+					}
+					glare = bright;
+					object.updateMatrix();
+					if (object.visible) unfold(since, object.matrix, back);
 					return;
 				}
 				fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);

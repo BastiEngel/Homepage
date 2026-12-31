@@ -18,7 +18,7 @@ export interface Item {
 	/** Changes its shape on the way out, called with the seconds since it left. */
 	move?: (since: number) => void;
 	/** Shows itself above the box before it leaves, folded at 0 seconds. The matrix is where it is by then. */
-	unfold?: (time: number, matrix: THREE.Matrix4) => void;
+	unfold?: (time: number, matrix: THREE.Matrix4, back?: number) => void;
 }
 
 export const plain = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });

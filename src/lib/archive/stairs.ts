@@ -41,8 +41,6 @@ const SINK = 16;
 const CLEARER = 9;
 // The tube of light beside an open box, it comes from behind the viewer
 const TUBE = { x: 1.42, y: BOX.height + 0.05, half: 1.25, way: 13 };
-// The things fly back into the box in this time, in seconds
-const CLOSING = 1.3;
 
 const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 1.25, milk: 0.07 };
 const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.62, milk: 0.032 };
@@ -268,8 +266,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		let moving = Math.abs(placeTarget - place) > 0.0005 || Math.abs(aroundTarget - around) > 0.001;
 
 		if (opening) {
-			const arrival = boxes[opening.index].arrival();
-			opening.time += opening.closing ? (-dt * arrival) / CLOSING : dt;
+			opening.time = opening.closing ? boxes[opening.index].rewind(opening.time, dt) : opening.time + dt;
 			moving = true;
 			if (opening.time <= 0) {
 				boxes[opening.index].move(0, camera);
@@ -348,7 +345,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			const lift = i === hovered && !opening ? 1 : 0;
 			box.lift += (lift - box.lift) * (1 - Math.exp(-11 * dt));
 			if (Math.abs(lift - box.lift) > 0.005) moving = true;
-			if (own) lamps[0].intensity *= box.move(time, camera);
+			if (own) lamps[0].intensity *= box.move(time, camera, opening?.closing);
 			// It opens a crack
 			else box.lid.position.set(0, box.lift * HOVER, 0);
 		});
