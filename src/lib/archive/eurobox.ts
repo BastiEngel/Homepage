@@ -13,6 +13,10 @@ const RIB = 3;
 // Lower edge of the collar, the handle hangs below it
 const COLLAR = 394;
 const HANDLE = { half: 74, height: 33 };
+// How often the grain repeats per unit and how much it bends the light
+const GRAIN = { fine: 1.6, rough: 0.5, waves: 0.12, soft: 0.03 };
+// How much of the light behind it the plastic scatters
+const GLOW = 0.65;
 
 export const BOX = {
 	width: 2 * HALF.x * SCALE,
@@ -125,19 +129,69 @@ function lidGeometry() {
 	]).scale(SCALE, SCALE, SCALE);
 }
 
+// The surface is as rough as if it was sandblasted, fine grain with soft waves below it
+function grainMap() {
+	const size = 256;
+	const data = new Uint8Array(size * size * 4);
+	for (let i = 0; i < data.length; i++) data[i] = Math.random() * 256;
+	const map = new THREE.DataTexture(data, size, size);
+	map.wrapS = map.wrapT = THREE.RepeatWrapping;
+	map.magFilter = THREE.LinearFilter;
+	// Gets smooth in the distance instead of flickering
+	map.minFilter = THREE.LinearMipmapLinearFilter;
+	map.generateMipmaps = true;
+	map.needsUpdate = true;
+	return map;
+}
+
+function milky(material: THREE.MeshPhysicalMaterial) {
+	const grain = { value: grainMap() };
+	material.onBeforeCompile = (shader) => {
+		shader.uniforms.grain = grain;
+		shader.vertexShader = shader.vertexShader
+			.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nvarying vec3 vSide;')
+			.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;\nvSide = normal;');
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', '#include <common>\nuniform sampler2D grain;\nvarying vec3 vPlace;\nvarying vec3 vSide;')
+			.replace(
+				'#include <normal_fragment_maps>',
+				/* glsl */ `#include <normal_fragment_maps>
+				vec3 side = abs(vSide);
+				vec2 spot = side.y > max(side.x, side.z) ? vPlace.xz : side.x > side.z ? vPlace.zy : vPlace.xy;
+				vec3 bumps = (texture2D(grain, spot * ${GRAIN.fine.toFixed(2)}).xyz - 0.5) * ${GRAIN.rough.toFixed(2)}
+					+ (texture2D(grain, spot * ${GRAIN.waves.toFixed(2)}).xyz - 0.5) * ${GRAIN.soft.toFixed(2)};
+				normal = normalize(normal + bumps);`
+			)
+			// Light from the other side is scattered in the plastic and makes it glow
+			.replace(
+				'#include <lights_fragment_end>',
+				/* glsl */ `#include <lights_fragment_end>
+				#if NUM_POINT_LIGHTS > 0
+				for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+					getPointLightInfo(pointLights[i], geometryPosition, directLight);
+					float through = 0.35 + 0.65 * saturate(dot(-geometryNormal, directLight.direction));
+					// Not dazzling where a lamp is right behind it
+					reflectedLight.directDiffuse += directLight.color / (1.0 + 0.12 * directLight.color.g) * through * ${GLOW.toFixed(2)} * BRDF_Lambert(material.diffuseColor);
+				}
+				#endif`
+			);
+	};
+	return material;
+}
+
 let shapes: { body: THREE.BufferGeometry; lid: THREE.BufferGeometry; plastic: THREE.Material } | undefined;
 
 // All boxes are alike
 function shared() {
-	const plastic = new THREE.MeshPhysicalMaterial({
+	const plastic = milky(new THREE.MeshPhysicalMaterial({
 		color: '#f4f7f8',
 		// Not quite clear, the rest is the milky surface
-		transmission: 0.9,
+		transmission: 0.85,
 		// Blurs the content, so only colors and shapes shine through
-		roughness: 0.36,
-		thickness: 0.12,
-		ior: 1.45
-	});
+		roughness: 0.47,
+		thickness: 0.2,
+		ior: 1.5
+	}));
 	return { body: boxGeometry(), lid: lidGeometry(), plastic };
 }
 
