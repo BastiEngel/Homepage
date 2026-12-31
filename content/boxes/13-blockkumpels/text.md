@@ -6,4 +6,5 @@ short: Master Thesis in Progress
 subtitle: WiSe 2026/27
 place: Essen
 category: Social Design
+website: https://blockkumpels.de
 ---

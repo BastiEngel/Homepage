@@ -19,6 +19,7 @@ import { pivotItems } from './pivot';
 import { pneuItems } from './pneu';
 import { propertygunItems } from './propertygun';
 import { ruhsteinItems } from './ruhstein';
+import { drawSheet } from './sheet';
 import { coatItems, vestItems } from './skinned';
 import { sozoItems } from './sozo';
 import { taktwechselItems } from './taktwechsel';
@@ -40,6 +41,11 @@ const UNFOLD_LEAVE = 6.5;
 const UNFOLD_LIFT = 560;
 const UNFOLD_VIEW = 1020;
 const UNFOLD_CLOSER = 1700;
+// The sheet with the text comes up to the camera when everything else is gone, up to this size in pixels
+const SHEET = { width: 0.86, rise: 1, largest: 380 };
+// The space for the buttons below it
+const BUTTONS = 110;
+
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
 const FILL: Record<string, () => Filling | Promise<Filling>> = {
@@ -167,10 +173,24 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	paper.visible = false;
 	group.add(picture, paper);
 
+	// Without a project page a sheet about the project lies on the picture
+	const sheet = new THREE.Mesh(
+		new THREE.PlaneGeometry(SHEET.width, SHEET.width),
+		new THREE.MeshBasicMaterial({ toneMapped: false, fog: false })
+	);
+	const sheetRest = new THREE.Vector3(BOX.inner.width / 2 - SHEET.width / 2 - 0.12, BOX.inner.floor + 0.0045, 0.03);
+	const sheetClose = new THREE.Vector3();
+	sheet.rotation.set(-Math.PI / 2, 0, -0.06);
+	sheet.position.copy(sheetRest);
+	sheet.visible = false;
+	sheet.renderOrder = 12;
+	group.add(sheet);
+
 	async function fill() {
-		const [filling, loaded] = await Promise.all([
+		const [filling, loaded, written] = await Promise.all([
 			FILL[project.id]?.() ?? [],
 			poster ? new THREE.TextureLoader().loadAsync(poster) : undefined,
+			'blocks' in project ? undefined : drawSheet(project),
 			printed
 		]);
 		if (loaded) {
@@ -181,6 +201,15 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			print.needsUpdate = true;
 			picture.visible = true;
 			fitPhoto();
+		}
+		if (written) {
+			const map = new THREE.CanvasTexture(written);
+			map.colorSpace = THREE.SRGBColorSpace;
+			map.anisotropy = 8;
+			sheet.material.map = map;
+			sheet.material.needsUpdate = true;
+			sheet.scale.y = written.height / written.width;
+			sheet.visible = true;
 		}
 		const full = Array.isArray(filling) ? { items: filling, neighbours: [] } : filling;
 		items = full.items;
@@ -198,7 +227,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		// The camera waits above the box until it's almost empty and arrives at the picture then
 		unfolds = items.some(({ unfold }) => unfold);
 		const gone = Math.max(...items.map(({ profile, unfold }, i) => starts[i] + (unfold ? UNFOLD_FLIGHT : profile ? PROFILE_FLIGHT : FLIGHT)));
-		if (items.length) arrival = gone + (unfolds ? 0.2 : 0.9);
+		if (items.length) arrival = gone + (unfolds ? (stay ? 1.1 : 0.2) : 0.9);
 	}
 	let filled: Promise<void> | undefined;
 
@@ -283,6 +312,21 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				lerp(target.y * (1 - rise), picture.position.y, dive) + Math.sin(tip) * away,
 				target.z * (1 - rise) + Math.cos(turn) * flat + end * dive
 			);
+			if (stay) {
+				const top = Math.tan((FOV * Math.PI) / 360);
+				// Beside the picture, on narrow screens below it, the box moves up for that
+				const beneath = width < 720 && height > width;
+				const size = Math.min(SHEET.largest, width * 0.8, (height - NAV * 2.2) / sheet.scale.y);
+				const far = (SHEET.width * height) / size / (2 * top);
+				const aside = Math.max(0, Math.min(width / 2 - size / 2 - 40, width * 0.34));
+				sheetClose.set(((beneath ? 0 : aside) / size) * SHEET.width, above - far, 0);
+				if (beneath) {
+					const up = height * 0.24 * ((2 * top * (above - picture.position.y)) / height);
+					const lower = height / 2 - BUTTONS - (size * sheet.scale.y) / 2;
+					sheetClose.z = up + (lower / size) * SHEET.width;
+					camera.position.z += up * phase(time, arrival - SHEET.rise, arrival);
+				}
+			}
 			return rise;
 		},
 
@@ -327,6 +371,12 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				fly(object, rest[i], away, time - starts[i], i, height, profile ? camera.quaternion : undefined);
 				if (object.visible) move?.(Math.max(0, time - starts[i]));
 			});
+			const read = phase(time, arrival - SHEET.rise, arrival);
+			sheet.position.lerpVectors(sheetRest, sheetClose, read);
+			sheet.rotation.z = -0.06 * (1 - read);
+			// Otherwise the glow of the tube beside the box would be on top of it
+			sheet.material.transparent = read > 0;
+			sheet.material.depthTest = !read;
 			paper.visible = !stay && time > arrival - 0.55;
 			page.opacity = phase(time, arrival - 0.4, arrival);
 			// On top of everything while the box around it disappears

@@ -248,7 +248,7 @@ async function readBoxes(media) {
 		(await listFolders(parent)).map(async (folder) => {
 			const file = path.join(parent, folder, 'text.md');
 			if (!existsSync(file)) fail(path.join(parent, folder), 'In diesem Ordner fehlt die Datei text.md.');
-			const { meta } = splitFrontmatter(await readFile(file, 'utf8'), file);
+			const { meta, body } = splitFrontmatter(await readFile(file, 'utf8'), file);
 			if (!meta.name) fail(file, 'Im Kopf der Datei fehlt "name:".');
 			return {
 				id: folderId(folder),
@@ -258,6 +258,9 @@ async function readBoxes(media) {
 				subtitle: meta.subtitle?.trim(),
 				place: meta.place && String(meta.place),
 				category: meta.category && String(meta.category),
+				team: meta.team && String(meta.team),
+				website: meta.website && String(meta.website),
+				about: body.trim() || undefined,
 				tile: meta.tile && (await media(meta.tile, file)).src,
 				emoji: existsSync(path.join(parent, folder, 'emoji.svg')) ? (await media('emoji.svg', file)).src : undefined
 			};

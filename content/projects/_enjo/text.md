@@ -1,7 +1,7 @@
 ---
 name: Enjo
-description: A tent, a camp bed and a hand truck in one, made from discarded carbon fiber products.
-short: Mobile Shelter from Carbon Fiber Waste
+description: A tent and a camp bed that travel as a bicycle trailer, made from discarded carbon fiber products.
+short: Bicycle Trailer from Carbon Fiber Waste
 
 subtitle: |
   Fifth Semester Project | WiSe 2023/24
@@ -31,7 +31,7 @@ The high demand for carbon fiber, particularly in lightweight applications, lead
 
 ## CONCEPT
 
-Enjo is a simple home for refugees and homeless people who are always on the move. It is made from discarded products such as old bicycle frames, fishing rods and oars, and combines a tent, a camp bed and a hand truck. The tent has space for one person and offers privacy and protection from bad weather. Luggage can be stored under the bed.
+Enjo is a simple home for refugees and homeless people who are always on the move. It is made from discarded products such as old bicycle frames, fishing rods and oars, and combines a tent, a camp bed and a bicycle trailer. The tent has space for one person and offers privacy and protection from bad weather. Luggage can be stored under the bed.
 
 ---
 
@@ -53,7 +53,7 @@ Discarded carbon fiber products are collected, sorted and separated into individ
 
 ## TRANSFORMATION
 
-Enjo folds up for transport and becomes a trolley for the luggage. The tent folds in the middle, and the hinges turn around two points to leave enough space for the tent and the bed. The fabric of the bed is fastened with Velcro and can be removed for cleaning or repair.
+Enjo folds up for transport and becomes a bicycle trailer for the luggage. The tent folds in the middle, and the hinges turn around two points to leave enough space for the tent and the bed. The fabric of the bed is fastened with Velcro and can be removed for cleaning or repair.
 
 ![](images/enjo-07.jpg)
 ![](images/enjo-08.jpg)

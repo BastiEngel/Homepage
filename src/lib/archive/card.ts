@@ -17,9 +17,9 @@ const RIGHT = COLUMNS - LEFT;
 const BOTTOM = ROWS - TOP;
 export const CARD_RATIO = COLUMNS / ROWS;
 
-const INK = '#16181b';
-const PAPER = '#f5f5f3';
-const SIGNAL = '#ff3d1f';
+export const INK = '#16181b';
+export const PAPER = '#f5f5f3';
+export const SIGNAL = '#ff3d1f';
 
 // North and east in degrees
 const PLACES: Record<string, { country: string; north: number; east: number }> = {
@@ -156,7 +156,12 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	fill(LEFT, 13, RIGHT - LEFT, 4.6);
 	ctx.fillStyle = PAPER;
 	text('Eurobox 600 x 400 x 420 mm', 4, 14.2, 3);
-	text(site.url.replace(/^https?:\/\//, ''), RIGHT - 2, 14.2, 3, 'right');
+	if ('blocks' in project) text(site.url.replace(/^https?:\/\//, ''), RIGHT - 2, 14.2, 3, 'right');
+	else {
+		fill(76, 13, RIGHT - 76, 4.6, SIGNAL);
+		ctx.fillStyle = PAPER;
+		text('Coming soon', (76 + RIGHT) / 2, 13.9, 4, 'center');
+	}
 	ctx.fillStyle = INK;
 
 	// The title fills the height, long ones get narrower

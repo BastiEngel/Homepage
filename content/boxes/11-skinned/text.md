@@ -6,4 +6,7 @@ subtitle: SoSe 2026
 place: Vienna
 category: Fashion Design
 tile: image.jpg
+team: Linda Nutz
 ---
+
+SKINNED confronts the violence embedded in the fashion, leather, and fur industries. Cutting open plush toys unexpectedly evoked a sense of real violence. Where is the shock when the material is a real animal?

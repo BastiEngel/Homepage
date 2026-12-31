@@ -7,3 +7,5 @@ place: Kyoto
 category: Interaction Design
 tile: image.jpg
 ---
+
+A chest strap monitors pulse, movement, breathing rhythm and body temperature. It detects small anomalies and warns the wearer if drugs may be involved. The app connects the wearer with friends, who can help quickly in an emergency.

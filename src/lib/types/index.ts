@@ -84,6 +84,12 @@ export interface Box {
 	place?: string;
 	/** The main discipline, printed on the label. */
 	category?: string;
+	/** Everyone else who worked on it. */
+	team?: string;
+	/** The project has its own website. */
+	website?: string;
+	/** A few more sentences for the sheet in the box. */
+	about?: string;
 	tile?: string;
 	emoji?: string;
 }

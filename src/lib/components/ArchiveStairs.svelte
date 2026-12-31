@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { handOver } from '$lib/archive/handoff';
 	import { largest } from '$lib/content';
@@ -19,6 +20,9 @@
 	const SCROLL_TO_CLOSE = 40;
 	// So often the scene is built again when the graphics card has dropped it
 	const ATTEMPTS = 3;
+
+	// The box in the middle when the page was left
+	const PLACE_KEY = 'archive-place';
 
 	let spacerEl: HTMLDivElement;
 	let stageEl: HTMLDivElement;
@@ -53,6 +57,8 @@
 		})
 	);
 
+	let website = $state<string>();
+
 	function updateScroll(jump = false) {
 		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) close();
 		const distance = spacerEl.offsetHeight - stageEl.offsetHeight;
@@ -65,6 +71,7 @@
 		const { project, page } = entries[index];
 		opening = index;
 		away = true;
+		website = 'website' in project ? project.website : undefined;
 		const run = ++runs;
 		openedAt = scrollY;
 		pointing = false;
@@ -127,6 +134,28 @@
 		if (event.persisted) close(true);
 	}
 
+	function remember() {
+		try {
+			sessionStorage.setItem(PLACE_KEY, String((scrollY - spacerEl.offsetTop) / SCROLL_PER_BOX));
+		} catch {
+			// Without storage the archive just starts at the newest box
+		}
+	}
+
+	beforeNavigate(remember);
+
+	// Every way back to the archive leads to the box where it was left. SvelteKit has scrolled to the top before this
+	afterNavigate(() => {
+		let place = 0;
+		try {
+			place = Number(sessionStorage.getItem(PLACE_KEY)) || 0;
+		} catch {
+			// Blocked storage
+		}
+		if (place > 0) window.scrollTo({ top: spacerEl.offsetTop + place * SCROLL_PER_BOX, behavior: 'instant' });
+		updateScroll(true);
+	});
+
 	onMount(() => {
 		let destroyed = false;
 		const darkMode = matchMedia('(prefers-color-scheme: dark)');
@@ -181,7 +210,7 @@
 	});
 </script>
 
-<svelte:window onscroll={() => updateScroll()} onpageshow={onPageShow} onkeydown={onKey} />
+<svelte:window onscroll={() => updateScroll()} onpagehide={remember} onpageshow={onPageShow} onkeydown={onKey} />
 
 <div bind:this={spacerEl} style="height: calc(100svh + {(entries.length - 1) * SCROLL_PER_BOX}px)">
 	<div bind:this={stageEl} class="stage" data-ready={ready || failed || undefined}>
@@ -197,9 +226,16 @@
 			></canvas>
 		{/key}
 		{#if away}
-			<button class="back-pill back-to-archive" onclick={() => close()} transition:fade={{ duration: 250 }}>
-				<span aria-hidden="true">←</span> back to archive
-			</button>
+			<div class="pills" transition:fade={{ duration: 250 }}>
+				<button class="back-pill back-to-archive" onclick={() => close()}>
+					<span aria-hidden="true">←</span> back to archive
+				</button>
+				{#if website}
+					<a class="back-pill back-to-archive" href={website} target="_blank" rel="noopener">
+						visit website <span aria-hidden="true">↗</span>
+					</a>
+				{/if}
+			</div>
 		{/if}
 		<!-- For keyboards and screen readers, and visible if 3D isn't available -->
 		<ul class={failed ? 'fallback' : 'sr-only'}>
@@ -222,8 +258,9 @@
 							onfocus={(event) => onFocus(event, i)}
 							onblur={() => stairs?.hover(-1)}
 						>
-							{project.name}
+							{project.name}, coming soon
 						</button>
+						<p>{project.description} {'about' in project ? project.about : ''}</p>
 					{/if}
 				</li>
 			{/each}
@@ -254,6 +291,25 @@
 
 	canvas.pointing {
 		cursor: pointer;
+	}
+
+	.pills {
+		position: fixed;
+		bottom: max(2rem, env(safe-area-inset-bottom));
+		left: 0;
+		right: 0;
+		z-index: 40;
+		display: flex;
+		flex-wrap: wrap-reverse;
+		justify-content: center;
+		gap: 0.75rem;
+		pointer-events: none;
+	}
+
+	.pills > * {
+		position: static;
+		translate: none;
+		pointer-events: auto;
 	}
 
 	.fallback {
