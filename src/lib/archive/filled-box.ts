@@ -274,6 +274,8 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 
 	return {
 		group,
+		/** Once the label is on it. */
+		printed,
 		/** Only the plastic. */
 		shell: box.group,
 		lid: box.lid,
@@ -476,6 +478,7 @@ function label(project: Project | Box, number: number, names: string[], art: Car
 	// Transparent, because everything opaque shines through the plastic
 	const material = new THREE.MeshStandardMaterial({ map, roughness: 0.8, transparent: true });
 	const card = new THREE.Mesh(new THREE.PlaneGeometry(CARD.width, CARD.height), material);
+	card.name = 'label';
 	card.position.set(-BOX.width / 2 + 0.24 + CARD.width / 2, 0.16 + CARD.height / 2, BOX.wall + 0.004);
 	return card;
 }

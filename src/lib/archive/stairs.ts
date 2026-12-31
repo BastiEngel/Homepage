@@ -7,6 +7,7 @@ import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
 import { createLightRoom, type LightRoom } from './light-room';
 import { nextFrame } from './soon';
+import { STILL, TILE, createStill, stillName } from './stills';
 
 // The boxes of the archive on a stair of light that comes down towards the viewer
 export interface ArchiveBox {
@@ -26,13 +27,16 @@ const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
 const FRAME = { every: 3, height: 2.6 };
 // Stands next to the box before it instead of below, the two belong together
 const BESIDE = 'skinned';
-// Only what is close enough to be seen is drawn and filled
+// Only what is close enough to be seen is drawn
 const NEAR = 4;
-const FILLED = 4;
+// Which boxes get their real contents when nobody scrolls for so many milliseconds
+const FILLED = { touch: 0.5, else: 1.3 };
+const REST = 350;
 // Further away the graphics card forgets the pictures again
-const KEPT = 6;
+const KEPT = { touch: 1.6, else: 4 };
 // The longest side of a picture, phones close pages that need too much memory
-const LARGEST = { phone: 1280, else: 2048 };
+const LARGEST = { touch: 1280, else: 2048 };
+const SHARPNESS = { touch: 1.5, else: 2 };
 // Slow graphics cards get fewer pixels after so many frames that took longer than this
 const SLOW = { frames: 30, time: 1 / 27, ratios: [1.5, 1.15] };
 // So fast the coat comes back to be looked at, compared to how it left
@@ -60,7 +64,9 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 	// Asking for errors waits for the graphics card
 	renderer.debug.checkShaderErrors = false;
-	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+	// Tablets have as little memory as phones, but even more pixels
+	const size = matchMedia('(pointer: coarse)').matches ? 'touch' : 'else';
+	renderer.setPixelRatio(Math.min(devicePixelRatio, SHARPNESS[size]));
 	renderer.transmissionResolutionScale = BEHIND;
 	renderer.shadowMap.enabled = true;
 
@@ -104,7 +110,13 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		const tower = new THREE.Group().add(box.group, ...box.below, hit);
 		box.below.forEach((neighbour, i) => (neighbour.position.y = -(i + 1) * STEP));
 		scene.add(tower);
-		return { ...box, project, tower, hit, at: new THREE.Vector3(), lit: 0, full: false, stay: sources.stay, lift: 0 };
+		const stills = [box.group, ...box.below].flatMap((group, i) => {
+			const still = createStill(stillName(project.id, i ? i - 1 : undefined));
+			if (still) group.add(still.mesh);
+			return still ?? [];
+		});
+		const filling = undefined as Promise<void> | undefined;
+		return { ...box, project, tower, hit, stills, filling, at: new THREE.Vector3(), lit: 0, full: false, stay: sources.stay, lift: 0 };
 	});
 	// All boxes share it, it reflects more of the room than everything else
 	const plastic = boxes[0].lid.material as THREE.MeshPhysicalMaterial;
@@ -294,6 +306,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			moving = true;
 			if (opening.time <= 0) {
 				boxes[opening.index].move(0, camera);
+				reveal(boxes[opening.index], false);
 				opening = undefined;
 				closed?.();
 				closed = undefined;
@@ -370,8 +383,11 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			box.lift += (lift - box.lift) * (1 - Math.exp(-11 * dt));
 			if (Math.abs(lift - box.lift) > 0.005) moving = true;
 			if (own) lamps[0].intensity *= box.move(time, camera, opening?.closing, opening?.clock);
+			else box.lid.position.set(0, 0, 0);
 			// It opens a crack
-			else box.lid.position.set(0, box.lift * HOVER, 0);
+			if (own || box.lift) box.lid.position.y += box.lift * HOVER;
+			const lamp = lamps[closest.indexOf(i)];
+			for (const still of box.stills) still.light(lamp && !own ? Math.min(1, lamp.intensity / look.glow) : 0);
 		});
 
 		renderer.render(scene, camera);
@@ -392,6 +408,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		if (!frame && path) frame = requestAnimationFrame(render);
 	}
 
+	for (const { printed } of boxes) printed.then(wake, () => {});
+
 	// ── Contents ──────────────────────────────────────────────────────────
 
 	let disposed = false;
@@ -400,7 +418,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	function textures(group: THREE.Object3D) {
 		const found = new Set<THREE.Texture>();
 		group.traverse((child) => {
-			if (!(child instanceof THREE.Mesh)) return;
+			// The boxes share the image with the stills, it always stays
+			if (!(child instanceof THREE.Mesh) || child.name === 'still') return;
 			for (const material of [child.material].flat())
 				for (const value of Object.values(material))
 					if (value instanceof THREE.Texture && !value.isRenderTargetTexture && !(value instanceof THREE.VideoTexture) && value.image) found.add(value);
@@ -412,7 +431,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	const behind = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 
 	// Browsers decode an image when it's drawn for the first time, but its file beside the page
-	const largest = Math.min(screen.width, screen.height) < 600 ? LARGEST.phone : LARGEST.else;
+	const largest = LARGEST[size];
 	const sources = new Map<THREE.Texture, { file: string; flip: boolean; size: { resizeWidth?: number; resizeHeight?: number } }>();
 	async function decode(texture: THREE.Texture) {
 		const { image } = texture;
@@ -447,12 +466,22 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			texture.userData.released = true;
 		}
 		box.full = false;
-		box.hide();
 	}
 
-	async function fill(box: Entry) {
+	/** Either the real contents or their picture. */
+	function reveal(box: Entry, real: boolean) {
+		const isReal = real || (box.full && !box.stills.length);
+		if (isReal) box.show();
+		else box.hide();
+		for (const { mesh } of box.stills) mesh.visible = !isReal;
+	}
+
+	const fill = (box: Entry) => (box.filling ??= prepare(box).finally(() => (box.filling = undefined)));
+
+	async function prepare(box: Entry) {
+		if (box.full) return;
 		await box.load();
-		if (disposed || box.full) return;
+		if (disposed) return;
 		// Its materials are prepared while the page still answers
 		renderer.setRenderTarget(behind);
 		const compiled = renderer.compileAsync(box.tower, camera, scene);
@@ -467,32 +496,30 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			if (disposed) return;
 			renderer.initTexture(texture);
 		}
-		box.show();
 		box.full = true;
+		reveal(box, false);
 		wake();
 	}
 
 	// One after the other, the closest first
-	// The boxes that are in sight at first
-	const FIRST = 1.5;
+	let scrolled = 0;
 	async function fillNext() {
 		if (filling || disposed || opening) return;
 		filling = true;
 		for (;;) {
 			const rest = boxes
 				.map((box, i) => ({ box, far: Math.abs(i - placeTarget) - (i > placeTarget ? 0.2 : 0) }))
-				.filter(({ box, far }) => !box.full && far <= FILLED)
+				.filter(({ box, far }) => !box.full && far <= FILLED[size])
 				.sort((a, b) => a.far - b.far);
 			// The flight out of a box would falter
 			if (!rest.length || disposed || opening) break;
-			if (rest[0].far > FIRST) onFilled?.();
-			// What isn't in sight yet can wait until nobody scrolls
-			if (rest[0].far > FIRST && Math.abs(speed) > 0.2) {
-				await new Promise((done) => setTimeout(done, 100));
+			const left = scrolled + REST - performance.now();
+			if (left > 0) {
+				await new Promise((done) => setTimeout(done, left));
 				continue;
 			}
 			await fill(rest[0].box).catch(() => (rest[0].box.full = true));
-			boxes.forEach((box, i) => box.full && Math.abs(i - placeTarget) > KEPT && Math.abs(i - place) > KEPT && release(box));
+			boxes.forEach((box, i) => box.full && i !== opening?.index && Math.abs(i - placeTarget) > KEPT[size] && release(box));
 			// Leaves time for scrolling
 			await new Promise((done) => setTimeout(done, 60));
 		}
@@ -537,6 +564,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		/** From 0 at the first box to 1 at the last. */
 		scrollTo(progress: number, jump = false) {
 			placeTarget = progress * (boxes.length - 1);
+			scrolled = performance.now();
 			if (jump) {
 				place = placeTarget;
 				speed = 0;
@@ -570,17 +598,29 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
 			wake();
+			Promise.all(boxes.flatMap(({ stills }) => stills.map((still) => still.setDark(dark))))
+				.catch(() => {})
+				.then(() => {
+					if (disposed) return;
+					boxes.forEach((box, i) => i !== opening?.index && reveal(box, false));
+					wake();
+					onFilled?.();
+				});
 		},
 		/** Opens a box, returns the video if it's playing on its floor. */
 		async open(index: number) {
 			const box = boxes[index];
-			hovered = -1;
+			// The lid is already up a bit while the contents are built
+			hovered = index;
+			wake();
 			const run = ++runs;
 			await fill(box);
 			// Another box is still on its way back
 			if (opening) await new Promise<void>((done) => (closed = done));
 			// Closed again before it was loaded
 			if (run !== runs) return;
+			hovered = -1;
+			reveal(box, true);
 			return new Promise<HTMLVideoElement | undefined>((done) => {
 				opening = { index, time: 0, clock: 0, closing: false, scan: false, done };
 				box.play();
@@ -596,6 +636,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		/** Everything flies back, or is back at once. */
 		close(jump = false) {
 			runs++;
+			hovered = -1;
+			wake();
 			if (!opening) return;
 			const box = boxes[opening.index];
 			box.stop();
@@ -606,6 +648,44 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			opening.scan = false;
 			if (jump) opening.time = 0;
 			wake();
+		},
+		/** Draws only the contents of a box, for the pictures in stills.ts. Returns how bright they are, brighter than white is possible. */
+		async take(index: number, below: number | undefined, lit: boolean) {
+			const box = boxes[index];
+			await fill(box);
+			place = placeTarget = index;
+			speed = 0;
+			render(performance.now());
+			const target = new THREE.WebGLRenderTarget(TILE.width, TILE.height, { type: THREE.FloatType, samples: 4 });
+			const eye = new THREE.PerspectiveCamera((2 * Math.atan(STILL.height / 2 / STILL.distance) * 180) / Math.PI, STILL.width / STILL.height, 1, 40);
+			const group = below === undefined ? box.group : box.below[below];
+			eye.rotation.set(-STILL.down, STILL.around, 0, 'YXZ');
+			group.getWorldPosition(eye.position).y += BOX.height / 2;
+			eye.translateZ(STILL.distance);
+			reveal(box, true);
+			const hidden = scene.children.filter((child) => child !== box.tower && !(child as THREE.Light).isLight && child.visible);
+			for (const child of [box.group, ...box.below]) {
+				if (child !== group) hidden.push(child);
+				child.traverse((part) => {
+					const { material } = part as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+					if (material === plastic || part.name === 'label') hidden.push(part);
+				});
+			}
+			for (const part of hidden) part.visible = false;
+			if (!lit) for (const lamp of lamps) lamp.intensity = 0;
+			scene.background = scene.fog = null;
+			renderer.setRenderTarget(target);
+			renderer.setClearColor(0, 0);
+			renderer.render(scene, eye);
+			const pixels = new Float32Array(TILE.width * TILE.height * 4);
+			renderer.readRenderTargetPixels(target, 0, 0, TILE.width, TILE.height, pixels);
+			renderer.setRenderTarget(null);
+			target.dispose();
+			for (const part of hidden) part.visible = true;
+			scene.background = room;
+			scene.fog = fog;
+			reveal(box, false);
+			return pixels;
 		},
 		dispose() {
 			disposed = true;

@@ -3,16 +3,16 @@
 	import { fade } from 'svelte/transition';
 	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { archiveBoxes, type Entry } from '$lib/archive/entries';
 	import { land } from '$lib/archive/fly-in';
 	import { handOver } from '$lib/archive/handoff';
 	import { PLACE_KEY } from '$lib/archive/place';
-	import { largest } from '$lib/content';
-	import type { ArchiveBox, createStairs } from '$lib/archive/stairs';
-	import type { Box, Project } from '$lib/types';
+	import type { createStairs } from '$lib/archive/stairs';
+	import type { Project } from '$lib/types';
 
 	interface Props {
-		/** Newest first, a box without a project page only shows its content. */
-		entries: { project: Project | Box; page?: Project }[];
+		/** Newest first. */
+		entries: Entry[];
 	}
 
 	let { entries }: Props = $props();
@@ -40,21 +40,7 @@
 
 	const href = (page: Project) => `${base}/projects/${page.id}`;
 
-	const boxes = $derived(
-		entries.map(({ project, page }, i): ArchiveBox => {
-			const isVideo = page?.coverType === 'video';
-			const poster = isVideo ? page?.tile : (page?.cover ?? project.tile);
-			return {
-				project,
-				number: entries.length - i,
-				sources: {
-					poster: poster && largest(poster),
-					video: isVideo ? base + page?.cover : undefined,
-					stay: !page
-				}
-			};
-		})
-	);
+	const boxes = $derived(archiveBoxes(entries));
 
 	let website = $state<string>();
 	// Projects with a 3D scan that can hang above the box
