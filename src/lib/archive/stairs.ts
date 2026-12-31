@@ -43,8 +43,8 @@ const TUBE = { x: 1.42, y: BOX.height + 0.05, half: 1.25, way: 13 };
 // The things fly back into the box in this time, in seconds
 const CLOSING = 1.3;
 
-const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 0.85 };
-const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.34 };
+const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 1.25, milk: 0.07 };
+const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.62, milk: 0.032 };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -204,6 +204,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let frame = 0;
 	let last = 0;
 	let runs = 0;
+	let closed: (() => void) | undefined;
 	let opening: { index: number; time: number; closing: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
 
 	const point = new THREE.Vector3();
@@ -270,6 +271,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			if (opening.time <= 0) {
 				boxes[opening.index].move(0, camera);
 				opening = undefined;
+				closed?.();
+				closed = undefined;
 				fillNext();
 			}
 		}
@@ -485,6 +488,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			path?.setLook(look);
 			tube.setLook(look);
 			plastic.envMapIntensity = look.plastic;
+			plastic.emissiveIntensity = look.milk;
 			tubes?.setLook(look);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
@@ -496,6 +500,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			hovered = -1;
 			const run = ++runs;
 			await fill(box);
+			// Another box is still on its way back
+			if (opening) await new Promise<void>((done) => (closed = done));
 			// Closed again before it was loaded
 			if (run !== runs) return;
 			return new Promise<HTMLVideoElement | undefined>((done) => {
