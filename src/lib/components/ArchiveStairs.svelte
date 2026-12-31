@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { page as route } from '$app/state';
 	import { archiveBoxes, type Entry } from '$lib/archive/entries';
 	import { land } from '$lib/archive/fly-in';
 	import { handOver } from '$lib/archive/handoff';
@@ -56,7 +57,11 @@
 	});
 
 	function updateScroll(jump = false) {
-		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) close();
+		if (opening >= 0 && !entries[opening].page && Math.abs(scrollY - openedAt) > SCROLL_TO_CLOSE) {
+			close();
+			// Going back would also jump back to where the box was opened
+			replaceState('', { closed: true });
+		}
 		const distance = spacerEl.offsetHeight - stageEl.offsetHeight;
 		const scrolled = -spacerEl.getBoundingClientRect().top;
 		stairs?.scrollTo(distance > 0 ? Math.min(1, Math.max(0, scrolled / distance)) : 0, jump);
@@ -71,6 +76,12 @@
 		const run = ++runs;
 		openedAt = scrollY;
 		pointing = false;
+		if (!page) {
+			// The browser's back button closes the box
+			const { box, closed } = route.state;
+			if (box === undefined && !closed) pushState('', { box: index });
+			else if (box !== index) replaceState('', { box: index });
+		}
 		if (stairs && !(page && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
 			const video = await stairs.open(index);
 			// Closed again in the meantime
@@ -88,6 +99,27 @@
 		opened = away = scanning = false;
 		stairs?.close(jump);
 	}
+
+	function leave() {
+		close();
+		if (route.state.box !== undefined) history.back();
+	}
+
+	// Back and forward in the browser
+	let skip = false;
+	$effect(() => {
+		const { box, closed } = route.state;
+		untrack(() => {
+			if (box !== undefined) {
+				if (box !== opening) goTo(box);
+			} else if (!closed) {
+				if (opening >= 0 && !entries[opening].page) close();
+				// The box was closed already, so this step would do nothing
+				if (skip) history.back();
+			}
+			skip = !!closed;
+		});
+	});
 
 	// The coat hangs above the box again and keeps turning
 	function look(on: boolean) {
@@ -124,7 +156,7 @@
 
 	function onClick(event: MouseEvent) {
 		if (scanning) return look(false);
-		if (opened) return close();
+		if (opened) return leave();
 		const index = stairs?.pick(event.clientX, event.clientY) ?? -1;
 		if (index >= 0) open(index);
 	}
@@ -132,7 +164,7 @@
 	function onKey({ key }: KeyboardEvent) {
 		if (key !== 'Escape' || opening < 0) return;
 		if (scanning) look(false);
-		else close();
+		else leave();
 	}
 
 	function onFocus(event: FocusEvent, index: number) {
@@ -246,7 +278,7 @@
 						<span aria-hidden="true">←</span> back to box
 					</button>
 				{:else}
-					<button class="back-pill back-to-archive" onclick={() => close()}>
+					<button class="back-pill back-to-archive" onclick={leave}>
 						<span aria-hidden="true">←</span> back to archive
 					</button>
 					{#if scan}
@@ -282,7 +314,7 @@
 						{project.name}
 					{:else}
 						<button
-							onclick={() => (opened ? close() : open(i))}
+							onclick={() => (opened ? leave() : open(i))}
 							onfocus={(event) => onFocus(event, i)}
 							onblur={() => stairs?.hover(-1)}
 						>

@@ -5,7 +5,12 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The open box in the archive. */
+			box?: number;
+			/** It was closed without going back. */
+			closed?: boolean;
+		}
 		// interface Platform {}
 	}
 }
