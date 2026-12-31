@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createGlow, type Shining } from './glow';
 
 const LINE = 0.065;
 // All tubes are on the same grid, so they look like parts of one room
@@ -44,6 +45,7 @@ export function createLightRoom(steps: THREE.Vector3[], boxes: THREE.Box3[]) {
 	};
 
 	const tubes: THREE.BufferGeometry[] = [];
+	const shining: Shining[] = [];
 	const count = PER_STEP * (steps.length + 8);
 	for (let i = 0; i < count; i++) {
 		const z = snap(between(first.z - 14, last.z + 8));
@@ -61,20 +63,29 @@ export function createLightRoom(steps: THREE.Vector3[], boxes: THREE.Box3[]) {
 			const size = to.clone().sub(from);
 			const middle = from.clone().add(to).multiplyScalar(0.5);
 			tubes.push(new THREE.BoxGeometry(Math.abs(size.x) + LINE, Math.abs(size.y) + LINE, Math.abs(size.z) + LINE).translate(middle.x, middle.y, middle.z));
+			shining.push({ from, to, passed: 0 });
 			from = to;
 		}
 	}
 	const material = new THREE.MeshBasicMaterial({ toneMapped: false });
 	const mesh = new THREE.Mesh(mergeGeometries(tubes), material);
 	mesh.frustumCulled = false;
+	const strength = { value: 0 };
+	const range = { value: new THREE.Vector2(10, 20) };
+	const glow = createGlow(shining, { lit: { value: 1000 }, strength, on: { value: material.color }, range });
 	return {
-		mesh,
-		setColor(color: string) {
-			material.color.set(color);
+		group: new THREE.Group().add(mesh, glow),
+		setLook(look: { lines: string; haze: number }) {
+			material.color.set(look.lines);
+			strength.value = look.haze;
+		},
+		setFog(near: number, far: number) {
+			range.value.set(near, far);
 		},
 		dispose() {
-			mesh.geometry.dispose();
+			for (const { geometry } of [mesh, glow]) geometry.dispose();
 			material.dispose();
+			glow.material.dispose();
 		}
 	};
 }

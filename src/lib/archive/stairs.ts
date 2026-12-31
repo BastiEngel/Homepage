@@ -15,10 +15,10 @@ export interface ArchiveBox {
 }
 
 // From one box down to the next
-const DOWN = 2.15;
-const FORWARD = 2.75;
+const DOWN = 1.98;
+const FORWARD = 2.35;
 // How far the boxes are beside the middle, on narrow screens they are all in it
-const ASIDE = 1.75;
+const ASIDE = 1.5;
 // The path carries a box along its front and one of its sides, and comes there from behind it
 const EDGE = { x: 1.08, front: 0.7, back: -0.96 };
 // Every third box has a frame of light behind it
@@ -43,8 +43,8 @@ const TUBE = { x: 1.42, y: BOX.height + 0.05, half: 1.25, way: 13 };
 // The things fly back into the box in this time, in seconds
 const CLOSING = 1.3;
 
-const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', tube: 2.4, plastic: 0.85 };
-const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', tube: 5, plastic: 0.34 };
+const DAY = { room: '#8e979d', sky: 0.85, sun: 1.1, rim: 0.5, env: 0.42, glow: 0.5, light: '#ffffff', off: '#8b9298', air: 0.035, metal: 0.45, lines: '#ffffff', haze: 0.018, tube: 2.4, plastic: 0.85 };
+const NIGHT = { room: '#050608', sky: 0.1, sun: 0.22, rim: 0.7, env: 0.09, glow: 4.5, light: '#f3f7ff', off: '#24282d', air: 0.11, metal: 0.42, lines: '#cfd8ee', haze: 0.05, tube: 5, plastic: 0.34 };
 
 const { lerp } = THREE.MathUtils;
 const clamp = (value: number, from = 0, to = 1) => Math.min(to, Math.max(from, value));
@@ -172,15 +172,15 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		boxes.forEach((box, i) => (box.lit = path!.lengths[corners[i] - 1]));
 		scene.add(path.group);
 		if (tubes) {
-			scene.remove(tubes.mesh);
+			scene.remove(tubes.group);
 			tubes.dispose();
 		}
 		tubes = createLightRoom(
 			boxes.filter(({ at }, i) => !i || at.y !== boxes[i - 1].at.y).map(({ at }) => at),
 			taken()
 		);
-		tubes.setColor(look.lines);
-		scene.add(tubes.mesh);
+		tubes.setLook(look);
+		scene.add(tubes.group);
 	}
 
 	// Where the boxes and the path around them are
@@ -301,7 +301,8 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		fog.far = distance + 20 + rise * CLEARER;
 		path!.setFog(fog.near, fog.far);
 		tube.setFog(fog.near, fog.far);
-		path!.group.position.y = tubes!.mesh.position.y = -sink;
+		tubes!.setFog(fog.near, fog.far);
+		path!.group.position.y = tubes!.group.position.y = -sink;
 
 		sun.target.position.copy(point);
 		sun.position.set(-4, 8, 3).add(point);
@@ -484,7 +485,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			path?.setLook(look);
 			tube.setLook(look);
 			plastic.envMapIntensity = look.plastic;
-			tubes?.setColor(look.lines);
+			tubes?.setLook(look);
 			const background = getComputedStyle(document.body).backgroundColor;
 			for (const { page } of boxes) page.color.set(background);
 			wake();
