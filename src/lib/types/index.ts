@@ -64,6 +64,8 @@ export interface Project {
 	/** The main discipline, printed on the label. */
 	category?: string;
 	link?: string;
+	/** The page only shows the cover and a button to the link. */
+	onlyLink?: boolean;
 	cover: string;
 	coverType: 'image' | 'video';
 	tile: string;

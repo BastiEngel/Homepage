@@ -10,6 +10,7 @@ subtitle: |
 place: Essen
 category: Social Design
 link: https://blockkumpels.de
+only-link: true
 cover: images/blockkumpels-01.jpg
 tile: images/blockkumpels-01.jpg
 ---

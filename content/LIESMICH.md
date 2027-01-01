@@ -47,6 +47,7 @@ Pflicht sind `name` und `tile`. Alles andere kann fehlen.
 | `cover` | großes Bild oder Video am Anfang der Projektseite (sonst `tile`) |
 | `tile` | Vorschaubild für Startseite und Archiv |
 | `link` | Adresse einer externen Projektseite |
+| `only-link: true` | die Seite zeigt nur `cover` und einen Knopf zu `link` |
 | `emoji` | Emoji für den Schlüsselanhänger, falls es keine `emoji.svg` gibt |
 | `path` | Einstellungen für die Linie, siehe unten |
 | `keytag: false` | kein Schlüssel, keine Kachel und kein Menüpunkt, die Seite ist nur über das Archiv erreichbar |

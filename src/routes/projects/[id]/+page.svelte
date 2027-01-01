@@ -23,13 +23,14 @@
 	let lightboxSrc = $state('');
 	let fromArchive = $state(false);
 	// The link at the end of the page takes over
-	let endLink: HTMLAnchorElement;
+	let endLink = $state<HTMLAnchorElement>();
 	let atEnd = $state(false);
 
 	onMount(() => {
 		fromArchive = document.referrer.replace(/\/$/, '') === `${location.origin}${base}/archive`;
 		if (handoff && heroVideo) continueAt(heroVideo, handoff.time);
 		clearHandoff();
+		if (!endLink) return;
 		const observer = new IntersectionObserver(([{ boundingClientRect }]) => (atEnd = boundingClientRect.top < innerHeight));
 		observer.observe(endLink);
 		return () => observer.disconnect();
@@ -142,6 +143,17 @@
 		{/each}
 	</div>
 
+	{#if project.onlyLink}
+		<div class="scaled relative z-[2] flex justify-center px-6 py-24">
+			<h1 class="sr-only">{project.name}</h1>
+			<a href={project.link} target="_blank" rel="noopener noreferrer" class="back-pill">
+				<span>go to project website</span>
+				<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+				</svg>
+			</a>
+		</div>
+	{:else}
 	<!-- Content: z-[2] renders above GIF -->
 	<div class="scaled relative z-[2]" class:has-fullwidth-bg={floating.length > 0}>
 	<!-- Project info -->
@@ -269,6 +281,7 @@
 		</a>
 	</div>
 	</div><!-- /z-[2] over GIF -->
+	{/if}
 
 	{#if project.grass}
 		<div class="scaled">

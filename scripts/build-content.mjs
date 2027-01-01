@@ -198,6 +198,7 @@ async function readEntry(folder, id, media) {
 		place: meta.place && String(meta.place),
 		category: meta.category && String(meta.category),
 		link: meta.link,
+		onlyLink: meta['only-link'],
 		cover: cover.src,
 		coverType: cover.kind,
 		tile: tile.src,
