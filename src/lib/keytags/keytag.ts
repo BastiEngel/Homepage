@@ -295,12 +295,14 @@ function printPaper({ name, icon, iconUpright }: KeytagOptions) {
 	const ctx = canvas.getContext('2d')!;
 	drawSheet(ctx, canvas.width, canvas.height);
 	ctx.save();
-	// Same size on every tag, chosen so that the longest name fits
+	// Same size on every tag, only a name that is too long gets smaller
 	ctx.font = `700 ${1.85 * PRINT_SCALE}px Satoshi, sans-serif`;
 	ctx.fillStyle = '#1a1a2e';
 	ctx.textBaseline = 'middle';
 	ctx.translate(canvas.width / 2, 10.7 * PRINT_SCALE);
 	ctx.rotate(Math.PI / 2);
+	const fit = Math.min(1, ((PAPER.height - 11.7) * PRINT_SCALE) / ctx.measureText(name).width);
+	ctx.scale(fit, fit);
 	ctx.fillText(name, 0, 0);
 	ctx.restore();
 
