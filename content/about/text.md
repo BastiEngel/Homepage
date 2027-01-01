@@ -6,7 +6,7 @@ tile: images/tile.webp
 headline: Bastian Engel
 fields: product design | social design | speculative design | bio design
 
-looking-for: I am looking for a job in product design, social design or participation.
+looking-for: Hiring in product design, social design or participation? I’d love to hear from you.
 
 lists:
   - title: education
