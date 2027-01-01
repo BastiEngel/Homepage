@@ -7,7 +7,7 @@
 <Nav />
 
 <main class="relative z-[6] mx-auto max-w-3xl px-6 mt-16 py-12 md:px-12">
-	<h1 class="font-heading text-text mb-8 text-2xl font-bold">imprint</h1>
+	<h1 class="text-text mb-8 text-2xl font-bold">imprint</h1>
 
 	<div class="text-text space-y-6 text-sm">
 		<section>

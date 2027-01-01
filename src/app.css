@@ -1,29 +1,5 @@
 @import 'tailwindcss';
 
-@font-face {
-	font-family: 'Sligoil Micro';
-	src: url('/fonts/Sligoil-Micro.woff2') format('woff2'),
-		url('/fonts/Sligoil-Micro.woff') format('woff');
-	font-weight: 400;
-	font-display: swap;
-}
-
-@font-face {
-	font-family: 'Sligoil Micro';
-	src: url('/fonts/Sligoil-MicroMedium.woff2') format('woff2'),
-		url('/fonts/Sligoil-MicroMedium.woff') format('woff');
-	font-weight: 500;
-	font-display: swap;
-}
-
-@font-face {
-	font-family: 'Sligoil Micro';
-	src: url('/fonts/Sligoil-MicroBold.woff2') format('woff2'),
-		url('/fonts/Sligoil-MicroBold.woff') format('woff');
-	font-weight: 700;
-	font-display: swap;
-}
-
 /* Satoshi runs small, size-adjust brings it to the size the layout is built for */
 @font-face {
 	font-family: 'Satoshi';
@@ -50,13 +26,6 @@
 	size-adjust: 113%;
 }
 
-@font-face {
-	font-family: 'Caveat';
-	src: url('/fonts/Caveat-Variable.woff2') format('woff2');
-	font-weight: 400 700;
-	font-display: swap;
-}
-
 @theme inline {
 	--color-primary: var(--cfg-primary);
 	--color-primary-hover: var(--cfg-primary-hover);
@@ -74,7 +43,6 @@
 	--color-tag-bg: var(--cfg-tag-bg);
 	--color-tag-border: var(--cfg-tag-border);
 	--color-tag-text: var(--cfg-tag-text);
-	--font-heading: var(--cfg-font-heading);
 	--font-body: var(--cfg-font-body);
 }
 
