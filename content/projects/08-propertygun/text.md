@@ -26,7 +26,12 @@ Propertygun is a modified camera flash that projects a watermark into every phot
 
 ---
 
-![](images/propertygun-12.jpg)
+layout: portrait-pair
+
+![](images/propertygun-20.jpg)
+![](images/propertygun-21.jpg)
+
+---
 
 ## BACKGROUND
 
@@ -56,17 +61,11 @@ layout: landscape-pair
 
 ---
 
-layout: portrait-pair
-
-![](images/propertygun-20.jpg)
-![](images/propertygun-21.jpg)
-
----
-
 layout: end-gallery
 
 ![](images/propertygun-01.jpg)
 ![](images/propertygun-07.jpg)
+![](images/propertygun-12.jpg)
 ![](images/propertygun-14.jpg)
 ![](images/propertygun-15.jpg)
 ![](images/propertygun-08.jpg)
