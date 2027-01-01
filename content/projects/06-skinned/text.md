@@ -19,7 +19,7 @@ cover: images/skinned-performance.mp4
 tile: images/skinned-01.jpg
 ---
 
-![](images/skinned-05.jpg)
+![](images/skinned-01.jpg)
 
 SKINNED confronts the violence embedded in the fashion, leather, and fur industries with their systems and practices that make the cruelty invisible.
 
@@ -27,12 +27,10 @@ The work consists of two designer outfits made from the fur of stuffed animals t
 
 ---
 
-layout: portrait-pair
+layout: image-left
+aspect: 2/3
 
-![](images/skinned-02.jpg)
 ![](images/skinned-03.jpg)
-
----
 
 The project is not intended as an act of moral superiority or as a means of shaming consumers. Instead, it became a process of self-reflection. We were surprised by how violent the act of producing the pieces felt, even though no real animals were involved. Cutting open and skinning plush toys, objects associated with childhood and affection, unexpectedly evoked a sense of real violence. As we took them apart, we kept thinking: each of these toys was once loved by a child.
 
@@ -50,10 +48,12 @@ By shifting the familiar context of fur from animal to childhood object, SKINNED
 
 layout: portrait-pair
 
-![](images/skinned-10.jpg)
+![](images/skinned-09.jpg)
 ![](images/skinned-08.jpg)
 
 ---
+
+![](images/skinned-05.jpg)
 
 The emotions the project provoked did not end with the performance. They remained with us, making SKINNED not only an examination of the violence within fashion, but also a confrontation with our own relationship to consumption, aesthetics and the things we have learned to consider normal.
 
@@ -63,7 +63,8 @@ SKINNED originated as a collaborative project by Bastian Engel and Linda Nutz, w
 
 layout: end-gallery
 
+![](images/skinned-10.jpg)
 ![](images/skinned-04.jpg)
 ![](images/skinned-06.jpg)
 ![](images/skinned-07.jpg)
-![](images/skinned-09.jpg)
+![](images/skinned-02.jpg)
