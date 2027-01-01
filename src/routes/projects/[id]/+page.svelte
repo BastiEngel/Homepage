@@ -5,6 +5,7 @@
 	import ProjectHeroPath from '$lib/components/ProjectHeroPath.svelte';
 	import MyzelfusionHeroPath from '$lib/components/MyzelfusionHeroPath.svelte';
 	import GalleryCarousel from '$lib/components/GalleryCarousel.svelte';
+	import RestartButton from '$lib/components/RestartButton.svelte';
 	import GrassGrowth from '$lib/components/GrassGrowth.svelte';
 	import { scrollReveal, revealCard } from '$lib/utils/scrollAnimation';
 	import { lazyAutoplay } from '$lib/utils/lazyVideo';
@@ -84,6 +85,7 @@
 	<div class="content-tile" use:revealCard style={block.aspect ? `aspect-ratio: ${block.aspect}` : ''}>
 		{#if isVideoFile(image)}
 			<video src="{base}{image}" use:lazyAutoplay preload="none" loop muted playsinline class="content-img"></video>
+			<RestartButton />
 		{:else}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 			<img
@@ -109,7 +111,7 @@
 	{#if heroPath?.style === 'mycelium'}
 		<MyzelfusionHeroPath src={heroPath.src} color={lineColor(project.id)} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleY={heroPath.scaleY} />
 	{:else if heroPath}
-		<ProjectHeroPath src={heroPath.src} color={lineColor(project.id)} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleX={heroPath.scaleX} revealSpeed={heroPath.speed} wave={heroPath.wave} />
+		<ProjectHeroPath src={heroPath.src} color={lineColor(project.id)} topOffset={heroPath.top} pathScale={heroPath.scale} pathScaleX={heroPath.scaleX} revealSpeed={heroPath.speed} follow={heroPath.follow} wave={heroPath.wave} />
 	{/if}
 	<!-- Hero + GIF: outside z-[2] so mix-blend-mode blends with body background -->
 	<div class="hero-gif-wrapper">
@@ -127,6 +129,7 @@
 					class="hero-cover"
 				></video>
 				{@html takeOverScript(project.id)}
+				<RestartButton />
 			{:else}
 				<img
 					{...responsive(project.cover, '100vw')}
