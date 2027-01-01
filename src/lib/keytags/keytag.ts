@@ -301,7 +301,7 @@ function printPaper({ name, icon, iconUpright }: KeytagOptions) {
 	ctx.textBaseline = 'middle';
 	ctx.translate(canvas.width / 2, 10.7 * PRINT_SCALE);
 	ctx.rotate(Math.PI / 2);
-	const fit = Math.min(1, ((PAPER.height - 11.7) * PRINT_SCALE) / ctx.measureText(name).width);
+	const fit = Math.min(1, ((PAPER.height - 12.5) * PRINT_SCALE) / ctx.measureText(name).width);
 	ctx.scale(fit, fit);
 	ctx.fillText(name, 0, 0);
 	ctx.restore();

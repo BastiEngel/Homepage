@@ -250,7 +250,7 @@
 						{:else}
 							<span class="tag-emoji">{project.emojiText}</span>
 						{/if}
-							<span class="tag-name">{project.name}</span>
+							<span class="tag-name" class:tag-name-long={project.name.length > 13}>{project.name}</span>
 						</div>
 					</div>
 					<svg class="tag-cover tag-shadow" style={shadowRectStyle} viewBox="0 0 {winWidth} {winHeight}">
@@ -415,6 +415,11 @@
 		font-weight: 700;
 		color: #1a1a2e;
 		word-break: break-word;
+	}
+
+	.tag-name-long {
+		font-size: 10px;
+		white-space: nowrap;
 	}
 
 	.tag-sheen {
