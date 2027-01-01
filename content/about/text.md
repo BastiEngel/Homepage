@@ -46,7 +46,7 @@ lists:
       - when: "2025"
         what: Student residency
         where: SBYD (Sustainability by Design)
-      - when: "[BELEG FEHLT]"
+      - when: "2025"
         what: Ecodesign award, nominee
       - when: "2022"
         what: Deutschlandstipendium exhibition
