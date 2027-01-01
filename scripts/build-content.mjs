@@ -221,6 +221,23 @@ async function readEntry(folder, id, media) {
 	};
 }
 
+// The tile on the start page and the page behind it
+async function readAbout(media) {
+	const folder = path.join(CONTENT, 'about');
+	const file = path.join(folder, 'text.md');
+	const entry = await readEntry(folder, 'about', media);
+	const { meta, body } = splitFrontmatter(await readFile(file, 'utf8'), file);
+	return {
+		...entry,
+		blocks: [],
+		headline: String(meta.headline ?? meta.name),
+		fields: meta.fields && String(meta.fields),
+		text: body.trim(),
+		lookingFor: meta['looking-for'] && String(meta['looking-for']),
+		lists: meta.lists ?? []
+	};
+}
+
 async function listFolders(parent) {
 	return (await readdir(parent, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory() && !/^[_.]/.test(entry.name))
@@ -290,7 +307,7 @@ export async function buildContent() {
 	const projects = await readProjects(media);
 	const boxes = await readBoxes(media);
 	const archive = await readEntry(path.join(CONTENT, 'archive'), 'archive', media);
-	const about = await readEntry(path.join(CONTENT, 'about'), 'about', media);
+	const about = await readAbout(media);
 
 	// Image widths, so the browser can pick a file that fits the screen
 	const srcsets = {};

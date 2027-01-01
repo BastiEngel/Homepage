@@ -58,14 +58,16 @@
 	<section id={project.id} class="relative z-[6] px-6 py-10 md:px-12 lg:py-16">
 		<div bind:this={rowEl} class="about-row mx-auto flex max-w-3xl justify-center lg:max-w-5xl">
 			<div class="project-tile relative overflow-hidden rounded-2xl">
-				<img
-					{...cover}
-					alt="{project.name} cover"
-					loading="lazy"
-					decoding="async"
-					class="aspect-[3/2] w-full object-cover"
-				/>
-				<h2 class="about-title">{project.name}</h2>
+				<a href="{base}/about">
+					<img
+						{...cover}
+						alt="{project.name} cover"
+						loading="lazy"
+						decoding="async"
+						class="aspect-[3/2] w-full object-cover"
+					/>
+					<h2 class="about-title">{project.name}</h2>
+				</a>
 				<div class="bevel-edge"></div>
 			</div>
 		</div>

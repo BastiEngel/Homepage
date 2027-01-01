@@ -13,7 +13,7 @@ Alle Texte, Bilder und Zeichnungen der Website liegen in diesem Ordner. Nach dem
 | das Symbol auf dem Schlüsselanhänger ändern | `projects/<projekt>/emoji.svg` |
 | eine Kiste im Archiv ohne Projektseite ändern (`name`, `subtitle` mit Jahr, `short`, `description`, `place` (Globus) und `category` für das Etikett, `tile`, Piktogramm als `emoji.svg`) | `boxes/<projekt>/text.md` |
 | die Kachel „Archive“ auf der Startseite ändern | `archive/` |
-| die Kachel „About Me“ auf der Startseite ändern | `about/` |
+| die Kachel „About Me“ und die Seite dahinter ändern (`headline`, `fields`, `looking-for`, `lists` im Kopf, darunter der Text) | `about/text.md` |
 | Logo oder Fotos der Schlüssel ändern | `../static/images/` |
 | Impressum oder Datenschutz ändern | `../src/routes/imprint/+page.svelte`, `../src/routes/privacy/+page.svelte` |
 

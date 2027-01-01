@@ -1,12 +1,12 @@
 import { base } from '$app/paths';
-import type { Box, Project, Site } from '$lib/types';
+import type { About, Box, Project, Site } from '$lib/types';
 import content from './generated/content.json';
 
 export const site: Site = content.site;
 export const projects = content.projects as Project[];
 export const boxes = content.boxes as Box[];
 export const archive = content.archive as Project;
-export const about = content.about as Project;
+export const about = content.about as About;
 
 const srcsets: Record<string, { src: string; width: number }[]> = content.srcsets;
 

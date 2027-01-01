@@ -79,6 +79,19 @@ export interface Project {
 	blocks: ProjectBlock[];
 }
 
+export interface AboutList {
+	title: string;
+	items: { when?: string; what: string; where?: string; note?: string }[];
+}
+
+export interface About extends Project {
+	headline: string;
+	fields?: string;
+	text: string;
+	lookingFor?: string;
+	lists: AboutList[];
+}
+
 /** A project without a page, it only has a box in the archive. */
 export interface Box {
 	id: string;
