@@ -5,6 +5,7 @@ short: Seating for a Church Forecourt
 subtitle: SoSe 2026
 place: Vienna
 category: Social Design
+tile: image.jpg
 team: Agnes Arumetsa, Johanna Fuld
 ---
 
