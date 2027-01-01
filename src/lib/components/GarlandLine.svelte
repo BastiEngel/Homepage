@@ -450,7 +450,7 @@
 		if (!introTime && window.scrollY > window.innerHeight / 2) introDone = true;
 		swirl = introDone
 			? null
-			: createSwirl(currentLUT, pathLUTStep, Math.min(1, pageWidth / strokeWidth / 36), (x, y) => ({ x: x * pageWidth, y: (y * window.innerHeight - yShift) / yScale }));
+			: createSwirl(currentLUT, pathLUTStep, Math.min(1, pageWidth / strokeWidth / 36, innerHeight / strokeWidth / 25), (x, y) => ({ x: x * pageWidth, y: (y * window.innerHeight - yShift) / yScale }));
 		glass.setLines([swirl ? { points: swirl.points, step: pathLUTStep, start: swirl.start } : { points: currentLUT, step: pathLUTStep }], strokeWidth);
 		glassOutdated = true;
 	});

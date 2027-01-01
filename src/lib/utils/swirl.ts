@@ -5,11 +5,11 @@ export interface TrackPoint { x: number; y: number; cos: number; sin: number; sc
 // Places in shares of the window, `scale` is how much closer than the page the line is there
 const WAY = [
 	{ x: 0.02, y: -0.75, scale: 20 },
-	{ x: 0.17, y: 0.3, scale: 12 },
-	{ x: 0.45, y: 0.8, scale: 7.5 },
-	{ x: 0.82, y: 0.5, scale: 4.5 },
-	{ x: 0.68, y: 0.02, scale: 2.8 },
-	{ x: 0.3, y: -0.22, scale: 1.7 }
+	{ x: 0.14, y: 0.19, scale: 12 },
+	{ x: 0.4, y: 0.7, scale: 7.5 },
+	{ x: 0.89, y: 0.66, scale: 4.5 },
+	{ x: 1, y: -0.04, scale: 2.8 },
+	{ x: -0.06, y: -0.42, scale: 1.7 }
 ];
 const DURATION = 2800;
 // The end of the line follows later, in shares of the duration
@@ -24,7 +24,7 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /**
  * Leads to the start of a path with points every `step` px. All distances are those of the line itself,
  * so close parts are longer on screen. They are negative and end at 0, where the path starts.
- * With a `closeness` below 1 the line stays thinner, in a narrow window it couldn't take the bends otherwise.
+ * With a `closeness` below 1 the line stays thinner, in a small window it couldn't take the bends otherwise.
  */
 export function createSwirl(path: Omit<TrackPoint, 'scale'>[], step: number, closeness: number, toPage: (x: number, y: number) => { x: number; y: number }) {
 	const way = [...WAY.map(({ x, y, scale }) => ({ ...toPage(x, y), depth: Math.log(1 + (scale - 1) * closeness) })), { ...path[0], depth: 0 }];
