@@ -3,7 +3,7 @@ name: About Me
 
 tile: images/tile.webp
 
-headline: productdesigner
+headline: Bastian Engel
 fields: product design | social design | speculative design | bio design
 
 looking-for: I am looking for a job in product design, social design or participation.
@@ -51,6 +51,13 @@ lists:
       - when: "2022"
         what: Deutschlandstipendium exhibition
         where: HBK Braunschweig
+  - title: collaborations
+    items:
+      - what: Stadtreinigung Braunschweig
+      - what: Knipex
+      - what: Fraunhofer UMSICHT
+      - what: Caritas Vienna
+      - what: Youth centres in Vienna
   - title: work
     items:
       - when: 2021–2023
@@ -64,10 +71,11 @@ lists:
     items:
       - when: software
         what: Rhino, Fusion 360, Blender, Adobe InDesign
-      - when: basics
-        what: Adobe Illustrator, Adobe Photoshop, Grasshopper
+        note: Basics in Adobe Illustrator, Adobe Photoshop and Grasshopper
       - when: workshop
-        what: 3D printing, woodworking, model making
+        what: 3D printing, CNC, woodworking, model making
+      - when: laboratory
+        what: Bio lab, biosafety level 1 (S1)
 ---
 
 Hey, I’m Bastian. I finished my Bachelor’s studies in Product Design at HBK Braunschweig and am currently pursuing a Master’s degree in Design Futures at Folkwang University of Arts in Essen.

@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
+	import { base } from '$app/paths';
 	import { about, responsive, site } from '$lib/content';
 </script>
 
@@ -18,7 +19,10 @@
 	<img {...responsive(about.tile, '(min-width: 768px) 400px, 100vw')} alt={site.name} class="portrait" />
 
 	<div>
-		<h1 class="text-text headline">{about.headline}</h1>
+		<h1 class="text-text headline">
+			<img src="{base}/images/logo.svg" alt="" class="logo" />
+			{about.headline}
+		</h1>
 		<p class="text-text-muted mt-2 mb-8 text-sm">{about.fields}</p>
 
 		{#snippet profile()}
@@ -30,8 +34,8 @@
 			{#snippet items()}
 				<ul>
 					{#each list.items as item}
-						<li>
-							<span class="text-text-muted text-base">{item.when}</span>
+						<li class:dated={item.when}>
+							{#if item.when}<span class="text-text-muted text-base">{item.when}</span>{/if}
 							<div>
 								<p class="text-text text-base">{item.what}</p>
 								{#if item.where}<p class="text-text-muted text-base">{item.where}</p>{/if}
@@ -46,8 +50,8 @@
 
 		{#snippet contact()}
 			<p class="text-text text-base lg:text-lg">{about.lookingFor}</p>
-			<div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-				<a href="mailto:{site.email}" class="back-pill">{site.email}</a>
+			<a href="mailto:{site.email}" class="back-pill mt-6">{site.email}</a>
+			<div class="mt-5 flex flex-wrap gap-x-6 gap-y-3">
 				{#each site.links as link}
 					<a href={link.url} target="_blank" rel="noopener noreferrer" class="text-text text-sm underline">{link.name}</a>
 				{/each}
@@ -75,9 +79,16 @@
 	}
 
 	.headline {
+		display: flex;
+		align-items: center;
+		gap: 0.35em;
 		font-weight: 700;
 		font-size: 34px;
 		line-height: 1.2;
+	}
+
+	.logo {
+		height: 1.1em;
 	}
 
 	details {
@@ -110,13 +121,17 @@
 		opacity: 0.6;
 	}
 
-	li {
+	.dated {
 		display: grid;
 		grid-template-columns: 6.5rem 1fr;
 		gap: 1rem;
 	}
 
 	li + li {
+		margin-top: 0.5rem;
+	}
+
+	.dated + .dated {
 		margin-top: 1rem;
 	}
 
