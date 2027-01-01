@@ -24,9 +24,10 @@ const clamp = (v: number) => Math.min(1, Math.max(0, v));
 /**
  * Leads to the start of a path with points every `step` px. All distances are those of the line itself,
  * so close parts are longer on screen. They are negative and end at 0, where the path starts.
+ * With a `closeness` below 1 the line stays thinner, in a narrow window it couldn't take the bends otherwise.
  */
-export function createSwirl(path: Omit<TrackPoint, 'scale'>[], step: number, toPage: (x: number, y: number) => { x: number; y: number }) {
-	const way = [...WAY.map(({ x, y, scale }) => ({ ...toPage(x, y), depth: Math.log(scale) })), { ...path[0], depth: 0 }];
+export function createSwirl(path: Omit<TrackPoint, 'scale'>[], step: number, closeness: number, toPage: (x: number, y: number) => { x: number; y: number }) {
+	const way = [...WAY.map(({ x, y, scale }) => ({ ...toPage(x, y), depth: Math.log(1 + (scale - 1) * closeness) })), { ...path[0], depth: 0 }];
 	// Arrives in the direction of the path
 	const last = way[way.length - 1];
 	const next = { x: last.x + path[0].cos * 300, y: last.y + path[0].sin * 300, depth: 0 };
