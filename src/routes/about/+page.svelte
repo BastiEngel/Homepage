@@ -1,42 +1,50 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import { about, responsive, site } from '$lib/content';
 </script>
 
+{#snippet section(title: string, content: Snippet, open = false)}
+	<details {open}>
+		<summary class="text-text text-lg font-bold lg:text-xl">{title}</summary>
+		<div class="pt-3 pb-8">{@render content()}</div>
+	</details>
+{/snippet}
+
 <Nav />
 
 <main class="scaled relative z-[6] mx-auto max-w-5xl px-6 pt-28 pb-24 md:px-12 lg:pt-36">
-	<header class="intro">
-		<img {...responsive(about.tile, '(min-width: 1024px) 480px, 100vw')} alt={site.name} class="portrait" />
-		<div>
-			<h1 class="text-text headline">{about.headline}</h1>
-			<p class="text-text-muted mt-2 text-sm">{about.fields}</p>
-			<p class="text-text mt-8 whitespace-pre-line text-base lg:text-lg">{about.text}</p>
-		</div>
-	</header>
+	<img {...responsive(about.tile, '(min-width: 768px) 400px, 100vw')} alt={site.name} class="portrait" />
 
-	{#each about.lists as list}
-		<section class="list">
-			<h2 class="text-text text-base font-bold lg:text-lg">{list.title}</h2>
-			<ul>
-				{#each list.items as item}
-					<li class:dated={item.when}>
-						{#if item.when}<span class="text-text-muted text-sm">{item.when}</span>{/if}
-						<div>
-							<p class="text-text text-base font-bold">{item.what}</p>
-							{#if item.where}<p class="text-text text-base">{item.where}</p>{/if}
-							{#if item.note}<p class="text-text-muted text-sm">{item.note}</p>{/if}
-						</div>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/each}
+	<div>
+		<h1 class="text-text headline">{about.headline}</h1>
+		<p class="text-text-muted mt-2 mb-8 text-sm">{about.fields}</p>
 
-	<section class="list">
-		<h2 class="text-text text-base font-bold lg:text-lg">contact</h2>
-		<div>
+		{#snippet profile()}
+			<p class="text-text whitespace-pre-line text-base lg:text-lg">{about.text}</p>
+		{/snippet}
+		{@render section('profile', profile, true)}
+
+		{#each about.lists as list}
+			{#snippet items()}
+				<ul>
+					{#each list.items as item}
+						<li>
+							<span class="text-text-muted text-base">{item.when}</span>
+							<div>
+								<p class="text-text text-base">{item.what}</p>
+								{#if item.where}<p class="text-text-muted text-base">{item.where}</p>{/if}
+								{#if item.note}<p class="text-text-muted text-sm">{item.note}</p>{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/snippet}
+			{@render section(list.title, items)}
+		{/each}
+
+		{#snippet contact()}
 			<p class="text-text text-base lg:text-lg">{about.lookingFor}</p>
 			<div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
 				<a href="mailto:{site.email}" class="back-pill">{site.email}</a>
@@ -44,8 +52,9 @@
 					<a href={link.url} target="_blank" rel="noopener noreferrer" class="text-text text-sm underline">{link.name}</a>
 				{/each}
 			</div>
-		</div>
-	</section>
+		{/snippet}
+		{@render section('contact', contact, true)}
+	</div>
 </main>
 
 <Footer />
@@ -53,9 +62,6 @@
 <style>
 	.scaled {
 		zoom: var(--project-scale);
-	}
-
-	.intro {
 		display: grid;
 		gap: 2rem;
 	}
@@ -74,40 +80,61 @@
 		line-height: 1.2;
 	}
 
-	.list {
-		display: grid;
-		gap: 1rem;
-		margin-top: 3rem;
-		padding-top: 1.5rem;
+	details {
 		border-top: 1px solid var(--color-border);
 	}
 
+	summary {
+		display: flex;
+		justify-content: space-between;
+		padding: 0.75rem 0;
+		cursor: pointer;
+		list-style: none;
+		transition: opacity 0.2s;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	summary::after {
+		content: '+';
+		font-weight: 400;
+	}
+
+	details[open] > summary::after {
+		content: '–';
+	}
+
+	summary:hover {
+		opacity: 0.6;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 6.5rem 1fr;
+		gap: 1rem;
+	}
+
 	li + li {
-		margin-top: 1.25rem;
+		margin-top: 1rem;
 	}
 
 	@media (min-width: 768px) {
-		.headline {
-			font-size: 52.358px;
-		}
-
-		.list {
-			grid-template-columns: 1fr 3fr;
-			gap: 3rem;
-		}
-
-		.dated {
-			display: grid;
-			grid-template-columns: 1fr 2fr;
-			gap: 1.5rem;
-		}
-	}
-
-	@media (min-width: 1024px) {
-		.intro {
-			grid-template-columns: 1fr 1.28fr;
+		.scaled {
+			grid-template-columns: 1fr 1.6fr;
 			gap: 4rem;
 			align-items: start;
+		}
+
+		/* Stays in sight next to the open sections */
+		.portrait {
+			position: sticky;
+			top: 9rem;
+		}
+
+		.headline {
+			font-size: 52.358px;
 		}
 	}
 </style>

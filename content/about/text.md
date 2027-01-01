@@ -11,23 +11,33 @@ looking-for: I am looking for a job in product design, social design or particip
 lists:
   - title: education
     items:
-      - when: since [BELEG FEHLT]
+      - when: since 2024
         what: Master Design Futures
         where: Folkwang University of Arts, Essen
         note: "Master thesis in progress: Blockkumpel*innen"
-      - when: winter 2025/26 and summer 2026
-        what: Social Design, semesters abroad
+      - when: 2025/26
+        what: Social Design, two semesters
         where: University of Applied Arts Vienna
-      - when: "[BELEG FEHLT] – 2024"
+      - when: 2021–2024
         what: Bachelor Product Design
         where: HBK Braunschweig
-      - when: winter 2022/23
+      - when: 2023/24
         what: Semester abroad
         where: Kyoto Seika University, Japan
-      - when: "[BELEG FEHLT]"
+        note: Product design, traditional crafts, social design
+      - when: 2020–2021
+        what: Studies in environmental engineering
+        where: TU Braunschweig
+      - when: 2017–2019
         what: Apprenticeship as a carpenter
-        where: Tischlerei Di drei, Braunschweig
-        note: Carpentry, model making, cartwright work
+        where: Tischlerei Die Drei, Braunschweig
+        note: Furniture, model making, cartwright work, solid wood
+  - title: scholarships
+    items:
+      - when: "2025"
+        what: Deutschlandstipendium
+      - when: "2022"
+        what: Deutschlandstipendium
   - title: exhibitions and residencies
     items:
       - when: "2026"
@@ -38,18 +48,26 @@ lists:
         where: SBYD (Sustainability by Design)
       - when: "[BELEG FEHLT]"
         what: Ecodesign award, nominee
-      - when: "[BELEG FEHLT]"
+      - when: "2022"
         what: Deutschlandstipendium exhibition
         where: HBK Braunschweig
   - title: work
     items:
-      - when: "[BELEG FEHLT]"
-        what: Bankraum, workshop for students
+      - when: 2021–2023
+        what: Tutor in the model making workshop (Bankraum)
         where: HBK Braunschweig
         note: Supervision, advice, maintenance and new purchases
+      - when: 2015–2024
+        what: Climbing coach
+        where: German Alpine Club, Braunschweig
   - title: skills
     items:
-      - what: "[BELEG FEHLT]"
+      - when: software
+        what: Rhino, Fusion 360, Blender, Adobe InDesign
+      - when: basics
+        what: Adobe Illustrator, Adobe Photoshop, Grasshopper
+      - when: workshop
+        what: 3D printing, woodworking, model making
 ---
 
 Hey, I’m Bastian. I finished my Bachelor’s studies in Product Design at HBK Braunschweig and am currently pursuing a Master’s degree in Design Futures at Folkwang University of Arts in Essen.
