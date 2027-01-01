@@ -73,10 +73,10 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 	text('↑↑', (COLUMN[3] + RIGHT) / 2, 5, 9, 'center');
 
 	fill(LEFT, 15, RIGHT - LEFT, 6);
-	fill(COLUMN[2], 15, RIGHT - COLUMN[2], 6, SIGNAL);
+	if (!project.page) fill(COLUMN[2], 15, RIGHT - COLUMN[2], 6, SIGNAL);
 	ctx.fillStyle = PAPER;
 	text(project.category ?? '', MARGIN, 16.6, 4);
-	text(project.page ? 'See the page' : 'Coming soon', (COLUMN[2] + RIGHT) / 2, 16.3, 5, 'center');
+	if (!project.page) text('Coming soon', (COLUMN[2] + RIGHT) / 2, 16.3, 5, 'center');
 	ctx.fillStyle = INK;
 
 	// Small, the text needs the space. Long ones get narrower

@@ -24,6 +24,8 @@
 	const SCROLL_TO_CLOSE = 40;
 	// So often the scene is built again when the graphics card has dropped it
 	const ATTEMPTS = 3;
+	// The coat turns around once when it is dragged this far, in pixels
+	const DRAG_AROUND = 600;
 
 	let spacerEl: HTMLDivElement;
 	let stageEl: HTMLDivElement;
@@ -61,6 +63,8 @@
 	const SCANS = ['skinned', 'skinned-2'];
 	let shown = $state(-1);
 	let scanning = $state(false);
+	// On the way from an open box to the page of its project
+	let entering = false;
 	const scan = $derived(SCANS.includes(entries[shown]?.project.id));
 	// The other box of a project that has two, they are named 1/2 and 2/2
 	const series = (name = '') => name.match(/^(.+) \d\/\d$/)?.[1];
@@ -81,7 +85,7 @@
 	}
 
 	function updateScroll(jump = false) {
-		if (opening >= 0 && !entries[opening].page && Math.abs(scrolled() - openedAt) > SCROLL_TO_CLOSE) {
+		if (opening >= 0 && !entries[opening].page && !entering && Math.abs(scrolled() - openedAt) > SCROLL_TO_CLOSE) {
 			close();
 			// Going back would also jump back to where the box was opened
 			replaceState('', { closed: true });
@@ -125,13 +129,30 @@
 	function close(jump = false) {
 		opening = -1;
 		runs++;
-		opened = away = scanning = false;
+		opened = away = scanning = entering = false;
+		dragged = undefined;
 		stairs?.close(jump);
 	}
 
 	function leave() {
 		close();
 		if (route.state.box !== undefined) history.back();
+	}
+
+	// Into the picture of an open box, like the other projects that do it right away
+	async function enter(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || !stairs || !projectPage) return;
+		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		event.preventDefault();
+		if (entering) return;
+		const id = projectPage;
+		const run = runs;
+		entering = true;
+		away = false;
+		const video = await stairs.enter();
+		if (run !== runs) return;
+		if (video) handOver(id, video);
+		location.assign(`${base}/projects/${id}`);
 	}
 
 	// Back and forward in the browser
@@ -156,6 +177,19 @@
 		stairs?.scan(on);
 	}
 
+	let dragged = $state<{ x: number; time: number }>();
+
+	function onPointerDown(event: PointerEvent) {
+		if (!scanning || !event.isPrimary) return;
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		dragged = { x: event.clientX, time: event.timeStamp };
+	}
+
+	function drop() {
+		if (dragged) stairs?.drop();
+		dragged = undefined;
+	}
+
 	// The camera moves over while this box closes
 	function goTo(index: number) {
 		close();
@@ -170,6 +204,12 @@
 	}
 
 	function onPointerMove(event: PointerEvent) {
+		if (dragged && event.isPrimary) {
+			const { x, time } = dragged;
+			dragged = { x: event.clientX, time: event.timeStamp };
+			stairs?.drag(((event.clientX - x) / DRAG_AROUND) * Math.PI * 2, (event.timeStamp - time) / 1000);
+			return;
+		}
 		if (event.pointerType === 'touch' || !stairs || opening >= 0) return;
 		const index = stairs.pick(event.clientX, event.clientY);
 		pointing = index >= 0;
@@ -184,14 +224,15 @@
 	}
 
 	function onClick(event: MouseEvent) {
-		if (scanning) return look(false);
+		// Only the button leads back from the scan, so that it can be turned
+		if (scanning || entering) return;
 		if (opened) return leave();
 		const index = stairs?.pick(event.clientX, event.clientY) ?? -1;
 		if (index >= 0) open(index);
 	}
 
 	function onKey({ key }: KeyboardEvent) {
-		if (key !== 'Escape' || opening < 0) return;
+		if (key !== 'Escape' || opening < 0 || entering) return;
 		if (scanning) look(false);
 		else leave();
 	}
@@ -277,7 +318,7 @@
 			if (page) return location.assign(href(page));
 			opening = -1;
 			runs++;
-			opened = away = scanning = false;
+			opened = away = scanning = entering = false;
 			if (attempt >= ATTEMPTS) return fail();
 			// A lost canvas can't be used again
 			attempt++;
@@ -316,15 +357,20 @@
 				bind:this={canvasEl}
 				class:ready
 				class:pointing
+				class:scanning
+				class:dragged
 				aria-hidden="true"
+				onpointerdown={onPointerDown}
 				onpointermove={onPointerMove}
+				onpointerup={drop}
+				onpointercancel={drop}
 				onpointerleave={onPointerLeave}
 				onclick={onClick}
 			></canvas>
 		{/key}
 		<!-- Browsers put a plain color behind their bars if the 3D view was fixed or sticky, so the page stays where it is on phones -->
 		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-		<div bind:this={scrollerEl} class="scroller" class:failed aria-hidden="true" onscroll={() => updateScroll()} onclick={onClick}>
+		<div bind:this={scrollerEl} class="scroller" class:failed class:scanning aria-hidden="true" onscroll={() => updateScroll()} onclick={onClick} onpointerdown={onPointerDown} onpointermove={(event) => dragged && onPointerMove(event)} onpointerup={drop} onpointercancel={drop}>
 			<div></div>
 		</div>
 		<!-- The part that is always in sight -->
@@ -359,11 +405,11 @@
 					{/if}
 				{/if}
 				{#if projectPage && !scanning}
-					<a class="back-pill back-to-archive" href="{base}/projects/{projectPage}" data-sveltekit-reload>view project</a>
+					<a class="back-pill back-to-archive" href="{base}/projects/{projectPage}" data-sveltekit-reload onclick={enter}>go to project website</a>
 				{/if}
 				{#if website}
 					<a class="back-pill back-to-archive" href={website} target="_blank" rel="noopener">
-						visit website <span aria-hidden="true">↗</span>
+						{projectPage ? new URL(website).hostname : 'visit website'} <span aria-hidden="true">↗</span>
 					</a>
 				{/if}
 			</div>
@@ -476,6 +522,19 @@
 
 	canvas.pointing {
 		cursor: pointer;
+	}
+
+	canvas.scanning {
+		cursor: grab;
+	}
+
+	canvas.dragged {
+		cursor: grabbing;
+	}
+
+	/* A finger turns the coat and doesn't scroll */
+	.scroller.scanning {
+		touch-action: none;
 	}
 
 	.view {

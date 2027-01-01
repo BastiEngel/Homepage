@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Box, Project } from '$lib/types';
 import { BEHIND, BOX } from './eurobox';
-import { FOV, STEP, createFilledBox, type BoxSources, type Orbit, type Reading } from './filled-box';
+import { ENTER, FOV, STEP, createFilledBox, type BoxSources, type Orbit, type Reading } from './filled-box';
 import { phase } from './flight';
 import { PROFILE, createLightPath, type LightPath } from './light-path';
 import { createLightRoom, type LightRoom } from './light-room';
@@ -43,6 +43,10 @@ const SHARPNESS = { touch: 1.5, else: 2 };
 const SLOW = { frames: 30, time: 1 / 27, ratios: [1.5, 1.15] };
 // So fast the coat comes back to be looked at, compared to how it left
 const RETURN = 1.8;
+// So much faster goes what is left of the opening when the page is called before
+const HASTE = 4;
+// The coat goes on for a moment when it is let go
+const SWING = 3;
 const LAMPS = 3;
 const AROUND = -0.42;
 const TIP = 0.3;
@@ -235,7 +239,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 	let last = 0;
 	let runs = 0;
 	let closed: (() => void) | undefined;
-	let opening: { index: number; time: number; closing: boolean; clock: number; scan: boolean; done?: (video?: HTMLVideoElement) => void } | undefined;
+	let opening: { index: number; time: number; closing: boolean; clock: number; scan: boolean; enter?: number; done?: (video?: HTMLVideoElement) => void; entered?: (video?: HTMLVideoElement) => void } | undefined;
+
+	// How far the coat is turned by hand
+	const spin = { angle: 0, speed: 0, held: false };
 
 	let slow = 0;
 	const ratios = SLOW.ratios.filter((ratio) => ratio < renderer.getPixelRatio());
@@ -312,9 +319,15 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		if (opening) {
 			const box = boxes[opening.index];
 			const hold = opening.scan ? box.hold() : undefined;
-			opening.clock += dt;
+			if (!spin.held) opening.clock += dt;
+			if (!spin.held) spin.angle += spin.speed * dt;
+			spin.speed *= Math.exp(-SWING * dt);
+			box.turnTo(spin.angle);
 			if (opening.closing) opening.time = box.rewind(opening.time, dt);
-			else if (hold === undefined) opening.time += dt;
+			else if (opening.enter !== undefined) {
+				if (opening.time < box.arrival()) opening.time += dt * HASTE;
+				else box.enter((opening.enter += dt));
+			} else if (hold === undefined) opening.time += dt;
 			else opening.time = opening.time > hold ? Math.max(hold, opening.time - dt * RETURN) : Math.min(hold, opening.time + dt);
 			moving = true;
 			if (opening.time <= 0) {
@@ -409,8 +422,15 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 		if (shadows) renderer.shadowMap.needsUpdate = true;
 		renderer.render(scene, camera);
 		if (opening && !opening.closing && !opening.scan) {
-			const { arrival, film, reading } = boxes[opening.index];
-			if (opening.time > arrival() + 0.15) {
+			const { arrival, film, pause, reading } = boxes[opening.index];
+			if (opening.enter !== undefined) {
+				if (opening.enter > ENTER + 0.1) {
+					opening.entered?.(film());
+					last = 0;
+					return;
+				}
+			} else if (opening.time > arrival() + 0.15) {
+				if (boxes[opening.index].stay) pause();
 				opening.done?.(film());
 				opening.done = undefined;
 				last = 0;
@@ -672,11 +692,31 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			if (run !== runs) return;
 			hovered = -1;
 			reveal(box, true);
+			Object.assign(spin, { angle: 0, speed: 0, held: false });
 			return new Promise<HTMLVideoElement | undefined>((done) => {
 				opening = { index, time: 0, clock: 0, closing: false, scan: false, done };
 				box.play();
 				wake();
 			});
+		},
+		/** From above the open box into the picture, as the other projects do it right away. Returns the video if it's playing there. */
+		enter() {
+			return new Promise<HTMLVideoElement | undefined>((entered) => {
+				if (!opening || opening.closing) return entered(undefined);
+				Object.assign(opening, { enter: 0, scan: false, entered });
+				boxes[opening.index].play();
+				wake();
+			});
+		},
+		/** Turns the coat by this angle while it is held. */
+		drag(angle: number, seconds: number) {
+			spin.held = true;
+			spin.angle += angle;
+			spin.speed = lerp(spin.speed, angle / Math.max(0.004, seconds), 0.4);
+			wake();
+		},
+		drop() {
+			spin.held = false;
 		},
 		/** The coat of the open box comes back and keeps turning until it is sent away again. */
 		scan(on: boolean) {
@@ -697,6 +737,10 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			opening.time = Math.min(opening.time, box.arrival());
 			opening.closing = true;
 			opening.scan = false;
+			spin.held = false;
+			opening.entered?.();
+			opening.enter = undefined;
+			box.enter(0);
 			if (jump) opening.time = 0;
 			wake();
 		},

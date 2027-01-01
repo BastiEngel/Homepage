@@ -34,6 +34,8 @@ const START = 0.85;
 const GAP = 0.062;
 // Into the box at the end, starts before the camera is all the way up so that it never stands still
 const DIVE = 2;
+// The same from above an open box that has stopped there
+export const ENTER = 1.7;
 // Rises, unfolds, turns around once and leaves
 const UNFOLD_FLIGHT = 7.8;
 const UNFOLD_LEAVE = 6.5;
@@ -49,7 +51,7 @@ const UNFOLD_BACK = { sheet: 0.5, coat: 1.6 };
 // The sheet with the text follows the last object out of the box and stops in front of the camera, up to this size in pixels
 const SHEET = { width: 0.86, rise: 2.1, largest: 380 };
 // In portrait the box is as wide as the screen and the sheet below it takes the rest, at least a part of the height is left for it.
-// Phones have no buttons, only a link if there is a website. The sheet is as wide as the picture there, which begins at `top`
+// Phones have no buttons, only a link if there is a page or a website. The sheet is as wide as the picture there, which begins at `top`
 const STACK = { gap: 12, buttons: 58, larger: 112, phone: 720, box: 0.62, top: 68 };
 
 type Filling = Item[] | { items: Item[]; neighbours: Neighbour[] };
@@ -102,7 +104,7 @@ const whirl = (time: number) => {
 export interface BoxSources {
 	poster?: string;
 	video?: string;
-	/** Without a project page the camera stays above the open box. */
+	/** The camera stays above the open box until it is sent into the picture. */
 	stay?: boolean;
 }
 
@@ -157,6 +159,10 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	// Where a coat was when it was called back
 	let recalled: (Pose & { time: number; bright: number }) | undefined;
 	let glare = 1;
+	// How far somebody has turned the coat
+	let turned = 0;
+	// Seconds since the camera was sent into the picture
+	let entered = 0;
 
 	// The picture of the project page lies on the floor of the box
 	let photo = new THREE.Texture();
@@ -222,7 +228,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	/** In portrait: how high the box is, how large the picture in it and how much is left for the sheet, all in pixels. */
 	function stack(width: number, height: number) {
 		const phone = width < STACK.phone;
-		const buttons = !phone ? STACK.larger : 'website' in project ? STACK.buttons : 0;
+		const buttons = !phone ? STACK.larger : 'website' in project || 'page' in project ? STACK.buttons : 0;
 		const free = height - NAV - buttons - STACK.gap * 3;
 		const shape = BOX.depth / BOX.width;
 		const wide = Math.min(width, (free * STACK.box) / shape);
@@ -343,6 +349,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 				() => {}
 			);
 		},
+		pause: () => video?.pause(),
 		stop() {
 			playing = false;
 			video?.pause();
@@ -359,7 +366,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		placeCamera(camera: THREE.PerspectiveCamera, { around, down, distance, target }: Orbit, time: number, width: number, height: number, bar = 0) {
 			const half = Math.tan((FOV * Math.PI) / 360) * camera.aspect;
 			const rise = unfolds ? phase(time, 0.3, 2.6) : phase(time, 0.3, arrival - (stay ? 1.8 : 1.1), 1.1);
-			const dive = stay ? 0 : unfolds ? phase(time, arrival - 1.15, arrival) : phase(time, arrival - DIVE, arrival, 1.1);
+			const dive = stay ? phase(entered, 0, ENTER, 1.1) : unfolds ? phase(time, arrival - 1.15, arrival) : phase(time, arrival - DIVE, arrival, 1.1);
 			const pixel = whole.x / width;
 			const end = ((height - whole.y / pixel) / 2 - NAV) * pixel;
 
@@ -407,9 +414,9 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					sheetClose.z = ((lower + (phone ? up : 0)) / size) * SHEET.width;
 					if (phone && camera.view) {
 						// Only the picture moves, from further down the wall of the box would cover the photo
-						camera.view.offsetY = up * moved - bar;
+						camera.view.offsetY = up * moved * (1 - dive) - bar;
 						camera.updateProjectionMatrix();
-					} else camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * moved;
+					} else camera.position.z += up * ((2 * top * (above - BOX.height)) / height) * moved * (1 - dive);
 				}
 				Object.assign(shown, {
 					left: width / 2 + (beneath ? 0 : aside) - size / 2,
@@ -420,6 +427,16 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			}
 			return rise;
 		},
+
+		/** So many seconds on the way from above the box into the picture, which the page shows then. */
+		enter(seconds: number) {
+			// Its shader was made for an opaque sheet and would never fade
+			if (!entered && seconds) sheet.material.needsUpdate = true;
+			entered = seconds;
+		},
+
+		/** Turns the coat to this angle, in addition to its own movement. */
+		turnTo: (angle: number) => (turned = angle),
 
 		/** When a coat hangs above the box, there it can go on turning. */
 		hold: () => (unfolds ? starts[0] + UNFOLD_LEAVE : undefined),
@@ -456,7 +473,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 					// The camera is higher above it on narrow screens
 					const closer = UNFOLD_CLOSER / Math.min(1, camera.aspect);
 					const aside = out ** 6 * 620;
-					const around = whirl(turning) + Math.max(0, leave) * 1.2;
+					const around = whirl(turning) + turned + Math.max(0, leave) * 1.2;
 					const lift = soar(since);
 					object.position.set(
 						at.x * (1 - lift) + away.x * aside,
@@ -494,13 +511,15 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			if (read) {
 				// Even in the picture and not in the room, otherwise it would shoot up right in front of the camera
 				const deep = eye.y - sheetRest.y;
-				const far = 1 / lerp(1 / deep, 1 / sheetClose.y, read);
+				// Past the camera on the way into the picture
+				const near = 1 + phase(entered, 0, 0.7, 1) * 0.6;
+				const far = 1 / lerp(1 / deep, near / sheetClose.y, read);
 				// Straight up at first because of the walls, like the objects
 				const bend = read ** 1.5;
 				sheet.position.set(
-					eye.x + far * lerp((sheetRest.x - eye.x) / deep, sheetClose.x / sheetClose.y, bend),
+					eye.x + far * lerp((sheetRest.x - eye.x) / deep, (sheetClose.x * near) / sheetClose.y, bend),
 					eye.y - far,
-					eye.z + far * lerp((sheetRest.z - eye.z) / deep, sheetClose.z / sheetClose.y, bend)
+					eye.z + far * lerp((sheetRest.z - eye.z) / deep, (sheetClose.z * near) / sheetClose.y, bend)
 				);
 			}
 			// Leans into the curve and comes to rest flat
@@ -508,11 +527,13 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 			sheet.rotation.set(-Math.PI / 2 + sway * 0.22, sway * 0.28, -0.06 * (1 - read) - sway * 0.12);
 			// Otherwise the glow of the tube beside the box would be on top of it
 			sheet.material.transparent = read > 0;
+			sheet.material.opacity = 1 - phase(entered, 0, 0.5, 1);
 			// The camera ends so deep in the box that a wall would cut through it, the things are gone by then
 			sheet.material.depthTest = read < 0.35;
-			paper.visible = !stay && time > arrival - 0.55;
-			page.opacity = phase(time, arrival - 0.4, arrival);
-			if (!stay) crop(phase(time, arrival - 0.55, arrival - 0.05));
+			const left = stay ? ENTER - entered : arrival - time;
+			paper.visible = left < 0.55;
+			page.opacity = phase(-left, -0.4, 0);
+			crop(phase(-left, -0.55, -0.05));
 			// On top of everything while the box around it disappears
 			print.transparent = paper.visible;
 			print.depthTest = !paper.visible;

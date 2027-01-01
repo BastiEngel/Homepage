@@ -18,14 +18,16 @@ export const newestFirst: Entry[] = [...boxed]
 
 export function archiveBoxes(entries: Entry[]): ArchiveBox[] {
 	return entries.map(({ project, page }, i) => {
-		const isVideo = page?.coverType === 'video';
-		const poster = isVideo ? page?.tile : (page?.cover ?? project.tile);
+		// The box of a project with its own things leads to the page as well, only later
+		const goal = page ?? projects.find(({ id }) => 'page' in project && id === project.page);
+		const isVideo = goal?.coverType === 'video';
+		const poster = isVideo ? goal?.tile : (goal?.cover ?? project.tile);
 		return {
 			project,
 			number: entries.length - i,
 			sources: {
 				poster: poster && largest(poster),
-				video: isVideo ? base + page?.cover : undefined,
+				video: isVideo ? base + goal?.cover : undefined,
 				stay: !page
 			}
 		};
