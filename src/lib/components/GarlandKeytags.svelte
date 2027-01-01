@@ -5,15 +5,20 @@
 	import { lineWidth, phoneScale } from '$lib/utils/garlandPath';
 	import { addTicker, removeTicker, FULL_RATE } from '$lib/utils/sharedTicker';
 	import type { Stage } from '$lib/keytags/stage';
+	import { createSlide, type Rail } from '$lib/keytags/slide';
 	import GarlandTag from './GarlandTag.svelte';
 
 	interface Props {
 		sections: Project[];
 		points: GarlandPoint[];
 		viewportWidth?: number;
+		rail?: Rail;
+		/** The keys slide in along the line as soon as it is `laid` */
+		intro?: boolean;
+		laid?: boolean;
 	}
 
-	let { sections, points, viewportWidth = 1440 }: Props = $props();
+	let { sections, points, viewportWidth = 1440, rail, intro = false, laid = true }: Props = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let buttons: HTMLButtonElement[] = $state([]);
@@ -21,6 +26,11 @@
 	// Without WebGL the photographed keytags hang on the line
 	let fallback = $state(false);
 	let hovered = -1;
+	// svelte-ignore state_referenced_locally
+	let sliding = $state(intro);
+	let slide: ReturnType<typeof createSlide> | undefined;
+	// They still swing from the slide, settling would stop them at once
+	let arrived = false;
 
 	// Between neighbours halfway down in blocks, more than their width of 19 fans them out
 	const DISTANCE = 20.2;
@@ -45,6 +55,8 @@
 		const right = Math.min(viewportWidth, Math.ceil(Math.max(...xs) + spare));
 		const top = Math.max(0, Math.floor(Math.min(...points.map((p) => p.y)) - line * 2));
 		const bottom = Math.ceil(Math.max(...ends.map((p) => p.y)) + 14 * cell);
+		// On their way in they come from the upper edge of the window
+		if (sliding) return { left: 0, top: 0, width: viewportWidth, height: bottom };
 		return { left, top, width: right - left, height: bottom - top };
 	});
 
@@ -62,16 +74,36 @@
 	$effect(() => {
 		if (!stage || !points.length) return;
 		stage.resize(area.width, area.height);
-		points.slice(0, sections.length).forEach((point, i) => {
-			const x = point.x - area.left;
-			const y = point.y - area.top;
-			// The ring lies on the upper edge of the line. All tags hang straight down, they fan out by leaning on each other
-			stage!.place(i, x, y - line / 2, 0, cell);
-			stage!.maskLine(i, x, y, (-(point.angle ?? 0) * Math.PI) / 180, 20 * cell, line - 0.5);
-		});
-		stage.settle(Math.min(DISTANCE, distanceThatFits));
+		stage.space(Math.min(DISTANCE, distanceThatFits));
+		if (sliding) {
+			// A new path in the meantime starts them again only if they are not on their way yet
+			if (rail && !slide?.started()) slide = createSlide(rail, points.slice(0, sections.length), cell, 80 * cell);
+			slideOn(0);
+			return;
+		}
+		points.slice(0, sections.length).forEach((point, i) => hang(i, point.x, point.y, ((point.angle ?? 0) * Math.PI) / 180));
+		if (!arrived) stage.settle();
+		arrived = false;
 		draw(0);
 	});
+
+	function hang(i: number, pageX: number, pageY: number, angle: number) {
+		const x = pageX - area.left;
+		const y = pageY - area.top;
+		// The ring lies on the upper edge of the line. All tags hang straight down, they fan out by leaning on each other
+		stage!.place(i, x, y - line / 2, 0, cell);
+		stage!.maskLine(i, x, y, -angle, 20 * cell, line - 0.5);
+	}
+
+	function slideOn(seconds: number) {
+		slide?.update(seconds, (i, { x, y, angle }, vx, vy) => {
+			hang(i, x, y, angle);
+			stage!.jolt(i, vx, vy);
+		});
+		if (!slide?.done()) return;
+		arrived = true;
+		sliding = false;
+	}
 
 	function draw(seconds: number) {
 		stage?.draw(seconds, hovered);
@@ -92,6 +124,7 @@
 		const onTick = (_: number, dt: number) => {
 			// Keys that are scrolled out of the window don't need to swing
 			if (!visible) return;
+			if (sliding && laid) slideOn(dt / 1000);
 			draw(dt / 1000);
 		};
 

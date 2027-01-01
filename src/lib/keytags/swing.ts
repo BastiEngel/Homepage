@@ -115,6 +115,13 @@ export function createSwing({ ringLength, keyRest, breeze: strength = 1, phase =
 			tag.vx = Math.min(Math.max(tag.vx + speed, -MAX_SPEED), MAX_SPEED);
 			yawSpeed = Math.min(Math.max(yawSpeed + turn, -MAX_TURN), MAX_TURN);
 		},
+		/** The line under the ring changes its speed, everything on it lags behind. */
+		jolt(vx: number, vy: number) {
+			for (const m of moving) {
+				m.vx -= vx;
+				m.vy -= vy;
+			}
+		},
 		/** Position and speed of the place on the tag that is `along` cells below the ring. */
 		point(along: number) {
 			const t = along / TAG_LENGTH;

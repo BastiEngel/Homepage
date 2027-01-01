@@ -280,7 +280,7 @@ export function sampleFanPoints(
 		const angle = Math.atan2(ptB.y - ptA.y, ptB.x - ptA.x) * (180 / Math.PI);
 
 		const fanAngle = startAngle - i * fanStep;
-		points.push({ x: pt.x, y: pt.y, angle, fanAngle });
+		points.push({ x: pt.x, y: pt.y, angle, fanAngle, distance: dist });
 	}
 
 	return points;

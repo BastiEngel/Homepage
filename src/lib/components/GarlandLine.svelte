@@ -4,14 +4,20 @@
 	import { DESIGN_WIDTH, makeReveal, measureSegs, parseCubics, revealTipY, type Measured } from '$lib/utils/fitPath';
 	import { createGlassLine, LOOKS } from '$lib/utils/glassLine';
 	import { site } from '$lib/content';
+	import { createSwirl, type Swirl, type TrackPoint } from '$lib/utils/swirl';
+	import type { Rail } from '$lib/keytags/slide';
 	import type { GarlandPoint } from '$lib/types';
 
 	interface Props {
-		onpoints?: (points: GarlandPoint[]) => void;
+		onpoints?: (points: GarlandPoint[], rail: Rail) => void;
 		featuredCount?: number;
+		/** The line flies in out of the camera first */
+		intro?: boolean;
+		/** The line reached the place where the keys hang */
+		onlaid?: () => void;
 	}
 
-	let { onpoints, featuredCount = 3 }: Props = $props();
+	let { onpoints, featuredCount = 3, intro = false, onlaid }: Props = $props();
 
 	// ── Module-level cache ────────────────────────────────────────────────────
 	// Survives component unmount/remount across SvelteKit navigations.
@@ -74,6 +80,13 @@
 	let pathLUTTotal = 0;
 	// The table once more, tells the glass line about a new path
 	let currentLUT: LUTEntry[] = $state.raw([]);
+
+	// Only while the line flies in
+	let swirl: Swirl | null = null;
+	let introTime = 0;
+	let introDone = !intro;
+	// Distance from the start to the last key
+	let keysEnd = 0;
 
 	// Character layout in CSS pixels
 	let charCumWidths: number[] = [];
@@ -183,17 +196,20 @@
 	}
 
 	function lutPoint(dist: number) {
-		if (pathLUT.length === 0) return { x: 0, y: 0, cos: 1, sin: 0 };
-		const t = dist / pathLUTStep;
-		const i = Math.min(Math.floor(t), pathLUT.length - 2);
+		const lut: (LUTEntry & Partial<TrackPoint>)[] = swirl?.points ?? pathLUT;
+		if (lut.length === 0) return { x: 0, y: 0, cos: 1, sin: 0, scale: 1 };
+		const t = (dist - (swirl?.start ?? 0)) / pathLUTStep;
+		const i = Math.max(0, Math.min(Math.floor(t), lut.length - 2));
 		const frac = t - i;
-		const a = pathLUT[i];
-		const b = pathLUT[i + 1];
+		const a = lut[i];
+		const b = lut[i + 1];
+		const scale = a.scale ?? 1;
 		return {
 			x: a.x + (b.x - a.x) * frac,
 			y: a.y + (b.y - a.y) * frac,
 			cos: a.cos + (b.cos - a.cos) * frac,
-			sin: a.sin + (b.sin - a.sin) * frac
+			sin: a.sin + (b.sin - a.sin) * frac,
+			scale: scale + ((b.scale ?? 1) - scale) * frac
 		};
 	}
 
@@ -354,6 +370,24 @@
 		glassOutdated = true;
 	});
 
+	function reportPoints(line: Measured, heroH: number) {
+		if (!onpoints || featuredCount <= 0) return;
+		const points = sampleFanPoints(line, featuredCount, heroH, pageWidth).map((p) => ({ ...p, y: p.y * yScale + yShift }));
+		keysEnd = points[points.length - 1].distance;
+		const at = (distance: number) => {
+			// Above the window it goes on straight
+			const d = Math.max(0, distance);
+			const [a, b] = [line.at(d), line.at(d + 4)];
+			const [dx, dy] = [(b.x - a.x) / 4, (b.y - a.y) / 4];
+			return {
+				x: a.x + dx * (distance - d),
+				y: (a.y + dy * (distance - d)) * yScale + yShift,
+				angle: Math.atan2(dy * yScale, dx)
+			};
+		};
+		onpoints(points, { at });
+	}
+
 	// Measure path, build LUT, compute fan points after DOM flush
 	$effect(() => {
 		if (!pathElement || !pathD) return;
@@ -373,12 +407,7 @@
 			if (onpoints && featuredCount > 0) {
 				tick().then(() => {
 					if (!pathElement) return;
-					const points = sampleFanPoints(measureSegs(parseCubics(pathD)), featuredCount, hh, pageWidth).map((p) => ({
-						...p,
-						x: p.x,
-						y: p.y * yScale + yShift
-					}));
-					onpoints(points);
+					reportPoints(measureSegs(parseCubics(pathD)), hh);
 				});
 			}
 			return;
@@ -411,20 +440,18 @@
 				if (ctx) buildCharWidths(ctx);
 			}
 
-			if (onpoints && featuredCount > 0) {
-				const points = sampleFanPoints(line, featuredCount, hh, pageWidth).map((p) => ({
-					...p,
-					x: p.x,
-					y: p.y * yScale + yShift
-				}));
-				onpoints(points);
-			}
+			reportPoints(line, hh);
 		});
 	});
 
 	$effect(() => {
 		if (!glass || !currentLUT.length) return;
-		glass.setLines([{ points: currentLUT, step: pathLUTStep }], strokeWidth);
+		// Further down nobody would see it
+		if (!introTime && window.scrollY > window.innerHeight / 2) introDone = true;
+		swirl = introDone
+			? null
+			: createSwirl(currentLUT, pathLUTStep, (x, y) => ({ x: x * pageWidth, y: (y * window.innerHeight - yShift) / yScale }));
+		glass.setLines([swirl ? { points: swirl.points, step: pathLUTStep, start: swirl.start } : { points: currentLUT, step: pathLUTStep }], strokeWidth);
 		glassOutdated = true;
 	});
 
@@ -448,6 +475,7 @@
 		let textStart = 0;
 		let lastWrittenOffset = '';
 		let canvasAccum = 0;
+		let laid = false;
 
 		function loop(now: number) {
 			if (!running) return;
@@ -456,7 +484,8 @@
 			lastTime = now;
 
 			const tl = totalLength;
-			if (tl <= 0) {
+			// The glass may come later than the path, the line must not be there before it flies in
+			if (tl <= 0 || (!introDone && !swirl && !plain)) {
 				rafId = requestAnimationFrame(loop);
 				return;
 			}
@@ -496,9 +525,30 @@
 
 			// Canvas text draw — skip entirely when path not yet visible
 			const revealedLength = tl - currentOffset;
+			// Both ends of the part that is drawn
+			let tail = 0;
+			let head = revealedLength;
+			if (swirl) {
+				introTime += dt;
+				const ends = swirl.at(introTime, revealedLength);
+				({ tail, head } = ends);
+				glassOutdated = true;
+				if (ends.done) {
+					introDone = true;
+					swirl = null;
+					glass?.setLines([{ points: currentLUT, step: pathLUTStep }], strokeWidth);
+				}
+			}
+			if (!laid && (!intro || plain || introDone || head > keysEnd)) {
+				laid = true;
+				onlaid?.();
+			}
+			// The text comes along with the line
+			const shift = head - revealedLength;
+
 			canvasAccum += dt;
 			// ~30fps like the GarlandTag ticker, no visible difference for a slow marquee. Only a moving tip needs every frame
-			if (cachedCtx && revealedLength > 1 && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && (placeBand() || tipMoved || canvasAccum >= 33)) {
+			if (cachedCtx && (revealedLength > 1 || swirl) && pathLUTTotal > 0 && oneRepeatPx > 0 && charCumWidths.length > 0 && (placeBand() || tipMoved || swirl || canvasAccum >= 33)) {
 				const speedPx = pathLUTTotal * 0.00005 * (canvasAccum / 16.667);
 				canvasAccum = 0;
 				textStart = ((textStart - speedPx) % oneRepeatPx + oneRepeatPx) % oneRepeatPx;
@@ -519,21 +569,23 @@
 
 				const charsPerRepeat = Math.round(chars.length / repeatCount);
 				const repeatsNeeded = Math.ceil((revealedLength + textStart) / oneRepeatPx) + 1;
-				outerLoop: for (let r = 0; r < repeatsNeeded; r++) {
-					const repOffset = r * oneRepeatPx - textStart;
+				outerLoop: for (let r = Math.min(0, Math.floor((tail - shift) / oneRepeatPx)); r < repeatsNeeded; r++) {
+					const repOffset = r * oneRepeatPx - textStart + shift;
 					for (let j = 0; j < charsPerRepeat; j++) {
 						const pathDist = repOffset + charCumWidths[j];
-						if (pathDist < 0) continue;
-						if (pathDist > revealedLength || pathDist >= pathLUTTotal) break outerLoop;
+						if (pathDist < tail) continue;
+						if (pathDist > head || pathDist >= pathLUTTotal) break outerLoop;
 						const glyph = glyphs.get(chars[j]);
 						if (!glyph) continue;
-						const { x, y, cos, sin } = lutPoint(pathDist);
-						if (y < viewTopY || y > viewBottomY) continue;
+						const { x, y, cos, sin, scale } = lutPoint(pathDist);
+						const size = dpr * scale;
+						const spare = fontSize * (scale - 1);
+						if (y < viewTopY - spare || y > viewBottomY + spare) continue;
 						// Letters fade in once the line surrounds them completely
-						const inside = (revealedLength - pathDist - glyph.width + 2 * glyphPad) / (fontSize * 0.6);
+						const inside = (head - pathDist - glyph.width + 2 * glyphPad) / (fontSize * 0.6);
 						if (inside <= 0) continue;
-						ctx.globalAlpha = Math.min(1, inside, glass?.visible(pathDist + glyph.width / 2 - glyphPad, revealedLength) ?? 1);
-						ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, x * dpr, (y - bandTop) * dpr);
+						ctx.globalAlpha = Math.min(1, inside, glass?.visible(pathDist + glyph.width / 2 - glyphPad, head, tail) ?? 1);
+						ctx.setTransform(size * cos, size * sin, -size * sin, size * cos, x * dpr, (y - bandTop) * dpr);
 						ctx.drawImage(
 							atlas!,
 							glyph.sx, 0, glyph.width * atlasScale, atlas!.height,
@@ -544,7 +596,7 @@
 			}
 
 			if (glass && glassOutdated && pathLUTTotal > 0) {
-				glass.draw(bandTop, [[0, revealedLength]], dark ? LOOKS.dark : LOOKS.light);
+				glass.draw(bandTop, [[tail, head]], dark ? LOOKS.dark : LOOKS.light);
 				glassOutdated = false;
 			}
 

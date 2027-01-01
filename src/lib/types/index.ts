@@ -124,4 +124,6 @@ export interface GarlandPoint {
 	y: number;
 	angle?: number;
 	fanAngle?: number;
+	/** From the start of the line */
+	distance: number;
 }

@@ -8,14 +8,22 @@
 	import ContactForm from '$lib/components/ContactForm.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import { about, archive, featured } from '$lib/content';
+	import { playsIntro } from '$lib/utils/swirl';
+	import type { Rail } from '$lib/keytags/slide';
 	import type { GarlandPoint } from '$lib/types';
 
 	const sections = [...featured, archive, about];
 
 	let garlandPoints = $state<GarlandPoint[]>([]);
+	let rail: Rail | undefined = $state.raw();
 	let innerWidth = $state(1440);
 
-	function handleGarlandPoints(points: GarlandPoint[]) {
+	// The line flies in first, then the keys slide down on it
+	const intro = playsIntro();
+	let laid = $state(false);
+
+	function handleGarlandPoints(points: GarlandPoint[], line: Rail) {
+		rail = line;
 		garlandPoints = points;
 	}
 </script>
@@ -30,10 +38,12 @@
 	<GarlandLine
 		onpoints={handleGarlandPoints}
 		featuredCount={sections.length}
+		{intro}
+		onlaid={() => (laid = true)}
 	/>
 
 	<!-- Garland tags hanging from the line -->
-	<GarlandKeytags {sections} points={garlandPoints} viewportWidth={innerWidth} />
+	<GarlandKeytags {sections} points={garlandPoints} viewportWidth={innerWidth} {rail} {intro} {laid} />
 
 	<Hero />
 

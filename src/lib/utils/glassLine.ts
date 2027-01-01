@@ -3,10 +3,11 @@
 //
 // The page behind it can't be read by WebGL, it only shines through the transparent body.
 
-export interface GlassPoint { x: number; y: number }
+/** With a `scale` it is closer than the page, so the tube is wider there. */
+export interface GlassPoint { x: number; y: number; scale?: number }
 
-/** Points at equal distances along a line. */
-export interface GlassPath { points: GlassPoint[]; step: number }
+/** Points at equal distances along a line, `start` is the distance of the first one. */
+export interface GlassPath { points: GlassPoint[]; step: number; start?: number }
 
 export interface Look {
 	page: string;
@@ -57,27 +58,30 @@ export function tintedLooks(color: string): { light: Look; dark: Look } {
 const SUBDIVISION = 4;
 // Half the width of the drawn ribbon compared to the tube, leaves room for soft edges
 const SPARE = 1.15;
-const FLOATS = 8;
+const FLOATS = 9;
 
 const VERTEX = `#version 300 es
 layout(location = 0) in vec2 position;
 layout(location = 1) in vec2 normal;
 layout(location = 2) in vec4 place;
+layout(location = 3) in float scale;
 uniform vec2 size;
 uniform float top, yScale, radius;
 // Height of the ripple in tube radii and its phase
 uniform vec2 wave;
 out vec2 vNormal;
 out vec4 vPlace;
+out float vScale;
 void main() {
 	// Any shorter and the inside of its bends would fold
 	float along = place.y / radius * 1.6 - wave.y;
 	vec2 across = normalize(normal + vec2(0.0, cos(along) * 1.6 * wave.x));
-	vec2 p = position + vec2(sin(along) * wave.x * radius, 0.0) + across * place.x * radius;
+	vec2 p = position + vec2(sin(along) * wave.x * radius, 0.0) + across * place.x * radius * scale;
 	p.y = (p.y - top) * yScale;
 	gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
 	vNormal = normal;
 	vPlace = place;
+	vScale = scale;
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -91,6 +95,8 @@ uniform bool crossing, knockout;
 in vec2 vNormal;
 // Across the tube from -1 to 1, along it in px, from the crossing in tube radii, how much it bends
 in vec4 vPlace;
+// How much wider the tube is here
+in float vScale;
 out vec4 color;
 
 float hash(float n) {
@@ -133,7 +139,7 @@ void main() {
 	// Round ends
 	float beyond = max(max(vPlace.y - tip, start - vPlace.y), 0.0) / radius;
 	float r = length(vec2(beyond, across));
-	float cover = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, r);
+	float cover = 1.0 - smoothstep(1.0 - pixel / vScale, 1.0 + pixel / vScale, r);
 	if (cover <= 0.0) discard;
 	// Merged lines show whatever is closest to its middle, so their outlines end where they meet
 	gl_FragDepth = r * 0.5;
@@ -152,7 +158,7 @@ void main() {
 		for (int i = 0; i < 3; i++) {
 			vec2 shift = along * vPlace.z * amount[i] - vNormal * across * 0.3;
 			shift.y *= yScale;
-			parts[i] = texture(below, gl_FragCoord.xy / vec2(textureSize(below, 0)) + shift * radius * vec2(1.0, -1.0) / size);
+			parts[i] = texture(below, gl_FragCoord.xy / vec2(textureSize(below, 0)) + shift * radius * vScale * vec2(1.0, -1.0) / size);
 		}
 		vec3 filled = vec3(parts[0].a, parts[1].a, parts[2].a);
 		back = vec3(parts[0].r, parts[1].g, parts[2].b) + (1.0 - filled) * page;
@@ -189,7 +195,7 @@ void main() {
 	dim *= straight;
 
 	vec3 glass = mix(back, body, mix(density.x, density.y, r * r * r));
-	float rim = bump(1.0 - r, max(0.07, pixel * 1.3));
+	float rim = bump(1.0 - r, max(0.07, pixel / vScale * 1.3));
 	glass = mix(glass, edge, rim * (0.55 + 0.45 * noise(u * 0.23 + x)));
 	glass = glow < 0.0 ? glass * (1.0 + glow * line) : mix(glass, vec3(1.0), line * glow);
 	glass = mix(glass, vec3(0.2, 0.22, 0.34), dim * shade);
@@ -201,11 +207,11 @@ void main() {
 	color = vec4(clamp(glass - (1.0 - alpha) * page, 0.0, 1.0), alpha) * cover;
 }`;
 
-/** Distances from the start of the lower and the upper part, `reach` is how far they overlap in tube radii. */
-interface Crossing { under: number; over: number; reach: number }
+/** Distances from the start of the lower and the upper part, `reach` and `overReach` are how far they overlap in tube radii. */
+interface Crossing { under: number; over: number; reach: number; overReach: number }
 
 /** All places where the line crosses itself. */
-function findCrossings(points: GlassPoint[], step: number) {
+function findCrossings({ points, step, start = 0 }: GlassPath) {
 	const found: Crossing[] = [];
 	for (let i = 0; i < points.length - 1; i++) {
 		const a = points[i], b = points[i + 1];
@@ -222,7 +228,16 @@ function findCrossings(points: GlassPoint[], step: number) {
 			const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
 			const sine = Math.max(Math.abs(cross) / lengths, 0.25);
 			const cosine = Math.abs(ux * vx + uy * vy) / lengths;
-			found.push({ under: (i + t) * step, over: (j + u) * step, reach: (1 + cosine) / sine });
+			const first = { at: start + (i + t) * step, scale: a.scale ?? 1 };
+			const second = { at: start + (j + u) * step, scale: c.scale ?? 1 };
+			// The closer part is on top, in the plane of the page it's the later one
+			const [low, high] = first.scale > second.scale ? [second, first] : [first, second];
+			found.push({
+				under: low.at,
+				over: high.at,
+				reach: (high.scale / low.scale + cosine) / sine,
+				overReach: (low.scale / high.scale + cosine) / sine
+			});
 		}
 	}
 	return found;
@@ -271,9 +286,9 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 		}
 
 		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-		[2, 2, 4].forEach((length, i) => {
+		[[2, 0], [2, 2], [4, 4], [1, 8]].forEach(([length, offset], i) => {
 			gl.enableVertexAttribArray(i);
-			gl.vertexAttribPointer(i, length, gl.FLOAT, false, FLOATS * 4, i * 8);
+			gl.vertexAttribPointer(i, length, gl.FLOAT, false, FLOATS * 4, offset * 4);
 		});
 
 		texture = gl.createTexture();
@@ -308,13 +323,13 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 	canvas.addEventListener('webglcontextrestored', onRestored);
 	setup();
 
-	function addRibbon(data: number[], points: GlassPoint[], step: number) {
+	function addRibbon(data: number[], { points, step, start = 0 }: GlassPath) {
 		const last = points.length - 1;
 		const at = (i: number) => points[Math.max(0, Math.min(last, i))];
-		const add = (x: number, y: number, nx: number, ny: number, s: number, bend: number) => {
+		const add = (x: number, y: number, nx: number, ny: number, s: number, bend: number, scale: number) => {
 			let near = 99;
 			for (const { over } of crossings) if (Math.abs(s - over) < Math.abs(near * radius)) near = (s - over) / radius;
-			for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near, bend);
+			for (const side of [-SPARE, SPARE]) data.push(x, y, nx, ny, side, s, near, bend, scale);
 		};
 		// Tube radius compared to the one of the bend, positive if it turns towards the normal
 		const turn = (i: number) => {
@@ -339,13 +354,14 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 				const dy = slope(a.y, b.y, c.y, d.y);
 				const length = Math.hypot(dx, dy) || 1;
 				const [tx, ty] = [dx / length, dy / length];
-				const s = (i + t) * step;
+				const s = start + (i + t) * step;
+				const scale = (b.scale ?? 1) + ((c.scale ?? 1) - (b.scale ?? 1)) * t;
 				const bend = bends[i] + (bends[i + 1] - bends[i]) * t;
 				const end = radius * SPARE;
 				// Room for the round ends
-				if (!i && !k) add(x - tx * end, y - ty * end, -ty, tx, -end, bend);
-				add(x, y, -ty, tx, s, bend);
-				if (i === last - 1 && k === SUBDIVISION) add(x + tx * end, y + ty * end, -ty, tx, s + end, bend);
+				if (!i && !k) add(x - tx * end * scale, y - ty * end * scale, -ty, tx, start - end, bend, scale);
+				add(x, y, -ty, tx, s, bend, scale);
+				if (i === last - 1 && k === SUBDIVISION) add(x + tx * end * scale, y + ty * end * scale, -ty, tx, s + end, bend, scale);
 			}
 		}
 	}
@@ -365,25 +381,25 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 		},
 		setLines(lines: GlassPath[], lineWidth: number) {
 			radius = lineWidth / 2;
-			crossings = merge ? [] : findCrossings(lines[0].points, lines[0].step);
+			crossings = merge ? [] : findCrossings(lines[0]);
 			const data: number[] = [];
-			ribbons = lines.map(({ points, step }) => {
+			ribbons = lines.map((line) => {
 				const first = data.length / FLOATS / 2;
-				addRibbon(data, points, step);
-				const ys = points.map(({ y }) => y);
+				addRibbon(data, line);
+				const ys = line.points.map(({ y }) => y);
 				return { first, last: data.length / FLOATS / 2 - 1, top: Math.min(...ys), bottom: Math.max(...ys) };
 			});
 			vertices = new Float32Array(data);
 
-			const { step } = lines[0];
+			const { step, start = 0 } = lines[0];
 			const { last } = ribbons[0];
 			const ranges = (key: 'under' | 'over') => {
 				const merged: [number, number][] = [];
-				const index = (s: number) => Math.max(0, Math.min(last, Math.round((s / step) * SUBDIVISION) + 1));
+				const index = (s: number) => Math.max(0, Math.min(last, Math.round(((s - start) / step) * SUBDIVISION) + 1));
 				for (const crossing of [...crossings].sort((a, b) => a[key] - b[key])) {
 					// The lower part is needed a bit further, its image is bent. In small loops both parts must not touch
-					const wanted = (crossing.reach + (key === 'under' ? 2 : 0.5)) * radius;
-					const reach = Math.min(wanted, (crossing.over - crossing.under) / 2 - radius);
+					const wanted = (key === 'under' ? crossing.reach + 2 : crossing.overReach + 0.5) * radius;
+					const reach = Math.min(wanted, Math.abs(crossing.over - crossing.under) / 2 - radius);
 					const [from, to] = [index(crossing[key] - reach), index(crossing[key] + reach)];
 					const previous = merged[merged.length - 1];
 					if (previous && from <= previous[1]) previous[1] = Math.max(previous[1], to);
@@ -396,10 +412,10 @@ export function createGlassLine(canvas: HTMLCanvasElement, onrestore: () => void
 			upload();
 		},
 		/** How much of a letter at a distance from the start is seen, it vanishes below a crossing. */
-		visible(distance: number, tip: number) {
+		visible(distance: number, tip: number, tail = 0) {
 			let part = 1;
 			for (const { under, over, reach } of crossings) {
-				if (tip < over) continue;
+				if (tip < over || tail > over) continue;
 				part = Math.min(part, Math.max(0, Math.abs(distance - under) / radius - reach));
 			}
 			return part;

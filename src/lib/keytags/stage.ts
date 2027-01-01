@@ -129,9 +129,17 @@ export async function createStage(canvas: HTMLCanvasElement, projects: Project[]
 			tag.group.rotation.z = fan;
 			tag.group.scale.setScalar(cell);
 		},
-		/** Lets placed tags fall against each other before they are seen, `space` is the distance between neighbours in blocks. */
-		settle(space: number) {
-			distance = space;
+		/** The place of a tag on the page moves, its speed changed by that many px per second. */
+		jolt(index: number, vx: number, vy: number) {
+			const { swing, cell } = tags[index];
+			swing.jolt(vx / cell, -vy / cell);
+		},
+		/** The distance between neighbours in blocks. */
+		space(blocks: number) {
+			distance = blocks;
+		},
+		/** Lets placed tags fall against each other before they are seen. */
+		settle() {
 			for (let i = 0; i < 60; i++) move(0.1);
 		},
 		/** The tag hangs on a straight line that is part of the page below. */
