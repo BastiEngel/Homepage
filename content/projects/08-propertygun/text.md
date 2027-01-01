@@ -17,13 +17,13 @@ cover: images/propertygun-video.mp4
 tile: images/propertygun-01.jpg
 ---
 
-![](images/propertygun-01.jpg)
+![](images/propertygun-11.jpg)
 
 Propertygun is a modified camera flash that projects a watermark into every photograph at the moment of exposure. The mark appears centered in each image. It asserts authorship at the point of capture and makes a visible claim of ownership, highlighting the problem of how our data and images are collected, used, and sold.
 
 ---
 
-![](images/propertygun-07.jpg)
+![](images/propertygun-12.jpg)
 
 ## BACKGROUND
 
@@ -31,7 +31,7 @@ The project addresses ownership and authorship in a context of constant data ext
 
 ---
 
-![](images/propertygun-06.jpg)
+![](images/propertygun-09.jpg)
 
 ## THE PROPERTYGUN
 
@@ -41,15 +41,36 @@ The Propertygun is a modified flash that imprints the watermark "PROPERTY" direc
 
 layout: landscape-pair
 
+![](images/propertygun-13.jpg)
 ![](images/propertygun-04.jpg)
+
+---
+
+layout: landscape-pair
+
+![](images/propertygun-06.jpg)
 ![](images/propertygun-05.jpg)
+
+---
+
+layout: portrait-pair
+
+![](images/propertygun-20.jpg)
+![](images/propertygun-21.jpg)
 
 ---
 
 layout: end-gallery
 
-![](images/propertygun-02.jpg)
+![](images/propertygun-01.jpg)
+![](images/propertygun-07.jpg)
+![](images/propertygun-14.jpg)
+![](images/propertygun-15.jpg)
 ![](images/propertygun-08.jpg)
-![](images/propertygun-10.jpg)
 ![](images/propertygun-03.jpg)
-![](images/propertygun-09.jpg)
+![](images/propertygun-18.jpg)
+![](images/propertygun-16.jpg)
+![](images/propertygun-17.jpg)
+![](images/propertygun-19.jpg)
+![](images/propertygun-02.jpg)
+![](images/propertygun-10.jpg)
