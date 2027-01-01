@@ -565,7 +565,7 @@ export function createStairs(canvas: HTMLCanvasElement, entries: ArchiveBox[], {
 			}
 			const { box: next, far } = rest[0];
 			if (far <= FILLED[size]) await fill(next).catch(() => (next.built = next.full = true));
-			else await next.load().then(() => (next.built = true), () => (next.built = true));
+			else await next.load(canvas.clientWidth, shownHeight).then(() => (next.built = true), () => (next.built = true));
 			boxes.forEach((box, i) => box.full && i !== opening?.index && Math.abs(i - placeTarget) > KEPT[size] && release(box));
 			// Leaves time for scrolling
 			await new Promise((done) => setTimeout(done, 60));

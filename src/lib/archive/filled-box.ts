@@ -122,8 +122,6 @@ export interface Reading {
 	width: number;
 }
 
-export type FilledBox = ReturnType<typeof createFilledBox>;
-
 /** The box of a project, it stays empty until it is loaded. */
 export function createFilledBox(project: Project | Box, number: number, { poster, video: videoSrc, stay }: BoxSources) {
 	const box = createEurobox();
@@ -221,7 +219,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 	sheet.renderOrder = 12;
 	group.add(sheet);
 
-	/** In portrait: how wide the box is, how large the picture in it and how much is left for the sheet, all in pixels. */
+	/** In portrait: how high the box is, how large the picture in it and how much is left for the sheet, all in pixels. */
 	function stack(width: number, height: number) {
 		const phone = width < STACK.phone;
 		const buttons = !phone ? STACK.larger : 'website' in project ? STACK.buttons : 0;
@@ -233,7 +231,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		const near = BOX.height + (BOX.width * height) / wide / (2 * top);
 		const pixels = height / (2 * top * (near - picture.position.y));
 		const [across, down] = [BOX.inner.width * pixels, BOX.inner.depth * pixels];
-		return { phone, buttons, free, wide, high: wide * shape, near, across, down, room: height - STACK.top - down - buttons - STACK.gap * 2 };
+		return { phone, buttons, free, high: wide * shape, near, across, down, room: height - STACK.top - down - buttons - STACK.gap * 2 };
 	}
 
 	async function fill(width: number, height: number) {
@@ -310,8 +308,6 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		group,
 		/** Once the label is on it. */
 		printed,
-		/** Only the plastic. */
-		shell: box.group,
 		lid: box.lid,
 		below,
 		lamp,
@@ -319,7 +315,7 @@ export function createFilledBox(project: Project | Box, number: number, { poster
 		/** When the camera is at the picture, known once the box is loaded. */
 		arrival: () => arrival,
 		/** Everything stays hidden until it is shown, so that it can be prepared for drawing. */
-		load: (width = innerWidth, height = innerHeight) => (filled ??= fill(width, height)),
+		load: (width: number, height: number) => (filled ??= fill(width, height)),
 		show() {
 			for (const content of [contents, ...neighbours]) content.visible = true;
 			picture.visible = !!print.map?.image;
