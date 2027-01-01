@@ -6,7 +6,7 @@ tile: images/tile.webp
 headline: Bastian Engel
 fields: product design | social design | speculative design | bio design
 
-looking-for: Available for work in product design, social design and participation.
+looking-for: Get in touch about jobs, projects and collaborations.
 
 lists:
   - title: education
@@ -73,7 +73,9 @@ lists:
         what: Rhino, Fusion 360, Blender, Adobe InDesign
         note: Basics in Adobe Illustrator, Adobe Photoshop and Grasshopper
       - when: workshop
-        what: 3D printing, CNC, woodworking, model making
+        what: Carpentry (trained carpenter), model making, bookbinding
+      - when: rapid prototyping
+        what: FDM and SLA 3D printing, ceramic 3D printing, laser cutting, CNC
       - when: laboratory
         what: Bio lab, biosafety level 1 (S1)
 ---
