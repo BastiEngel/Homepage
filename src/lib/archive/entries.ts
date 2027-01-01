@@ -1,5 +1,5 @@
 import { base } from '$app/paths';
-import { boxes, largest, projects } from '$lib/content';
+import { boxed, largest, projects } from '$lib/content';
 import type { Box, Project } from '$lib/types';
 import { yearValue } from './label';
 import type { ArchiveBox } from './stairs';
@@ -11,10 +11,10 @@ export interface Entry {
 }
 
 /** Reversed instead of sorted downwards, so that the numbers of the boxes stay the same. */
-export const newestFirst: Entry[] = [...projects, ...boxes]
+export const newestFirst: Entry[] = [...boxed]
 	.sort((a, b) => yearValue(a) - yearValue(b))
 	.reverse()
-	.map((project) => ({ project, page: projects.find(({ id }) => id === project.id) }));
+	.map((project) => ({ project, page: projects.find((page) => page === project) }));
 
 export function archiveBoxes(entries: Entry[]): ArchiveBox[] {
 	return entries.map(({ project, page }, i) => {

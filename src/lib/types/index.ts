@@ -10,7 +10,7 @@ export interface Site {
 	links: { name: string; url: string }[];
 	colors: Record<string, string>;
 	'colors-dark': Record<string, string>;
-	fonts: { heading: string; body: string };
+	fonts: { body: string };
 }
 
 export interface BlockText {
@@ -106,6 +106,8 @@ export interface Box {
 	team?: string;
 	/** The project has its own website. */
 	website?: string;
+	/** The id of the project whose page belongs to this box. */
+	page?: string;
 	/** A few more sentences for the sheet in the box. */
 	about?: string;
 	tile?: string;

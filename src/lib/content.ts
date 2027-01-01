@@ -5,6 +5,8 @@ import content from './generated/content.json';
 export const site: Site = content.site;
 export const projects = content.projects as Project[];
 export const boxes = content.boxes as Box[];
+/** The boxes of the archive. A project can have its own ones, with things that are looked at there. */
+export const boxed = [...projects.filter(({ id }) => !boxes.some(({ page }) => page === id)), ...boxes];
 export const archive = content.archive as Project;
 export const about = content.about as About;
 

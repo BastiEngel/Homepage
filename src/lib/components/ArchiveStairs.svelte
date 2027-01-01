@@ -56,6 +56,7 @@
 	const boxes = $derived(archiveBoxes(entries));
 
 	let website = $state<string>();
+	let projectPage = $state<string>();
 	// Projects with a 3D scan that can hang above the box
 	const SCANS = ['skinned', 'skinned-2'];
 	let shown = $state(-1);
@@ -100,6 +101,7 @@
 		opening = shown = index;
 		away = true;
 		website = 'website' in project ? project.website : undefined;
+		projectPage = 'page' in project ? project.page : undefined;
 		const run = ++runs;
 		openedAt = scrolled();
 		pointing = false;
@@ -356,6 +358,9 @@
 						</button>
 					{/if}
 				{/if}
+				{#if projectPage && !scanning}
+					<a class="back-pill back-to-archive" href="{base}/projects/{projectPage}" data-sveltekit-reload>view project</a>
+				{/if}
 				{#if website}
 					<a class="back-pill back-to-archive" href={website} target="_blank" rel="noopener">
 						visit website <span aria-hidden="true">↗</span>
@@ -384,7 +389,7 @@
 							onfocus={(event) => onFocus(event, i)}
 							onblur={() => stairs?.hover(-1)}
 						>
-							{project.name}, coming soon
+							{project.name}{'page' in project && project.page ? '' : ', coming soon'}
 						</button>
 						<p>{project.description} {'about' in project ? project.about : ''}</p>
 					{/if}

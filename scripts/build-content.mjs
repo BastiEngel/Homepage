@@ -280,6 +280,7 @@ async function readBoxes(media) {
 				category: meta.category && String(meta.category),
 				team: meta.team && String(meta.team),
 				website: meta.website && String(meta.website),
+				page: meta.page && String(meta.page),
 				about: body.trim() || undefined,
 				tile: meta.tile && (await media(meta.tile, file)).src,
 				emoji: existsSync(path.join(parent, folder, 'emoji.svg')) ? (await media('emoji.svg', file)).src : undefined

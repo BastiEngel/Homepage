@@ -12,7 +12,9 @@ credits: |
   Photography: Thomas Turyahikayo
   Photo editing: Bastian Engel
 
-cover: images/skinned-01.jpg
+place: Vienna
+category: Fashion Design
+cover: images/skinned-performance.mp4
 tile: images/skinned-01.jpg
 ---
 

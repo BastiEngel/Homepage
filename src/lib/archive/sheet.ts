@@ -1,4 +1,4 @@
-import { boxes, projects, site } from '$lib/content';
+import { boxed, site } from '$lib/content';
 import type { Box } from '$lib/types';
 import { CELL, INK, PAPER, PLACES, SIGNAL, drawIcon, globe, year, type CardArt } from './card';
 import { barcode, pixelText, textWidth } from './pixels';
@@ -20,7 +20,7 @@ const SMALLEST = 0.72;
 // All fields begin at one of four columns
 const COLUMN = [2, 26, 50, 74];
 
-/** The sheet of paper in the box of a project that has no page yet, made like the label on the outside. It gets smaller letters and no code if it would be higher than `tallest`, as a share of its width. */
+/** The sheet of paper in the box of a project that doesn't lead to its page right away, made like the label on the outside. It gets smaller letters and no code if it would be higher than `tallest`, as a share of its width. */
 export async function drawSheet(project: Box, number: number, { logo, icon }: CardArt, tallest = Infinity) {
 	const canvas = document.createElement('canvas');
 	canvas.width = COLUMNS * CELL * FINE;
@@ -58,7 +58,7 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 		ctx.fillText(value, x * CELL, (y + size * 0.8) * CELL);
 	};
 	const count = String(number).padStart(2, '0');
-	const total = projects.length + boxes.length;
+	const total = boxed.length;
 
 	fill(0, 0, COLUMNS, ROWS, PAPER);
 
@@ -76,7 +76,7 @@ export async function drawSheet(project: Box, number: number, { logo, icon }: Ca
 	fill(COLUMN[2], 15, RIGHT - COLUMN[2], 6, SIGNAL);
 	ctx.fillStyle = PAPER;
 	text(project.category ?? '', MARGIN, 16.6, 4);
-	text('Coming soon', (COLUMN[2] + RIGHT) / 2, 16.3, 5, 'center');
+	text(project.page ? 'See the page' : 'Coming soon', (COLUMN[2] + RIGHT) / 2, 16.3, 5, 'center');
 	ctx.fillStyle = INK;
 
 	// Small, the text needs the space. Long ones get narrower

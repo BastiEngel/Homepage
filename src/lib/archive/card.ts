@@ -1,7 +1,7 @@
 import { keytagColor } from '$lib/keytags/colors';
 import { encode } from 'uqr';
 import { base } from '$app/paths';
-import { boxes, projects, site } from '$lib/content';
+import { boxed, site } from '$lib/content';
 import { loadIcon } from '$lib/keytags/keytag';
 import type { Box, Project } from '$lib/types';
 import { yearText } from './label';
@@ -132,8 +132,9 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	const text = (value: string, x: number, y: number, cell: number, align?: 'left' | 'right' | 'center') =>
 		pixelText(ctx, value, x * CELL, y * CELL, cell, align);
 
+	const page = 'blocks' in project ? project.id : project.page;
 	const count = String(number).padStart(2, '0');
-	const total = projects.length + boxes.length;
+	const total = boxed.length;
 	const place = project.place ? PLACES[project.place] : undefined;
 	// Year and number of the box
 	const code = `${year(project)}-${count}`;
@@ -158,7 +159,7 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	fill(LEFT, 13, RIGHT - LEFT, 4.6);
 	ctx.fillStyle = PAPER;
 	text('Eurobox 600 x 400 x 420 mm', 4, 14.2, 3);
-	if ('blocks' in project) text(site.url.replace(/^https?:\/\//, ''), RIGHT - 2, 14.2, 3, 'right');
+	if (page) text(site.url.replace(/^https?:\/\//, ''), RIGHT - 2, 14.2, 3, 'right');
 	else {
 		fill(76, 13, RIGHT - 76, 4.6, SIGNAL);
 		ctx.fillStyle = PAPER;
@@ -190,8 +191,8 @@ export function drawCard(project: Project | Box, number: number, names: string[]
 	down(69, top, bottom);
 
 	// Boxes without a page lead to the archive until they have one
-	const page = 'blocks' in project ? `/projects/${project.id}` : '/archive';
-	const { data } = encode(site.url + page, { ecc: 'L', border: 0 });
+	const address = page ? `/projects/${page}` : '/archive';
+	const { data } = encode(site.url + address, { ecc: 'L', border: 0 });
 	const module = 29 / data.length;
 	data.forEach((row, y) =>
 		row.forEach((dark, x) => {

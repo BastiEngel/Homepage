@@ -4,6 +4,7 @@ const KEYTAG_COLORS: Record<string, string> = {
 	myzelfusion: '#e6399b',
 	peebee: '#ffb000',
 	pivot: '#1a6bff',
+	skinned: '#00b3c4',
 	archive: '#e5293e',
 	about: '#726bff'
 };
