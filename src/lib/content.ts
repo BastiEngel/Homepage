@@ -4,6 +4,8 @@ import content from './generated/content.json';
 
 export const site: Site = content.site;
 export const projects = content.projects as Project[];
+/** The ones with a keytag, they are on the start page and in the menu. */
+export const featured = projects.filter(({ keytag }) => keytag !== false);
 export const boxes = content.boxes as Box[];
 /** The boxes of the archive. A project can have its own ones, with things that are looked at there. */
 export const boxed = [...projects.filter(({ id }) => !boxes.some(({ page }) => page === id)), ...boxes];

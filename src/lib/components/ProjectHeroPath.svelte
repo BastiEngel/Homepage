@@ -19,7 +19,7 @@
 
 	interface Props {
 		src: string;
-		color: string;
+		color?: string;
 		topOffset?: number;
 		pathScale?: number;
 		pathScaleX?: number;
@@ -198,7 +198,7 @@
 			bind:this={pathEl}
 			d={pathD}
 			fill="none"
-			stroke={plain ? color : 'none'}
+			stroke={plain ? (color ?? 'var(--color-line)') : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			stroke-linejoin="round"

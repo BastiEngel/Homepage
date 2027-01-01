@@ -14,6 +14,7 @@ credits: |
 
 place: Vienna
 category: Fashion Design
+keytag: false
 cover: images/skinned-performance.mp4
 tile: images/skinned-01.jpg
 ---

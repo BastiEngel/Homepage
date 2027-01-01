@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { createGlassLine, tintedLooks, type GlassPath } from '$lib/utils/glassLine';
+	import { createGlassLine, LOOKS, tintedLooks, type GlassPath } from '$lib/utils/glassLine';
 
 	interface Props {
 		/** The first one is the main line, all others grow out of it */
 		lines: GlassPath[];
-		color: string;
+		/** Clear glass without one */
+		color?: string;
 		strokeWidth: number;
 		/** Position of the drawing on the page */
 		top: number;
@@ -23,7 +24,7 @@
 
 	let canvasEl: HTMLCanvasElement | undefined = $state();
 	let glass: ReturnType<typeof createGlassLine> | undefined = $state.raw();
-	let looks = $derived(tintedLooks(color));
+	let looks = $derived(color ? tintedLooks(color) : LOOKS);
 
 	// The canvas only covers the window plus a margin and moves along with the scroll position
 	const BAND_MARGIN = 300;

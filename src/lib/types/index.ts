@@ -76,6 +76,8 @@ export interface Project {
 	emojiText?: string;
 	heroPath?: HeroPath;
 	grass?: boolean;
+	/** `false`: only has a page, which is reached through the archive. */
+	keytag?: boolean;
 	blocks: ProjectBlock[];
 }
 

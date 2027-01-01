@@ -7,10 +7,10 @@
 
 	import ContactForm from '$lib/components/ContactForm.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import { about, archive, projects } from '$lib/content';
+	import { about, archive, featured } from '$lib/content';
 	import type { GarlandPoint } from '$lib/types';
 
-	const sections = [...projects, archive, about];
+	const sections = [...featured, archive, about];
 
 	let garlandPoints = $state<GarlandPoint[]>([]);
 	let innerWidth = $state(1440);

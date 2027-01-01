@@ -19,7 +19,7 @@
 
 	interface Props {
 		src: string;
-		color: string;
+		color?: string;
 		topOffset?: number;
 		pathScale?: number;
 		pathScaleY?: number;
@@ -441,7 +441,7 @@
 			bind:this={mainPathEl}
 			d={mainPathD}
 			fill="none"
-			stroke={plain ? color : 'none'}
+			stroke={plain ? (color ?? 'var(--color-line)') : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			stroke-dasharray={mainTotalLength > 0 ? mainTotalLength : '0 999999'}
@@ -451,7 +451,7 @@
 		<path
 			{d}
 			fill="none"
-			stroke={plain ? color : 'none'}
+			stroke={plain ? (color ?? 'var(--color-line)') : 'none'}
 			stroke-width={strokeWidth}
 			stroke-linecap="round"
 			visibility="hidden"

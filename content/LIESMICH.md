@@ -49,6 +49,7 @@ Pflicht sind `name` und `tile`. Alles andere kann fehlen.
 | `link` | Adresse einer externen Projektseite |
 | `emoji` | Emoji für den Schlüsselanhänger, falls es keine `emoji.svg` gibt |
 | `path` | Einstellungen für die Linie, siehe unten |
+| `keytag: false` | kein Schlüssel, keine Kachel und kein Menüpunkt, die Seite ist nur über das Archiv erreichbar |
 | `grass: true` | lässt am Seitenende Gras wachsen |
 
 Mehrzeilige Angaben beginnen mit `|`, die Zeilen darunter sind um zwei Leerzeichen eingerückt (siehe Vorlage). Enthält eine einzeilige Angabe einen Doppelpunkt, gehört sie in Anführungszeichen.
@@ -81,7 +82,7 @@ Diese Zeilen am Anfang eines Abschnitts ändern die Darstellung:
 
 ## Linie auf der Projektseite
 
-`path.svg` ist ein Export aus Illustrator. Ohne die Datei hat die Seite keine Linie. Im Kopf von `text.md` lässt sie sich anpassen:
+`path.svg` ist ein Export aus Illustrator. Ohne die Datei hat die Seite keine Linie. Ihre Farbe ist die des Schlüssels aus `../src/lib/keytags/colors.ts`, ohne Eintrag dort ist sie aus klarem Glas. Im Kopf von `text.md` lässt sie sich anpassen:
 
 ```yaml
 path:

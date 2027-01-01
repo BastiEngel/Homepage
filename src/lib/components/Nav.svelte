@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { archive, projects, site } from '$lib/content';
+	import { archive, featured, site } from '$lib/content';
 	import { page } from '$app/state';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -23,7 +23,7 @@
 	// The archive goes on up to the edge of the screen
 	const showBg = $derived(scrolled && !isArchive);
 
-	const navProjects = [...projects, archive];
+	const navProjects = [...featured, archive];
 
 	const navItems = navProjects.map((project) => ({
 		project,

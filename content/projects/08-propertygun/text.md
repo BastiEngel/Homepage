@@ -10,6 +10,9 @@ subtitle: |
 credits: |
   University of Applied Arts Vienna
 
+place: Vienna
+category: Social Design
+keytag: false
 cover: images/propertygun-01.jpg
 tile: images/propertygun-01.jpg
 ---

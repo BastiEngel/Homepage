@@ -217,6 +217,7 @@ async function readEntry(folder, id, media) {
 			wave: meta.path?.wave
 		},
 		grass: meta.grass,
+		keytag: meta.keytag,
 		blocks
 	};
 }
