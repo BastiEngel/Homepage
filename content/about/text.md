@@ -53,11 +53,11 @@ lists:
         where: HBK Braunschweig
   - title: collaborations
     items:
-      - what: Stadtreinigung Braunschweig
-      - what: Knipex
-      - what: Fraunhofer UMSICHT
-      - what: Caritas Vienna
       - what: Youth centres in Vienna
+      - what: Caritas Vienna
+      - what: Fraunhofer UMSICHT
+      - what: Knipex
+      - what: Stadtreinigung Braunschweig
   - title: work
     items:
       - when: 2021–2023

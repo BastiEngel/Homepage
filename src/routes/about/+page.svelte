@@ -2,7 +2,6 @@
 	import type { Snippet } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import { base } from '$app/paths';
 	import { about, responsive, site } from '$lib/content';
 </script>
 
@@ -20,7 +19,6 @@
 
 	<div>
 		<h1 class="text-text headline">
-			<img src="{base}/images/logo.svg" alt="" class="logo" />
 			{about.headline}
 		</h1>
 		<p class="text-text-muted mt-2 mb-8 text-sm">{about.fields}</p>
@@ -79,16 +77,9 @@
 	}
 
 	.headline {
-		display: flex;
-		align-items: center;
-		gap: 0.35em;
 		font-weight: 700;
 		font-size: 34px;
 		line-height: 1.2;
-	}
-
-	.logo {
-		height: 1.1em;
 	}
 
 	details {
