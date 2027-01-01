@@ -24,10 +24,12 @@
 		pathScale?: number;
 		pathScaleX?: number;
 		revealSpeed?: number;
+		/** Keeps the tip of the line in the window and the drawing next to the content on every width. */
+		follow?: boolean;
 		wave?: boolean;
 	}
 
-	let { src, color, topOffset = 0, pathScale = 1, pathScaleX = 1, revealSpeed = 1, wave = false }: Props = $props();
+	let { src, color, topOffset = 0, pathScale = 1, pathScaleX = 1, revealSpeed = 1, follow = false, wave = false }: Props = $props();
 
 	let svgW = $state(1920);
 	let svgH = $state(7737.26);
@@ -42,12 +44,16 @@
 
 	let pageWidth   = $state(1440);
 	let pageHeight  = $state(0);
+	let innerH      = $state(0);
 	let content     = $state.raw({ scale: 1, origin: 0 });
 
 	let vwScale     = $derived(Math.min(1, pageWidth / 1440));
 	let yShift      = $derived(-78 * vwScale * vwScale);
-	let svgTop      = $derived(content.origin + (topOffset * vwScale + yShift - content.origin) * content.scale);
-	let svgLeft     = $derived(pageWidth * (1 - pathScale * pathScaleX * content.scale) / 2);
+	// On wide windows only the cover grows, the content below keeps its size
+	let drawWidth   = $derived(follow ? Math.min(pageWidth, DESIGN_WIDTH) : pageWidth);
+	let drawOrigin  = $derived(content.origin * drawWidth / pageWidth);
+	let svgTop      = $derived(content.origin + (topOffset * vwScale + yShift - drawOrigin) * content.scale);
+	let svgLeft     = $derived((pageWidth - drawWidth * pathScale * pathScaleX * content.scale) / 2);
 	let strokeWidth = $derived(Math.max(18, 36 * vwScale) * content.scale);
 
 	// Below the design width the page is taller than the drawing — the line is
@@ -55,16 +61,19 @@
 	let narrow = $derived(pageWidth < DESIGN_WIDTH);
 
 	function fit(segs: Seg[]): Seg[] {
-		const sx = (pageWidth / svgW) * pathScale * pathScaleX * content.scale;
-		const sy = (pageWidth / svgW) * pathScale * 1.002 * content.scale;
+		const sx = (drawWidth / svgW) * pathScale * pathScaleX * content.scale;
+		const sy = (drawWidth / svgW) * pathScale * 1.002 * content.scale;
 		const scaled = scaleSegs(segs, sx, sy);
-		return narrow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6 * content.scale).segs : scaled;
+		return narrow || follow ? fitSegs(scaled, pageHeight - END_GAP - svgTop, pageWidth * 0.6 * content.scale).segs : scaled;
 	}
 
 	let rawSegs = $derived(parseCubics(rawPathD));
 	let pathSegs = $derived(rawSegs.length && pageWidth && pageHeight ? fit(rawSegs) : []);
 	let pathD = $derived(toPathD(pathSegs));
-	let revealAt = $derived(narrow && pathSegs.length ? makeReveal(pathSegs, pageWidth * 0.8) : null);
+	let revealAt = $derived.by(() => {
+		if (!pathSegs.length || !(narrow || follow)) return null;
+		return makeReveal(pathSegs, follow ? Math.min(pageWidth * 0.8, innerH * 0.5) : pageWidth * 0.8);
+	});
 
 	let measured = $derived(measureSegs(pathSegs));
 	let totalLength = $derived(measured.length);
@@ -82,7 +91,8 @@
 		pageWidth    = window.innerWidth;
 		content      = contentFit(svgEl);
 		pageHeight   = document.documentElement.scrollHeight;
-		cachedInnerH = window.innerHeight;
+		innerH       = window.innerHeight;
+		cachedInnerH = innerH;
 		cachedPageH  = pageHeight;
 		cachedScrollY = window.scrollY;
 	}
@@ -116,7 +126,7 @@
 			const scrollFraction = cachedPageH > 0 ? Math.min(1, viewBottom / cachedPageH) : 0;
 			const sf             = Math.min(1, scrollFraction * speed);
 			const revealed       = revealAt
-				? revealAt(revealTipY(cachedScrollY, cachedInnerH, cachedPageH) - svgTop)
+				? revealAt(revealTipY(cachedScrollY, cachedInnerH, cachedPageH, follow ? 6 : 1) - svgTop)
 				: sf * (0.65 + sf * 0.35);
 			const targetOffset   = tl * (1 - revealed);
 			currentOffset += (targetOffset - currentOffset) * lerpT;

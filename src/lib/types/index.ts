@@ -49,6 +49,7 @@ export interface HeroPath {
 	scaleX?: number;
 	scaleY?: number;
 	speed?: number;
+	follow?: boolean;
 	wave?: boolean;
 }
 

@@ -215,6 +215,7 @@ async function readEntry(folder, id, media) {
 			scaleX: meta.path?.['scale-x'],
 			scaleY: meta.path?.['scale-y'],
 			speed: meta.path?.speed,
+			follow: meta.path?.follow,
 			wave: meta.path?.wave
 		},
 		grass: meta.grass,

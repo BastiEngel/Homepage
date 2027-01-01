@@ -15,6 +15,9 @@ category: Social Design
 keytag: false
 cover: images/propertygun-video.mp4
 tile: images/propertygun-01.jpg
+
+path:
+  follow: true
 ---
 
 ![](images/propertygun-11.jpg)

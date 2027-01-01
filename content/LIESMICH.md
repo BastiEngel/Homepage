@@ -92,6 +92,7 @@ path:
   scale-x: 1       # nur Breite
   scale-y: 1       # nur Höhe
   speed: 1.05      # wie schnell sie beim Scrollen gezeichnet wird
+  follow: true     # Spitze bleibt beim Scrollen immer im Fenster
   wave: true       # leichtes Wackeln
   style: mycelium  # Darstellung mit Ästen wie bei Myzelfusion
 ```

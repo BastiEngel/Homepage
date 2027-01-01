@@ -273,8 +273,11 @@ export function makeReveal(segs: Seg[], smooth: number): (y: number) => number {
 	};
 }
 
-/** Page height the tip of the line should have reached: 60% down the window, the bottom edge at the end. */
-export function revealTipY(scrollY: number, innerH: number, pageH: number): number {
+/**
+ * Page height the tip of the line should have reached: 60% down the window, the bottom edge at the end.
+ * The higher `late`, the longer it stays at 60%.
+ */
+export function revealTipY(scrollY: number, innerH: number, pageH: number, late = 1): number {
 	const progress = Math.min(1, Math.max(0, scrollY / Math.max(1, pageH - innerH)));
-	return scrollY + innerH * (0.6 + 0.4 * progress);
+	return scrollY + innerH * (0.6 + 0.4 * progress ** late);
 }
