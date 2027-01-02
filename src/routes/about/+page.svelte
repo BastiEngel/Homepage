@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
+	import ContactForm from '$lib/components/ContactForm.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import NeonLogo from '$lib/components/NeonLogo.svelte';
 	import { about, responsive, site } from '$lib/content';
@@ -15,7 +16,7 @@
 
 <Nav />
 
-<main class="scaled relative z-[6] mx-auto max-w-5xl px-6 pt-28 pb-24 md:px-12 lg:pt-36">
+<main class="scaled relative z-[6] mx-auto max-w-5xl px-6 pt-28 pb-8 md:px-12 lg:pt-36">
 	<div class="portrait">
 		<img {...responsive(about.tile, '(min-width: 768px) 400px, 100vw')} alt={site.name} />
 		<div class="logo"><NeonLogo /></div>
@@ -62,6 +63,8 @@
 		{@render section('contact', contact, true)}
 	</div>
 </main>
+
+<ContactForm />
 
 <Footer />
 
