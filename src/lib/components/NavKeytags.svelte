@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import type { Project } from '$lib/types';
 	import type { Stage } from '$lib/keytags/stage';
 
@@ -22,6 +21,8 @@
 	const AREA = { left: -300, top: -40, width: 600, height: 430 };
 
 	let canvas: HTMLCanvasElement | undefined = $state();
+	// The browser loses all pictures when it restarts its graphics, for example after standby. A new canvas starts over
+	let restarts = $state(0);
 	let links: HTMLAnchorElement[] = $state([]);
 	let ready = $state(false);
 	// Without WebGL the projects are a plain list
@@ -42,14 +43,18 @@
 		});
 	}
 
-	onMount(() => {
+	$effect(() => {
+		const element = canvas;
+		if (!element) return;
 		let stopped = false;
+		const restart = () => restarts++;
+		element.addEventListener('webglcontextrestored', restart);
 
-		async function start() {
+		async function start(element: HTMLCanvasElement) {
 			const { createStage, pushWithPointer } = await import('$lib/keytags/stage');
-			if (stopped || !canvas) return;
+			if (stopped) return;
 			const created = await createStage(
-				canvas,
+				element,
 				items.map((item) => item.project)
 			);
 			if (stopped) return created.dispose();
@@ -65,18 +70,20 @@
 				stage!.place(i, x + Math.sin(fan) * RING_INNER, y + Math.cos(fan) * RING_INNER, fan, CELL);
 			});
 			stage.draw(0);
+			if (!ready) onready();
 			ready = true;
-			onready();
 		}
 
-		start().catch((error) => {
+		start(element).catch((error) => {
 			console.warn('3D keytags are not available', error);
 			fallback = true;
 		});
 
 		return () => {
 			stopped = true;
+			element.removeEventListener('webglcontextrestored', restart);
 			stage?.dispose();
+			stage = undefined;
 		};
 	});
 
@@ -93,11 +100,13 @@
 		{/each}
 	</div>
 {:else}
-	<canvas
-		bind:this={canvas}
-		style="left: {AREA.left}px; top: {AREA.top}px; width: {AREA.width}px; height: {AREA.height}px;"
-		aria-hidden="true"
-	></canvas>
+	{#key restarts}
+		<canvas
+			bind:this={canvas}
+			style="left: {AREA.left}px; top: {AREA.top}px; width: {AREA.width}px; height: {AREA.height}px;"
+			aria-hidden="true"
+		></canvas>
+	{/key}
 	{#if ready}
 		{#each items as { project, href }, i}
 			<a

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import type { Project, GarlandPoint } from '$lib/types';
 	import { base } from '$app/paths';
 	import { lineWidth, phoneScale } from '$lib/utils/garlandPath';
@@ -21,6 +20,8 @@
 	let { sections, points, viewportWidth = 1440, rail, intro = false, laid = true }: Props = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
+	// The browser loses all pictures when it restarts its graphics, for example after standby. A new canvas starts over
+	let restarts = $state(0);
 	let buttons: HTMLButtonElement[] = $state([]);
 	let ready = $state(false);
 	// Without WebGL the photographed keytags hang on the line
@@ -115,11 +116,15 @@
 		});
 	}
 
-	onMount(() => {
+	$effect(() => {
+		const element = canvas;
+		if (!element) return;
 		let stopped = false;
 		let visible = true;
+		const restart = () => restarts++;
+		element.addEventListener('webglcontextrestored', restart);
 		const observer = new IntersectionObserver((entries) => (visible = entries[entries.length - 1].isIntersecting));
-		if (canvas) observer.observe(canvas);
+		observer.observe(element);
 
 		const onTick = (_: number, dt: number) => {
 			// Keys that are scrolled out of the window don't need to swing
@@ -128,10 +133,10 @@
 			draw(dt / 1000);
 		};
 
-		async function start() {
+		async function start(element: HTMLCanvasElement) {
 			const { createStage, pushWithPointer } = await import('$lib/keytags/stage');
-			if (stopped || !canvas) return;
-			const created = await createStage(canvas, sections, true);
+			if (stopped) return;
+			const created = await createStage(element, sections, true);
 			if (stopped) return created.dispose();
 			stage = created;
 			pointer = pushWithPointer;
@@ -139,16 +144,18 @@
 			ready = true;
 		}
 
-		start().catch((error) => {
+		start(element).catch((error) => {
 			console.warn('3D keytags are not available', error);
 			fallback = true;
 		});
 
 		return () => {
 			stopped = true;
+			element.removeEventListener('webglcontextrestored', restart);
 			observer.disconnect();
 			removeTicker(onTick);
 			stage?.dispose();
+			stage = undefined;
 		};
 	});
 
@@ -175,12 +182,14 @@
 		{/if}
 	{/each}
 {:else}
-	<canvas
-		bind:this={canvas}
-		class:ready
-		style="left: {area.left || 0}px; top: {area.top || 0}px; width: {area.width || 0}px; height: {area.height || 0}px;"
-		aria-hidden="true"
-	></canvas>
+	{#key restarts}
+		<canvas
+			bind:this={canvas}
+			class:ready
+			style="left: {area.left || 0}px; top: {area.top || 0}px; width: {area.width || 0}px; height: {area.height || 0}px;"
+			aria-hidden="true"
+		></canvas>
+	{/key}
 	{#if ready}
 		{#each sections as project, i}
 			<button

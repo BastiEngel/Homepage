@@ -162,11 +162,20 @@
 	let glyphPad = 0;
 	let glyphHeight = 0;
 
+	// The browser empties all canvases when it restarts its graphics, for example after standby
+	function renewAtlas() {
+		atlas = null;
+		atlasOutdated = true;
+	}
+
 	function buildAtlas(dpr: number) {
 		const color = plain ? '#ffffff' : (dark ? LOOKS.dark : LOOKS.light).text;
 		const key = `${fontSize}|${dpr}|${color}`;
 		if (atlas && atlasKey === key) return;
-		atlas ??= document.createElement('canvas');
+		if (!atlas) {
+			atlas = document.createElement('canvas');
+			atlas.addEventListener('contextrestored', renewAtlas);
+		}
 		const ctx = atlas.getContext('2d');
 		if (!ctx) return;
 		const scale = dpr * ATLAS_SCALE;
@@ -353,7 +362,10 @@
 		darkMode.addEventListener('change', updateDark);
 		updateDark();
 		try {
-			glass = createGlassLine(glassEl!, () => (glassOutdated = true));
+			glass = createGlassLine(glassEl!, () => {
+				glassOutdated = true;
+				renewAtlas();
+			});
 		} catch (error) {
 			console.warn('The glass line is not available', error);
 			plain = true;
