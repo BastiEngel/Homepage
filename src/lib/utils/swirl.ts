@@ -90,10 +90,17 @@ export type Swirl = ReturnType<typeof createSwirl>;
 
 let first = true;
 
-/** Only the first time the main page is opened, and not for people who prefer less motion. */
+// Project pages are loaded on their own, so the way back from them loads the main page as well
+function arrivesFromOutside() {
+	const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+	if (!load || new URL(load.name).pathname !== location.pathname) return false;
+	return load.type === 'reload' || (load.type === 'navigate' && !document.referrer.startsWith(location.origin));
+}
+
+/** Only when the main page is opened from outside or reloaded, and not for people who prefer less motion. */
 export function playsIntro() {
 	if (typeof window === 'undefined') return false;
-	const plays = first && !location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const plays = first && arrivesFromOutside() && !location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 	first = false;
 	return plays;
 }
