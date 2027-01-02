@@ -73,6 +73,7 @@ layout: end-gallery
 ![](images/propertygun-18.jpg)
 ![](images/propertygun-16.jpg)
 ![](images/propertygun-17.jpg)
+![](images/propertygun-22.jpg)
 ![](images/propertygun-19.jpg)
 ![](images/propertygun-02.jpg)
 ![](images/propertygun-10.jpg)
