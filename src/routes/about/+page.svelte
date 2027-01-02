@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Nav from '$lib/components/Nav.svelte';
 	import Footer from '$lib/components/Footer.svelte';
+	import NeonLogo from '$lib/components/NeonLogo.svelte';
 	import { about, responsive, site } from '$lib/content';
 </script>
 
@@ -15,7 +16,10 @@
 <Nav />
 
 <main class="scaled relative z-[6] mx-auto max-w-5xl px-6 pt-28 pb-24 md:px-12 lg:pt-36">
-	<img {...responsive(about.tile, '(min-width: 768px) 400px, 100vw')} alt={site.name} class="portrait" />
+	<div class="portrait">
+		<img {...responsive(about.tile, '(min-width: 768px) 400px, 100vw')} alt={site.name} />
+		<div class="logo"><NeonLogo /></div>
+	</div>
 
 	<div>
 		<h1 class="text-text headline">
@@ -69,11 +73,24 @@
 	}
 
 	.portrait {
+		position: relative;
+	}
+
+	.portrait img {
 		width: 100%;
 		aspect-ratio: 1;
 		object-fit: cover;
 		border-radius: 1rem;
 		box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25), 0 4px 12px rgba(0, 0, 0, 0.15);
+	}
+
+	/* Hangs crooked on the corner */
+	.logo {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 36%;
+		transform: translate(-14%, -30%) rotate(-16deg);
 	}
 
 	.headline {
@@ -133,10 +150,16 @@
 			align-items: start;
 		}
 
-		/* Stays in sight next to the open sections */
+		/* Stays in sight next to the open sections, its upper edge is level with the small letters of the headline */
 		.portrait {
 			position: sticky;
-			top: 9rem;
+			--x-height: calc(52.358px * 0.477);
+			top: calc(9rem + var(--x-height));
+			margin-top: var(--x-height);
+		}
+
+		.logo {
+			transform: translate(-30%, -30%) rotate(-16deg);
 		}
 
 		.headline {
