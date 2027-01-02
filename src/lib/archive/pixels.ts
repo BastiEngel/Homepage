@@ -28,6 +28,9 @@ const GLYPHS: Record<string, number[]> = {
 	X: [17, 17, 10, 4, 10, 17, 17],
 	Y: [17, 17, 10, 4, 4, 4, 4],
 	Z: [31, 1, 2, 4, 8, 16, 31],
+	Ä: [10, 0, 14, 17, 31, 17, 17],
+	Ö: [10, 0, 14, 17, 17, 17, 14],
+	Ü: [10, 0, 17, 17, 17, 17, 14],
 	0: [14, 17, 19, 21, 25, 17, 14],
 	1: [4, 12, 4, 4, 4, 4, 14],
 	2: [14, 17, 1, 6, 8, 16, 31],
@@ -69,9 +72,9 @@ export function pixelText(
 ) {
 	const width = textWidth(text, cell);
 	x -= align === 'right' ? width : align === 'center' ? width / 2 : 0;
-	// Letters with accents are printed without them
-	for (const letter of text.toUpperCase().normalize('NFD').replace(/\p{M}/gu, '')) {
-		(GLYPHS[letter] ?? []).forEach((row, down) => {
+	for (const letter of text.toUpperCase().normalize('NFC')) {
+		// Letters with other accents are printed without them
+		(GLYPHS[letter] ?? GLYPHS[letter.normalize('NFD')[0]] ?? []).forEach((row, down) => {
 			for (let i = 0; i < 5; i++) if (row & (16 >> i)) ctx.fillRect(x + i * cell, y + down * rowHeight, cell, rowHeight);
 		});
 		x += 6 * cell;
