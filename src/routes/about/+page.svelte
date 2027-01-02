@@ -89,7 +89,7 @@
 		position: absolute;
 		top: 0;
 		left: 0;
-		width: 46%;
+		width: 42%;
 		transform: translate(-14%, -30%) rotate(-16deg);
 	}
 

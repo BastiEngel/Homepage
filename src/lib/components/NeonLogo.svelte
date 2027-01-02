@@ -1,4 +1,4 @@
-<!-- The logo bent from a white neon tube. It turns into a face and winks like the one in the navigation -->
+<!-- The logo bent from a white neon tube. It arrives as a face, winks and turns into the logo. Hovering turns it back -->
 {#snippet tubes()}
 	<circle cx="18.48" cy="18.48" r="17.98" />
 	<path d="M14.02 18.49h1.8" />
@@ -33,41 +33,62 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 		transition: transform 0.4s ease;
+		animation: arrive 1.9s ease;
 	}
 
 	.halo {
 		stroke: var(--halo);
-		stroke-width: 4;
+		stroke-width: 3.4;
 		opacity: 0.6;
 		filter: blur(2.5px);
 	}
 
 	.glass {
 		stroke: var(--glass);
-		stroke-width: 2.3;
+		stroke-width: 1.8;
 		filter: blur(0.15px);
 	}
 
 	.gas {
 		stroke: #fff;
-		stroke-width: 1.8;
+		stroke-width: 1.3;
+	}
+
+	.open {
+		animation: hello-blink 0.5s 0.7s;
 	}
 
 	.closed {
 		opacity: 0;
+		animation: hello-wink 0.5s 0.7s;
 	}
 
 	div:hover svg {
 		transform: rotate(-90deg);
 	}
 
-	/* Winks once it has turned */
+	/* Winks once it has turned. The greeting stays in the list, otherwise it would play again when the mouse leaves */
 	div:hover .open {
-		animation: blink 0.5s 0.4s;
+		animation: hello-blink 0.5s 0.7s, blink 0.5s 0.4s;
 	}
 
 	div:hover .closed {
-		animation: wink 0.5s 0.4s;
+		animation: hello-wink 0.5s 0.7s, wink 0.5s 0.4s;
+	}
+
+	/* Without an end it turns to wherever the logo belongs, also under the mouse */
+	@keyframes arrive {
+		0%, 75% { transform: rotate(-90deg); }
+	}
+
+	@keyframes hello-wink {
+		0%, 100% { opacity: 0; }
+		30%, 70% { opacity: 1; }
+	}
+
+	@keyframes hello-blink {
+		0%, 100% { opacity: 1; }
+		30%, 70% { opacity: 0; }
 	}
 
 	@keyframes wink {
@@ -78,6 +99,14 @@
 	@keyframes blink {
 		0%, 100% { opacity: 1; }
 		30%, 70% { opacity: 0; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		svg,
+		.open,
+		.closed {
+			animation: none;
+		}
 	}
 
 	@media (prefers-color-scheme: dark) {
