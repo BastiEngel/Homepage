@@ -51,7 +51,7 @@
 			{@render section(list.title, items)}
 		{/each}
 
-		{#snippet contact()}
+		{#snippet lookingFor()}
 			<p class="text-text text-base lg:text-lg">{about.lookingFor}</p>
 			<a href="mailto:{site.email}" class="back-pill mt-6">{site.email}</a>
 			<div class="mt-5 flex flex-wrap gap-x-6 gap-y-3">
@@ -60,7 +60,7 @@
 				{/each}
 			</div>
 		{/snippet}
-		{@render section('contact', contact, true)}
+		{@render section('looking for', lookingFor, true)}
 	</div>
 </main>
 
