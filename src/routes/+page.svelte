@@ -7,7 +7,7 @@
 
 	import ContactForm from '$lib/components/ContactForm.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import { about, archive, featured } from '$lib/content';
+	import { about, archive, featured, site } from '$lib/content';
 	import { playsIntro } from '$lib/utils/swirl';
 	import type { Rail } from '$lib/keytags/slide';
 	import type { GarlandPoint } from '$lib/types';
@@ -34,6 +34,8 @@
 
 <!-- Clipped sideways: the transparent edges of the tag images are wider than a phone -->
 <main class="relative overflow-x-clip">
+	<h1 class="sr-only">{site.name} – {site.title}</h1>
+
 	<!-- Garland SVG line spanning the full page -->
 	<GarlandLine
 		onpoints={handleGarlandPoints}
