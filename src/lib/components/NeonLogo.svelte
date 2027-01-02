@@ -1,48 +1,89 @@
-<!-- The logo bent from a neon tube: a wide glow, the colored glass and the bright gas in the middle -->
+<!-- The logo bent from a white neon tube. It turns into a face and winks like the one in the navigation -->
 {#snippet tubes()}
 	<circle cx="18.48" cy="18.48" r="17.98" />
 	<path d="M14.02 18.49h1.8" />
-	<path d="M24.04,9.71h.14c2.42,0,4.39,1.97,4.39,4.39v4.25h-8.92v-4.25c0-2.42,1.97-4.39,4.39-4.39Z" transform="translate(38.13 -10.09) rotate(90)" />
+	<g transform="translate(38.13 -10.09) rotate(90)">
+		<path class="open" d="M24.04,9.71h.14c2.42,0,4.39,1.97,4.39,4.39v4.25h-8.92v-4.25c0-2.42,1.97-4.39,4.39-4.39Z" />
+		<path class="closed" d="M19.65,18.35h8.92" />
+	</g>
 	<path d="M24.04,18.63h.14c2.42,0,4.39,1.97,4.39,4.39v4.25h-8.92v-4.25c0-2.42,1.97-4.39,4.39-4.39Z" transform="translate(47.05 -1.17) rotate(90)" />
 	<path d="M15.87,9.57c-4.64,0-8.45,4.02-8.45,8.91s3.82,8.91,8.45,8.91" />
 {/snippet}
 
-<svg viewBox="-1 -1 38.97 38.97" aria-hidden="true">
-	<g class="halo">{@render tubes()}</g>
-	<g class="glow">{@render tubes()}</g>
-	<g class="glass">{@render tubes()}</g>
-	<g class="gas">{@render tubes()}</g>
-</svg>
+<div aria-hidden="true">
+	<svg viewBox="-1 -1 38.97 38.97">
+		<g class="halo">{@render tubes()}</g>
+		<g class="glass">{@render tubes()}</g>
+		<g class="gas">{@render tubes()}</g>
+	</svg>
+</div>
 
 <style>
+	div {
+		/* White light is only visible on a white page by the color around it */
+		--halo: #7f9be0;
+		--glass: #b4c3e6;
+		border-radius: 50%;
+	}
+
 	svg {
-		--neon: #726bff;
+		display: block;
 		overflow: visible;
 		fill: none;
-		stroke: var(--neon);
 		stroke-linecap: round;
 		stroke-linejoin: round;
+		transition: transform 0.4s ease;
 	}
 
 	.halo {
-		stroke-width: 5;
-		opacity: 0.55;
-		filter: blur(4px);
-	}
-
-	.glow {
-		stroke-width: 2.6;
-		opacity: 0.9;
-		filter: blur(1px);
+		stroke: var(--halo);
+		stroke-width: 4;
+		opacity: 0.6;
+		filter: blur(2.5px);
 	}
 
 	.glass {
-		stroke-width: 1.7;
+		stroke: var(--glass);
+		stroke-width: 2.3;
+		filter: blur(0.15px);
 	}
 
 	.gas {
 		stroke: #fff;
-		stroke-width: 0.75;
-		filter: blur(0.12px);
+		stroke-width: 1.8;
+	}
+
+	.closed {
+		opacity: 0;
+	}
+
+	div:hover svg {
+		transform: rotate(-90deg);
+	}
+
+	/* Winks once it has turned */
+	div:hover .open {
+		animation: blink 0.5s 0.4s;
+	}
+
+	div:hover .closed {
+		animation: wink 0.5s 0.4s;
+	}
+
+	@keyframes wink {
+		0%, 100% { opacity: 0; }
+		30%, 70% { opacity: 1; }
+	}
+
+	@keyframes blink {
+		0%, 100% { opacity: 1; }
+		30%, 70% { opacity: 0; }
+	}
+
+	@media (prefers-color-scheme: dark) {
+		div {
+			--halo: #cfdcff;
+			--glass: #dfe8ff;
+		}
 	}
 </style>
