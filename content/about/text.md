@@ -14,7 +14,7 @@ lists:
       - when: since 2024
         what: Master Design Futures
         where: Folkwang University of Arts, Essen
-        note: "Master thesis in progress: Blockkumpel*innen"
+        note: "Master thesis in progress: Sport für alle? Bouldern im öffentlichen Raum"
       - when: 2025/26
         what: Social Design, two semesters
         where: University of Applied Arts Vienna
